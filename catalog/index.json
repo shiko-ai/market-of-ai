@@ -1,0 +1,99 @@
+{
+  "specVersion": "1",
+  "officialCategories": [
+    "秘书",
+    "史官",
+    "协作管理",
+    "知识沉淀",
+    "研发",
+    "架构",
+    "工程",
+    "设计",
+    "产品",
+    "审校"
+  ],
+  "channels": [
+    {
+      "id": "shiko.channel-telegram",
+      "path": "channels/telegram/plugin.json"
+    },
+    {
+      "id": "shiko.channel-whatsapp",
+      "path": "channels/whatsapp/plugin.json"
+    },
+    {
+      "id": "shiko.channel-line",
+      "path": "channels/line/plugin.json"
+    },
+    {
+      "id": "shiko.channel-lark",
+      "path": "channels/lark/plugin.json"
+    },
+    {
+      "id": "shiko.channel-wechat",
+      "path": "channels/wechat/plugin.json"
+    }
+  ],
+  "groupTemplates": [
+    {
+      "id": "software-delivery-team",
+      "path": "group-templates/software-delivery-team.json"
+    },
+    {
+      "id": "research-editorial-team",
+      "path": "group-templates/research-editorial-team.json"
+    },
+    {
+      "id": "product-design-trio",
+      "path": "group-templates/product-design-trio.json"
+    },
+    {
+      "id": "solo-assistant-studio",
+      "path": "group-templates/solo-assistant-studio.json"
+    }
+  ],
+  "identityTemplates": [
+    {
+      "id": "chief-secretary",
+      "path": "identity-templates/chief-secretary.json"
+    },
+    {
+      "id": "project-historian",
+      "path": "identity-templates/project-historian.json"
+    },
+    {
+      "id": "architect-lead",
+      "path": "identity-templates/architect-lead.json"
+    },
+    {
+      "id": "fullstack-engineer",
+      "path": "identity-templates/fullstack-engineer.json"
+    },
+    {
+      "id": "product-designer",
+      "path": "identity-templates/product-designer.json"
+    },
+    {
+      "id": "code-reviewer",
+      "path": "identity-templates/code-reviewer.json"
+    }
+  ],
+  "secretaryTemplates": [
+    {
+      "id": "executive-chief",
+      "path": "secretary-templates/executive-chief.json"
+    },
+    {
+      "id": "research-curator",
+      "path": "secretary-templates/research-curator.json"
+    },
+    {
+      "id": "warm-companion",
+      "path": "secretary-templates/warm-companion.json"
+    },
+    {
+      "id": "ops-sentinel",
+      "path": "secretary-templates/ops-sentinel.json"
+    }
+  ]
+}
