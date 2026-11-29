@@ -1,0 +1,13 @@
+{
+  "name": "@shiko-ai/market-of-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Market of AI · AI云石市集 — Official Shiko ecosystem marketplace (channels, templates, skills, MCPs, presets)",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "check:boundaries": "pnpm -r --if-present check:boundaries"
+  }
+}

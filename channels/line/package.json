@@ -1,0 +1,39 @@
+{
+  "name": "@shiko-ai/channel-line",
+  "version": "0.1.1",
+  "description": "LINE 渠道 · LINE Channel",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ./node_modules/@ai-vortex/ai-tide-core/scripts/sync-manifest.mjs",
+    "build:ts": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:boundaries": "node ./node_modules/@ai-vortex/ai-tide-core/scripts/check-boundaries.mjs",
+    "clean": "rm -rf dist",
+    "pack:release": "pnpm run build && node ./node_modules/@ai-vortex/ai-tide-core/scripts/pack-release.mjs",
+    "test": "tsc -p tsconfig.json && node --test dist/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@ai-vortex/ai-law-contracts": "link:../ai-vortex/packages/ai-law-contracts",
+    "@ai-vortex/ai-scroll-spec": "link:../ai-vortex/packages/ai-scroll-spec",
+    "@ai-vortex/ai-tide-core": "link:../ai-vortex/packages/ai-tide-core"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "tar": "^7.5.24",
+    "typescript": "^5.8.3"
+  }
+}

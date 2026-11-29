@@ -1,0 +1,178 @@
+import { strict as assert } from "node:assert";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, alreadyExists, CHANNEL_PROVIDER_METHODS, failedPrecondition, notFound, unavailable, type ChannelDeliverResponse, type PluginContext, type RpcCallContext } from "@ai-vortex/ai-law-contracts";
+import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { createWeChatPlugin } from "./index.js";
+import { WeChatSessionStore } from "./session-store.js";
+import type { WeChatMessage, WeChatOutbound, WeChatQrResult, WeChatTransport, WeChatUpdates } from "./transport.js";
+import type { PairingSessionState } from "./types.js";
+
+const OWNER = "owner@im.wechat";
+const PEER = "peer@im.wechat";
+const BOT = "fixture-bot-token";
+const TOKEN = "fixture-context-token";
+const UI: RpcCallContext = { callerKind: "ui", callerId: PLUGIN_ID };
+const MAIN: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_ID };
+const message = (externalMessageId: string, text?: string, fromUserId = OWNER): WeChatMessage =>
+  ({ externalMessageId, fromUserId, text, contextToken: TOKEN });
+
+async function until(check: () => unknown | Promise<unknown>): Promise<void> {
+  for (let i = 0; i < 300; i += 1) {
+    if (await check()) return;
+    await delay(10);
+  }
+  assert.fail("Timed out waiting for the channel");
+}
+
+async function fixture(t: TestContext) {
+  const home = await mkdtemp(join(tmpdir(), "shiko-wx-"));
+  const dataDir = join(home, "private");
+  const vault = new Map<string, string>();
+  const updates: WeChatUpdates[] = [], sent: WeChatOutbound[] = [], calls: string[] = [], cursors: string[] = [];
+  const qr: WeChatQrResult = { status: "confirmed", botToken: BOT, ownerUserId: OWNER };
+  const transport: WeChatTransport = {
+    async getBotQrCode() { return { qrcode: "id", qrContent: "qr", qrMatrix: { size: 1, modules: "1" } }; },
+    async getQrCodeStatus() { return qr; },
+    async getUpdates(_url, _token, cursor, signal) {
+      cursors.push(cursor);
+      while (!updates.length) await delay(5, undefined, { signal });
+      return updates.shift()!;
+    },
+    async sendMessage(_url, _token, item) { sent.push(item); return `out-${sent.length}`; },
+  };
+  const context: PluginContext = {
+    pluginId: PLUGIN_ID, homeDir: home, dataDir, configDir: dataDir, cacheDir: dataDir, logger: console,
+    host: {
+      listCapabilities: () => [], onEvent: () => () => undefined, emitEvent: () => undefined,
+      listCapabilityProviders: (name) => name === "channel.bridge" ? [{ pluginId: MAIN_APP_PLUGIN_ID, capability: { name, version: 1 } }] : [],
+      async callCapability<T>(name: string, method: string, params = {} as Record<string, unknown>, options?: { pluginId?: string }) {
+        if (name === "shiko.core") {
+          assert.equal(options?.pluginId, "vortex.core");
+          const key = String(params.key);
+          if (method === "secrets.set") return vault.set(key, String(params.value)) as T;
+          if (method === "secrets.delete") return vault.delete(key) as T;
+          if (!vault.has(key)) throw failedPrecondition("missing credential");
+          return vault.get(key) as T;
+        }
+        assert.equal(name, "channel.bridge");
+        assert.equal(options?.pluginId, MAIN_APP_PLUGIN_ID);
+        assert.equal(method, "channelBridge.inbound");
+        const id = String(params.externalMessageId);
+        calls.push(id);
+        if (id === "seen") throw alreadyExists("duplicate");
+        if (id === "missing") throw notFound("missing target");
+        if (id === "offline") throw unavailable("retry");
+        return { accepted: true, duplicate: id === "duplicate" } as T;
+      },
+    },
+  };
+  const instance = await createWeChatPlugin({ transport }).activate(context);
+  t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
+  const rpc = async <T>(method: string, params = {}, caller = MAIN) => await instance.methods![method](params, caller) as T;
+  const get = () => rpc<ChannelConfigGetResponse>("channel.config.get");
+  const login = async () => {
+    await rpc("channel.auth.action", { action: "startQr" });
+    await until(async () => (await get()).actions?.includes("logout"));
+    await rpc("channel.config.save", { enabled: true });
+    await until(() => cursors.length);
+  };
+  const feed = async (update: WeChatUpdates) => {
+    const nextPoll = cursors.length + 1;
+    updates.push(update);
+    await until(() => cursors.length >= nextPoll);
+  };
+  return { rpc, get, login, feed, qr, context, vault, sent, calls, cursors, updates,
+    configFile: join(home, "channels", "wechat.json"), sessionFile: join(dataDir, "state.enc.json") };
+}
+
+test("S-9 scopes every provider method to host and main app", async (t) => {
+  const { rpc } = await fixture(t);
+  for (const caller of [UI, { callerKind: "member", callerId: "member:test" }, { callerKind: "plugin", callerId: "other.plugin" }] as const) {
+    for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) await assert.rejects(rpc(method, {}, caller), { code: "FORBIDDEN" });
+  }
+  for (const caller of [MAIN, { callerKind: "host", callerId: "host" }] as const) {
+    assert.equal((await rpc<{ nodeId: string }>("channel.status", {}, caller)).nodeId, "local");
+  }
+});
+
+test("credentials stay in Vault and ciphertext, empty updates do not write, and -14 stops polling", async (t) => {
+  const f = await fixture(t);
+  f.qr.baseUrl = "http://external.invalid";
+  await f.rpc("channel.auth.action", { action: "startQr" });
+  await until(async () => (await f.get()).lastError?.includes("接口基址无效"));
+  assert.equal(f.vault.size, 0);
+  delete f.qr.baseUrl;
+  await f.login();
+  await f.feed({ getUpdatesBuf: "cursor", messages: [message("first", "hello")] });
+  const encrypted = await readFile(f.sessionFile, "utf8");
+  const key = f.vault.get(AUTH_KEY_SECRET_KEY)!;
+  assert.equal(f.vault.get(BOT_TOKEN_SECRET_KEY), BOT);
+  for (const content of [encrypted, await readFile(f.configFile, "utf8"), JSON.stringify(await f.get())]) {
+    assert.ok([BOT, TOKEN, key].every((secret) => !content.includes(secret)));
+  }
+  await f.feed({ getUpdatesBuf: "cursor" });
+  assert.equal(await readFile(f.sessionFile, "utf8"), encrypted);
+  const restored = new WeChatSessionStore(f.context);
+  await restored.load(false);
+  assert.equal(restored.getUpdatesBuf, "cursor");
+  assert.equal(restored.contextToken(OWNER), TOKEN);
+  f.vault.delete(AUTH_KEY_SECRET_KEY);
+  const damaged = new WeChatSessionStore(f.context);
+  await damaged.load(false);
+  assert.ok(damaged.damaged && !damaged.current);
+  const polls = f.cursors.length;
+  f.updates.push({ sessionExpired: true });
+  await until(async () => (await f.get()).actions?.includes("startQr"));
+  assert.match((await f.get()).authFlow?.status ?? "", /失效/);
+  assert.equal((await f.get()).state, "error");
+  await delay(300);
+  assert.equal(f.cursors.length, polls);
+  await f.rpc("channel.auth.action", { action: "logout" });
+  assert.equal(f.vault.size, 0);
+  await assert.rejects(readFile(f.sessionFile), { code: "ENOENT" });
+  assert.deepEqual((await f.get()).bindings.map((row) => row.externalChatId), [OWNER]);
+});
+
+test("private pairing expires or is consumed once, with no feedback or context from rejected input", async (t) => {
+  const f = await fixture(t);
+  await f.login();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const pair = () => f.rpc<PairingSessionState>("channel.pairing.manage", { action: "start" });
+  const stale = await pair();
+  now += 10 * 60_000;
+  await f.feed({ messages: [message("expired", `/pair ${stale.code}`, PEER)] });
+  const { code } = await pair();
+  const wrong = `/pair ${code === "000000" ? "000001" : "000000"}`;
+  await f.feed({ messages: [1, 2, 2].map((id) => message(String(id), wrong, PEER)) });
+  assert.equal((await f.get()).pairing?.code, code);
+  await f.feed({ messages: [message("3", wrong, PEER), message("4", `/pair ${code}`, PEER)] });
+  const fresh = await pair();
+  const valid = message("fresh", `/pair ${fresh.code}`, PEER);
+  await f.feed({ messages: [{ ...valid, isGroup: true }, message("denied", "hello", PEER)] });
+  assert.deepEqual([f.sent, f.calls], [[], []]);
+  await assert.rejects(f.rpc("channel.sendTest", { externalChatId: PEER }), { code: "FAILED_PRECONDITION" });
+  await f.feed({ messages: [valid, { ...valid, fromUserId: "other@im.wechat" }] });
+  assert.deepEqual((await f.get()).pairing?.allowlist.map(row => row.senderId), [PEER]);
+  assert.equal(f.sent.length, 1);
+});
+
+test("bridge dedup and bounded rejection handling advance cursor, and delivery preserves Unicode text", async (t) => {
+  const f = await fixture(t);
+  await f.login();
+  const input = { externalChatId: OWNER, text: `${"a".repeat(1999)}😀结束`, replyToExternalId: "x".repeat(140) + "\u0001" };
+  const deliver = () => f.rpc<ChannelDeliverResponse>("channel.deliver", input, MAIN);
+  await assert.rejects(deliver(), { code: "FAILED_PRECONDITION", message: /激活/ });
+  await assert.rejects(f.rpc("channel.sendTest", { externalChatId: OWNER }), { code: "FAILED_PRECONDITION" });
+  await f.feed({ getUpdatesBuf: "after", messages: ["seen", "duplicate", "missing", "offline"].map((id) => message(id, "hello")) });
+  assert.deepEqual(f.calls, ["seen", "duplicate", "missing", ...Array<string>(4).fill("offline")]);
+  assert.equal(f.cursors.at(-1), "after");
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual((await deliver()).externalMessageIds, ["out-3", "out-4"]);
+  assert.deepEqual(f.sent.slice(2).map(({ clientId: _, ...part }) => part), ["a".repeat(1999), "😀结束"].map((text) =>
+    ({ toUserId: OWNER, text, contextToken: TOKEN })));
+});

@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "shiko.channel-line",
+  "name": "LINE 渠道 · LINE Channel",
+  "version": "0.1.1",
+  "kind": "capability",
+  "description": "External LINE Messaging API channel plugin with Vault credentials, loopback HMAC webhook listener, private pairing allowlist, and async secretary routing.",
+  "platforms": [
+    "any"
+  ],
+  "activation": "eager",
+  "capabilities": [
+    {
+      "name": "channel.provider",
+      "version": 1,
+      "methods": [
+        "channel.status",
+        "channel.deliver",
+        "channel.config.get",
+        "channel.config.save",
+        "channel.secret.reveal",
+        "channel.auth.action",
+        "channel.pairing.manage",
+        "channel.bindings.set",
+        "channel.bindings.upsert",
+        "channel.bindings.remove",
+        "channel.sendTest"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  }
+}

@@ -1,0 +1,185 @@
+import { strict as assert } from "node:assert";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, unavailable, type PluginContext, type RpcCallContext } from "@ai-vortex/ai-law-contracts";
+import { WhatsAppAuthStore } from "./auth-store.js";
+import { AUTH_KEY_SECRET_NAME, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { createWhatsAppPlugin } from "./index.js";
+import type { WhatsAppEvents, WhatsAppTransport } from "./transport.js";
+import type { PairingSessionState } from "./types.js";
+
+const UI: RpcCallContext = { callerKind: "ui", callerId: PLUGIN_ID };
+const MAIN: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_ID };
+const SELF = "15550100001@s.whatsapp.net";
+const PEER = "15550100002@s.whatsapp.net";
+const OTHER = "15550100003@s.whatsapp.net";
+const MARKER = "fixture-auth-buffer";
+const creds = () => ({ registered: true, me: { id: SELF }, material: new Uint8Array(Buffer.from(MARKER)) });
+
+async function fixture(t: TestContext) {
+  const home = await mkdtemp(join(tmpdir(), "shiko-wa-"));
+  const dataDir = join(home, "private"), authDir = join(dataDir, "auth");
+  const sent: Array<{ jid: string; text: string; replyTo?: string }> = [];
+  const inbound: string[] = [], warnings: string[] = [], emitted: string[] = [];
+  let vaultKey: string | undefined, inboundError: Error | undefined;
+  let hooks!: WhatsAppEvents;
+  let onSend: ((id: string, signal: AbortSignal) => Promise<void>) | undefined;
+  const transport: WhatsAppTransport = {
+    async connect(store, events, signal) {
+      hooks = events;
+      const state = await store.loadState(creds, signal);
+      await state.saveCreds();
+      await state.setKeys({ session: { "test/session": Buffer.from(MARKER) } });
+      hooks.onConnected(SELF);
+      return {
+        async requestPairingCode() { return "ABCDEFGH"; },
+        async sendText(jid, text, replyTo, options) {
+          const id = "out-" + (sent.length + 1);
+          options?.onMessageId(id);
+          sent.push({ jid, text, replyTo });
+          await onSend?.(id, options!.signal);
+          return id;
+        },
+        async close() {},
+        async logout() {},
+      };
+    },
+  };
+  const context: PluginContext = {
+    homeDir: home, dataDir, configDir: dataDir, cacheDir: dataDir, pluginId: PLUGIN_ID,
+    logger: { ...console, warn: (msg) => warnings.push(msg) },
+    host: {
+      async callCapability<T>(capability: string, method: string, params: Record<string, unknown> = {}, options?: { pluginId?: string }): Promise<T> {
+        if (capability === "shiko.core") {
+          assert.equal(options?.pluginId, "vortex.core");
+          assert.equal(params.key, AUTH_KEY_SECRET_NAME);
+          if (method === "secrets.set") { vaultKey = params.value as string; return true as T; }
+          if (method === "secrets.delete") { vaultKey = undefined; return true as T; }
+          assert.equal(method, "secrets.readOwn");
+          if (!vaultKey) throw failedPrecondition("Credential missing");
+          return vaultKey as T;
+        }
+        assert.equal(options?.pluginId, MAIN_APP_PLUGIN_ID);
+        assert.equal(method, "channelBridge.inbound");
+        inbound.push(String(params.externalMessageId));
+        if (inboundError) throw inboundError;
+        return { accepted: true } as T;
+      },
+      listCapabilityProviders: (name) =>
+        name === "channel.bridge" ? [{ pluginId: MAIN_APP_PLUGIN_ID, capability: { name, version: 1 } }] : [],
+      listCapabilities: () => [],
+      onEvent: () => () => undefined,
+      emitEvent: (topic) => emitted.push(topic),
+    },
+  };
+  const instance = await createWhatsAppPlugin({ transport }).activate(context);
+  t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
+  const call = async <T>(method: string, params: Record<string, unknown> = {}, caller = MAIN) =>
+    await instance.methods![method](params, caller) as T;
+  const get = () => call<ChannelConfigGetResponse>("channel.config.get");
+  const link = async () => {
+    const saveSelfChat = (selfChatEnabled: boolean) => call("channel.config.save", { enabled: true, fields: { selfChatEnabled } });
+    await saveSelfChat(false);
+    await call("channel.auth.action", { action: "startQr" });
+    for (let i = 0; i < 100 && (await get()).state !== "connected"; i += 1) await delay(5);
+    assert.equal((await get()).state, "connected");
+    await saveSelfChat(true);
+  };
+  return {
+    call, get, link, context, authDir, sent, inbound, warnings, emitted,
+    configFile: join(home, "channels", "whatsapp.json"),
+    get vaultKey() { return vaultKey; },
+    receive: (jid: string, messageId: string, text: string, fromMe = false) => hooks.onMessage({ chatJid: jid, senderJid: jid, messageId, text, fromMe }),
+    failInbound: (error: Error) => { inboundError = error; },
+    sendHook: (fn?: typeof onSend) => { onSend = fn; },
+  };
+}
+
+test("provider RPCs allow the host and main app", async (t) => {
+  const f = await fixture(t);
+  for (const caller of [UI, { callerKind: "member", callerId: "member:fixture" }, { callerKind: "plugin", callerId: "other.plugin" }] as const) {
+    for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) {
+      await assert.rejects(f.call(method, {}, caller), { code: "FORBIDDEN" });
+    }
+  }
+  assert.deepEqual((await f.call<ChannelConfigGetResponse>("channel.config.get", {}, { callerKind: "host", callerId: "host" })).actions,
+    ["startQr", "startCode"]);
+});
+
+test("Vault wraps credentials and Signal keys in private ciphertext cleared by logout", async (t) => {
+  const f = await fixture(t);
+  await f.link();
+  const key = f.vaultKey!;
+  assert.equal((await stat(f.authDir)).mode & 0o777, 0o700);
+  for (const name of await readdir(f.authDir)) {
+    const file = join(f.authDir, name);
+    const raw = await readFile(file, "utf8");
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    assert.ok(!raw.includes(MARKER) && !raw.includes(key));
+  }
+  const config = await readFile(f.configFile, "utf8");
+  assert.ok(!config.includes(MARKER) && !config.includes(key));
+  const restored = await new WhatsAppAuthStore(f.context).loadState(creds, new AbortController().signal);
+  assert.equal(Buffer.from(restored.creds.material).toString(), MARKER);
+  assert.equal((await restored.getKeys<Buffer>("session", ["test/session"]))["test/session"].toString(), MARKER);
+  await f.call("channel.auth.action", { action: "logout" });
+  assert.deepEqual((await f.get()).actions, ["startQr", "startCode"]);
+  assert.equal(f.vaultKey, undefined);
+  await assert.rejects(stat(f.authDir), { code: "ENOENT" });
+});
+
+test("only one fresh private pairing succeeds and Self-Chat discards outbound echoes", async (t) => {
+  const f = await fixture(t);
+  await f.link();
+  const pair = () => f.call<PairingSessionState>("channel.pairing.manage", { action: "start" });
+  const { code } = await pair();
+  const wrong = "/pair " + (code === "000000" ? "000001" : "000000");
+  await f.receive(PEER, "wrong-one", wrong);
+  await f.receive(PEER, "wrong-two", wrong);
+  await f.receive(PEER, "wrong-two", wrong);
+  assert.equal((await f.get()).pairing?.code, code);
+  const events = f.emitted.length;
+  await f.receive(PEER, "wrong-three", wrong);
+  await f.receive(PEER, "expired", "/pair " + code);
+  assert.equal((await f.get()).pairing?.code, undefined);
+  assert.ok(f.emitted.slice(events).includes(PLUGIN_ID + ".state.changed"));
+  const fresh = "/pair " + (await pair()).code;
+  await f.receive("15550123456@g.us", "group", fresh);
+  await f.receive(PEER, "valid", fresh);
+  await f.receive(OTHER, "reuse", fresh);
+  assert.deepEqual((await f.get()).pairing?.allowlist.map(({ senderId }) => senderId), [PEER]);
+  await f.receive(SELF, "self-chat", "from phone", true);
+  f.sendHook((id) => f.receive(SELF, id, "plugin echo", true));
+  await f.call("channel.deliver", { externalChatId: SELF, text: "reply" }, MAIN);
+  assert.deepEqual(f.inbound, ["self-chat"]);
+});
+
+test("segmented delivery preserves accepted IDs, rejects on stop and treats duplicate inbound as success", async (t) => {
+  const f = await fixture(t);
+  await f.link();
+  const first = "a".repeat(3999), second = "😀suffix";
+  const input = { externalChatId: SELF, text: first + second, replyToExternalId: "source" };
+  f.sendHook(async (id) => { if (id === "out-2") throw unavailable("WhatsApp 服务端拒绝发送消息。"); });
+  await assert.rejects(f.call("channel.deliver", input, MAIN), {
+    code: "UNAVAILABLE", details: { deliveredExternalMessageIds: ["out-1"] },
+  });
+  assert.deepEqual(f.sent, [first, second].map((text) => ({ jid: SELF, text, replyTo: "source" })));
+  f.failInbound(alreadyExists("Already routed"));
+  await f.receive(SELF, "duplicate", "already delivered", true);
+  assert.deepEqual(f.inbound, ["duplicate"]);
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.warnings.length, 0);
+
+  const started = new Promise<AbortSignal>((resolve) => {
+    f.sendHook((_id, signal) => { resolve(signal); return new Promise<void>(() => {}); });
+  });
+  const pending = assert.rejects(f.call("channel.deliver", { ...input, text: "in flight" }, MAIN), { code: "FAILED_PRECONDITION" });
+  const signal = await started;
+  await f.call("channel.config.save", { enabled: false });
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.equal((await f.get()).state, "stopped");
+});
