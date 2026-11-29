@@ -106,9 +106,12 @@ export function startWebhook({ port, path, secret, onState, onMessage }: Webhook
   });
   server.listen(port, WEBHOOK_HOST, () => onState("connected"));
   return {
-    get url() {
+    get port() {
       const address = server.address();
-      return webhookUrl(typeof address === "object" && address ? address.port : port, path);
+      return typeof address === "object" && address ? address.port : port;
+    },
+    get url() {
+      return webhookUrl(this.port, path);
     },
     close(): Promise<void> {
       return new Promise((resolve) => {

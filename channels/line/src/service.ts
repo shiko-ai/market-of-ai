@@ -267,10 +267,26 @@ export class LineService {
     const { port, path } = this.config.webhook;
     const signal = this.activity.signal;
     this.setState("connecting");
-    this.server = startWebhook({
+    const server = startWebhook({
       port: this.webhookPort ?? port, path, secret: this.credentials.channelSecret,
       onState: (state, reason) => {
-        if (!signal.aborted) this.setState(state, reason && redactSecrets(reason, this.credentials ?? {}));
+        if (signal.aborted) return;
+        if (state === "connected" && this.webhookPort === undefined && port === 0) {
+          const assignedPort = server.port;
+          void this.configChanges.run(async () => {
+            if (signal.aborted) return;
+            try {
+              await this.saveConfig({ webhook: { ...this.config.webhook, port: assignedPort } });
+              if (!signal.aborted) this.setState("connected");
+            } catch (error) {
+              if (signal.aborted) return;
+              await this.stop();
+              this.setState("error", redactSecrets(String(error), this.credentials ?? {}));
+            }
+          });
+          return;
+        }
+        this.setState(state, reason && redactSecrets(reason, this.credentials ?? {}));
       },
       onMessage: (event) => {
         if (signal.aborted) return;
@@ -279,6 +295,7 @@ export class LineService {
         });
       },
     });
+    this.server = server;
   }
 
   private async stop(): Promise<void> {
