@@ -2,8 +2,8 @@ import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument, isVortexError, notFound,
   type ChannelConfigGetResponse, type PluginContext,
-} from "@ai-vortex/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@ai-vortex/ai-tide-core";
+} from "@vortex-of-ai/ai-law-contracts";
+import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LarkApi, type LarkBotInfo, type LarkCredentials } from "./lark-api.js";
 import { DEFAULT_CONFIG, LarkStore } from "./store.js";

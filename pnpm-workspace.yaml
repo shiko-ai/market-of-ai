@@ -1,2 +1,15 @@
 packages:
   - "channels/*"
+
+autoInstallPeers: false
+
+patchedDependencies:
+  '@larksuiteoapi/node-sdk@1.77.0': channels/lark/patches/@larksuiteoapi__node-sdk@1.77.0.patch
+  libsignal@6.0.0: channels/whatsapp/patches/libsignal@6.0.0.patch
+
+peerDependencyRules:
+  ignoreMissing:
+    - sharp
+    - jimp
+    - audio-decode
+    - link-preview-js

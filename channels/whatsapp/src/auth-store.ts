@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { failedPrecondition, isVortexError, type PluginContext } from "@ai-vortex/ai-law-contracts";
-import { readJsonFile, SerialQueue, writeJsonAtomic } from "@ai-vortex/ai-tide-core";
+import { failedPrecondition, isVortexError, type PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { readJsonFile, SerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { AUTH_KEY_SECRET_NAME, CORE_VAULT_PLUGIN_ID, VAULT_CAPABILITY } from "./contract.js";
 
 export const AUTH_RELINK_NOTICE = "本机 WhatsApp 认证状态不可用，请重新关联设备。";

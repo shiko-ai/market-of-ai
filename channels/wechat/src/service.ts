@@ -4,8 +4,8 @@ import {
   alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
   failedPrecondition, isVortexError, notFound, unavailable, VortexError, type ChannelBridgeInboundResponse,
   type ChannelConfigGetResponse, type ChannelDeliverInput, type ChannelDeliverResponse, type ChannelStatusResponse, type PluginContext,
-} from "@ai-vortex/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@ai-vortex/ai-tide-core";
+} from "@vortex-of-ai/ai-law-contracts";
+import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { DEFAULT_ILINK_BASE_URL, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { WeChatPolling, WeChatQrLogin } from "./polling.js";
 import { RESCAN_NOTICE, WeChatSessionStore, type WeChatLogin } from "./session-store.js";

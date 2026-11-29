@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { unavailable, type ChannelConnectionState } from "@ai-vortex/ai-law-contracts";
+import { unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
 import type { WeChatLogin } from "./session-store.js";
 import type { WeChatTransport, WeChatUpdates } from "./transport.js";
 import { isLoopbackHttpUrl, normalizeApiBaseUrl, normalizeWeChatUserId, type QrLoginSessionState } from "./types.js";

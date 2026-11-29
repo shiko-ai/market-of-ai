@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { z } from "@ai-vortex/ai-tide-core";
+import { z } from "@vortex-of-ai/ai-tide-core";
 import { LINE_CHAT_ID_RE, LINE_MESSAGE_ID_RE, lineUserIdSchema } from "./types.js";
 
 const WEBHOOK_HOST = "127.0.0.1";

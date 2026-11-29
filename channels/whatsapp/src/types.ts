@@ -1,9 +1,9 @@
-import type { QrMatrixData } from "@ai-vortex/ai-law-contracts";
-import { shikoIdSchema, z } from "@ai-vortex/ai-tide-core";
+import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import { shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
   ChannelConnectionState, ChannelDeliverInput, ChannelDeliverResponse, ChannelStatusResponse,
-} from "@ai-vortex/ai-law-contracts";
+} from "@vortex-of-ai/ai-law-contracts";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 export const WHATSAPP_USER_JID_RE = /^\d{5,20}@s\.whatsapp\.net$/;

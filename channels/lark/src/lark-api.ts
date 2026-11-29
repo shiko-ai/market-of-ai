@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@ai-vortex/ai-law-contracts";
-import { z, type ZodType } from "@ai-vortex/ai-tide-core";
+import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
+import { z, type ZodType } from "@vortex-of-ai/ai-tide-core";
 import type { ChannelDeliverInput, LarkTestResponse } from "./types.js";
 
 const TOKEN_RENEWAL_MS = 300_000;

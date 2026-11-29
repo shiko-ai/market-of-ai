@@ -1,8 +1,8 @@
-import { shikoIdSchema, z } from "@ai-vortex/ai-tide-core";
+import { shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
   ChannelConnectionState, ChannelDeliverInput, ChannelDeliverResponse, ChannelStatusResponse,
-} from "@ai-vortex/ai-law-contracts";
+} from "@vortex-of-ai/ai-law-contracts";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 export const LARK_APP_ID_RE = /^[A-Za-z0-9_-]{6,128}$/;

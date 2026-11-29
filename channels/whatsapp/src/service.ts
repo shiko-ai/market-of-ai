@@ -2,8 +2,8 @@ import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound, unavailable, VortexError,
   type ChannelConfigGetResponse, type PluginContext,
-} from "@ai-vortex/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@ai-vortex/ai-tide-core";
+} from "@vortex-of-ai/ai-law-contracts";
+import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { AUTH_RELINK_NOTICE, WhatsAppAuthStore } from "./auth-store.js";
 import { WhatsAppConnection } from "./connection.js";
 import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";

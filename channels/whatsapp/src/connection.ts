@@ -1,4 +1,4 @@
-import { failedPrecondition, unavailable } from "@ai-vortex/ai-law-contracts";
+import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import { AUTH_RELINK_NOTICE, type WhatsAppAuthStore } from "./auth-store.js";
 import { abortable, type DisconnectReason, type WhatsAppMessage, type WhatsAppSession, type WhatsAppTransport } from "./transport.js";
 import { normalizeWhatsAppJid, type ChannelConnectionState, type LinkChallengeState } from "./types.js";

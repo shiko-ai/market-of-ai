@@ -1,6 +1,6 @@
 import {
   CHANNEL_MANAGER_METHODS, CHANNEL_PROVIDER_CAPABILITY, CHANNEL_PROVIDER_METHODS, PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR, type PluginManifest,
-} from "@ai-vortex/ai-law-contracts";
+} from "@vortex-of-ai/ai-law-contracts";
 
 export const PLUGIN_ID = "shiko.channel-wechat";
 export const PLUGIN_NAME = "WeChat 渠道 · WeChat Channel";

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type PluginContext, type RpcCallContext } from "@ai-vortex/ai-law-contracts";
+import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createLinePlugin } from "./index.js";
 import { LineApi } from "./line-api.js";

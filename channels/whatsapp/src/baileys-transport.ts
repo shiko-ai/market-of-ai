@@ -4,10 +4,10 @@ import makeWASocket, {
   type AuthenticationState, type BinaryNode, type SignalDataTypeMap, type WAMessage,
 } from "@whiskeysockets/baileys";
 import qrcode = require("qrcode-generator");
-import { failedPrecondition, unavailable } from "@ai-vortex/ai-law-contracts";
+import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import type { WhatsAppAuthStore } from "./auth-store.js";
 import { abortable, type WhatsAppEvents, type WhatsAppTransport } from "./transport.js";
-import type { QrMatrixData } from "@ai-vortex/ai-law-contracts";
+import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
 import { normalizeWhatsAppJid } from "./types.js";
 
 const silentLogger = {

@@ -1,7 +1,8 @@
 import { join } from "node:path";
-import { invalidArgument, isVortexError, unavailable, type PluginContext } from "@ai-vortex/ai-law-contracts";
-import { resolveShikoHome } from "@ai-vortex/ai-scroll-spec";
-import { readJsonValidated, writeJsonValidated, z } from "@ai-vortex/ai-tide-core";
+import { invalidArgument, isVortexError, unavailable, type PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
+import { uniqueById } from "@shiko-ai/channel-shared";
+import { readJsonValidated, writeJsonValidated, z } from "@vortex-of-ai/ai-tide-core";
 import {
   CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY, CORE_VAULT_PLUGIN_ID, VAULT_CAPABILITY,
 } from "./contract.js";
@@ -10,16 +11,6 @@ import {
   allowedSenderSchema, channelBindingSchema, lineWebhookConfigSchema,
   DEFAULT_WEBHOOK_PATH, DEFAULT_WEBHOOK_PORT, SPEC_VERSION_RE, type LineConfig,
 } from "./types.js";
-
-function firstBy<T>(rows: T[], key: (row: T) => string): T[] {
-  const seen = new Set<string>();
-  return rows.filter((row) => {
-    const id = key(row);
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-}
 
 const defaultWebhook = { port: DEFAULT_WEBHOOK_PORT, path: DEFAULT_WEBHOOK_PATH };
 const credentialKeys = { accessToken: CHANNEL_ACCESS_TOKEN_SECRET_KEY, channelSecret: CHANNEL_SECRET_SECRET_KEY };
@@ -31,8 +22,8 @@ const configSchema = z.object({
   specVersion: z.string().regex(SPEC_VERSION_RE),
   enabled: z.boolean().default(false),
   webhook: lineWebhookConfigSchema.default(defaultWebhook),
-  allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => firstBy(rows, (row) => row.userId)),
-  bindings: z.array(channelBindingSchema).default([]).transform((rows) => firstBy(rows, (row) => row.externalChatId)),
+  allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.userId)),
+  bindings: z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId)),
 });
 
 export class LineStore {

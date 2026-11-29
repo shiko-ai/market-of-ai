@@ -1,4 +1,4 @@
-import { definePlugin, rpcMethod } from "@ai-vortex/ai-tide-core";
+import { definePlugin, rpcMethod } from "@vortex-of-ai/ai-tide-core";
 import { MAIN_APP_PLUGIN_ID, PLUGIN_MANIFEST } from "./contract.js";
 import { LarkApi } from "./lark-api.js";
 import { larkWsTransport } from "./lark-ws-transport.js";

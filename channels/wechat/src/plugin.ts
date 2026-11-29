@@ -1,5 +1,5 @@
-import { invalidArgument } from "@ai-vortex/ai-law-contracts";
-import { definePlugin, rpcMethod } from "@ai-vortex/ai-tide-core";
+import { invalidArgument } from "@vortex-of-ai/ai-law-contracts";
+import { definePlugin, rpcMethod } from "@vortex-of-ai/ai-tide-core";
 import { MAIN_APP_PLUGIN_ID, PLUGIN_MANIFEST } from "./contract.js";
 import { WeChatService } from "./service.js";
 import { HttpWeChatTransport, type WeChatTransport } from "./transport.js";

@@ -1,5 +1,5 @@
 import type { WhatsAppAuthStore } from "./auth-store.js";
-import type { QrMatrixData } from "@ai-vortex/ai-law-contracts";
+import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
 
 export interface WhatsAppMessage {
   chatJid: string;

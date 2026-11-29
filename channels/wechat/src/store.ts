@@ -1,19 +1,11 @@
-import type { PluginContext } from "@ai-vortex/ai-law-contracts";
+import type { PluginContext } from "@vortex-of-ai/ai-law-contracts";
 import { join } from "node:path";
-import { resolveShikoHome } from "@ai-vortex/ai-scroll-spec";
-import { readJsonValidated, writeJsonValidated, z } from "@ai-vortex/ai-tide-core";
+import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
+import { uniqueById } from "@shiko-ai/channel-shared";
+import { readJsonValidated, writeJsonValidated, z } from "@vortex-of-ai/ai-tide-core";
 import {
   allowedSenderSchema, apiBaseUrlSchema, channelBindingSchema, SPEC_VERSION_RE, type WeChatConfig,
 } from "./types.js";
-
-function firstBy<T>(rows: T[], key: (row: T) => string): T[] {
-  const unique = new Map<string, T>();
-  for (const row of rows) {
-    const id = key(row);
-    if (!unique.has(id)) unique.set(id, row);
-  }
-  return [...unique.values()];
-}
 
 export const DEFAULT_CONFIG: WeChatConfig = {
   specVersion: "1", enabled: false, selfChatEnabled: true, allowedSenders: [], bindings: [],
@@ -24,8 +16,8 @@ const configSchema = z.object({
   enabled: z.boolean().default(false),
   apiBaseUrl: apiBaseUrlSchema.optional(),
   selfChatEnabled: z.boolean().default(true),
-  allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => firstBy(rows, (row) => row.userId)),
-  bindings: z.array(channelBindingSchema).default([]).transform((rows) => firstBy(rows, (row) => row.externalChatId)),
+  allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.userId)),
+  bindings: z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId)),
 });
 
 export class WeChatStore {

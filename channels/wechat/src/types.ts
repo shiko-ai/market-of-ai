@@ -1,5 +1,5 @@
-import type { QrMatrixData } from "@ai-vortex/ai-law-contracts";
-import { shikoIdSchema, z } from "@ai-vortex/ai-tide-core";
+import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import { shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 

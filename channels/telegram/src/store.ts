@@ -1,22 +1,15 @@
 import { join } from "node:path";
-import type { PluginContext } from "@ai-vortex/ai-law-contracts";
-import { resolveShikoHome } from "@ai-vortex/ai-scroll-spec";
-import { readJsonValidated, writeJsonValidated, z } from "@ai-vortex/ai-tide-core";
-import { allowedSenderSchema, channelBindingSchema, SPEC_VERSION_RE, type ChannelBinding, type TelegramConfig } from "./types.js";
-
-function uniqueBindings(bindings: ChannelBinding[]): ChannelBinding[] {
-  const byChatId = new Map<string, ChannelBinding>();
-  for (const binding of bindings) {
-    if (!byChatId.has(binding.externalChatId)) byChatId.set(binding.externalChatId, binding);
-  }
-  return [...byChatId.values()];
-}
+import type { PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
+import { uniqueById } from "@shiko-ai/channel-shared";
+import { readJsonValidated, writeJsonValidated, z } from "@vortex-of-ai/ai-tide-core";
+import { allowedSenderSchema, channelBindingSchema, SPEC_VERSION_RE, type TelegramConfig } from "./types.js";
 
 const configSchema = z.object({
   specVersion: z.string().regex(SPEC_VERSION_RE),
   enabled: z.boolean(),
   allowedSenders: z.array(allowedSenderSchema),
-  bindings: z.array(channelBindingSchema).transform(uniqueBindings),
+  bindings: z.array(channelBindingSchema).transform((rows) => uniqueById(rows, (row) => row.externalChatId)),
 });
 
 const offsetSchema = z.object({

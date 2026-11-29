@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { isVortexError } from "@ai-vortex/ai-law-contracts";
+import { isVortexError } from "@vortex-of-ai/ai-law-contracts";
 import type { TelegramStore } from "./store.js";
 import { redactToken, type TelegramApi, type TelegramBot, type TelegramUpdate } from "./telegram-api.js";
 import type { ChannelConnectionState } from "./types.js";

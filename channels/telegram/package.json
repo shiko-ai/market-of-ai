@@ -14,21 +14,22 @@
     "plugin.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ./node_modules/@ai-vortex/ai-tide-core/scripts/sync-manifest.mjs",
+    "build": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/sync-manifest.mjs",
     "build:ts": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:boundaries": "node ./node_modules/@ai-vortex/ai-tide-core/scripts/check-boundaries.mjs",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/store.ts",
     "clean": "rm -rf dist",
-    "pack:release": "pnpm run build && node ./node_modules/@ai-vortex/ai-tide-core/scripts/pack-release.mjs",
+    "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs",
     "test": "tsc -p tsconfig.json && node --test dist/*.test.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@ai-vortex/ai-law-contracts": "link:../ai-vortex/packages/ai-law-contracts",
-    "@ai-vortex/ai-tide-core": "link:../ai-vortex/packages/ai-tide-core",
-    "@ai-vortex/ai-scroll-spec": "link:../ai-vortex/packages/ai-scroll-spec"
+    "@shiko-ai/channel-shared": "workspace:*",
+    "@vortex-of-ai/ai-law-contracts": "link:../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../vortex-of-ai/packages/ai-tide-core",
+    "@vortex-of-ai/ai-scroll-spec": "link:../../../vortex-of-ai/packages/ai-scroll-spec"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

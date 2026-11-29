@@ -1,8 +1,8 @@
-import { shikoIdSchema, z } from "@ai-vortex/ai-tide-core";
+import { shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
   ChannelConnectionState, ChannelDeliverInput, ChannelDeliverResponse, ChannelStatusResponse,
-} from "@ai-vortex/ai-law-contracts";
+} from "@vortex-of-ai/ai-law-contracts";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 export const LINE_USER_ID_RE = /^U[0-9a-fA-F]{32}$/;

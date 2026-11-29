@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { invalidArgument, isVortexError, VortexError } from "@ai-vortex/ai-law-contracts";
+import { invalidArgument, isVortexError, VortexError } from "@vortex-of-ai/ai-law-contracts";
 
 const MESSAGE_LIMIT = 4000;
 

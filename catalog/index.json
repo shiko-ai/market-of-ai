@@ -10,90 +10,277 @@
     "工程",
     "设计",
     "产品",
-    "审校"
+    "审校",
+    "外部渠道"
   ],
   "channels": [
     {
       "id": "shiko.channel-telegram",
-      "path": "channels/telegram/plugin.json"
+      "path": "channels/telegram/plugin.json",
+      "name": "Telegram 渠道 · Telegram Channel",
+      "description": "External Telegram Bot channel plugin with Vault credentials, private pairing allowlist, and async secretary routing.",
+      "categories": [
+        "外部渠道"
+      ],
+      "tags": [
+        "Telegram",
+        "私聊"
+      ]
     },
     {
       "id": "shiko.channel-whatsapp",
-      "path": "channels/whatsapp/plugin.json"
+      "path": "channels/whatsapp/plugin.json",
+      "name": "WhatsApp 渠道 · WhatsApp Channel",
+      "description": "External WhatsApp multi-device channel plugin with Vault-wrapped encrypted auth state, private pairing allowlist, and async secretary routing.",
+      "categories": [
+        "外部渠道"
+      ],
+      "tags": [
+        "WhatsApp",
+        "私聊"
+      ]
     },
     {
       "id": "shiko.channel-line",
-      "path": "channels/line/plugin.json"
+      "path": "channels/line/plugin.json",
+      "name": "LINE 渠道 · LINE Channel",
+      "description": "External LINE Messaging API channel plugin with Vault credentials, loopback HMAC webhook listener, private pairing allowlist, and async secretary routing.",
+      "categories": [
+        "外部渠道"
+      ],
+      "tags": [
+        "LINE",
+        "私聊"
+      ]
     },
     {
       "id": "shiko.channel-lark",
-      "path": "channels/lark/plugin.json"
+      "path": "channels/lark/plugin.json",
+      "name": "Lark 渠道 · Lark Channel",
+      "description": "External Lark/Feishu Bot channel plugin with official WebSocket long connection, Vault App Secret, private pairing allowlist, and async secretary routing.",
+      "categories": [
+        "外部渠道"
+      ],
+      "tags": [
+        "Lark",
+        "私聊"
+      ]
     },
     {
       "id": "shiko.channel-wechat",
-      "path": "channels/wechat/plugin.json"
+      "path": "channels/wechat/plugin.json",
+      "name": "WeChat 渠道 · WeChat Channel",
+      "description": "External WeChat personal iLink Bot long-polling channel plugin with Vault credentials, encrypted context state, private pairing allowlist, and async secretary routing.",
+      "categories": [
+        "外部渠道"
+      ],
+      "tags": [
+        "微信",
+        "私聊"
+      ]
     }
   ],
   "groupTemplates": [
     {
       "id": "software-delivery-team",
-      "path": "group-templates/software-delivery-team.json"
+      "path": "group-templates/software-delivery-team.json",
+      "name": "软件交付组",
+      "description": "从需求收敛、实现到独立审校完成一个可验证的软件变更。",
+      "categories": [
+        "研发",
+        "协作管理"
+      ],
+      "tags": [
+        "软件交付",
+        "代码审查"
+      ]
     },
     {
       "id": "research-editorial-team",
-      "path": "group-templates/research-editorial-team.json"
+      "path": "group-templates/research-editorial-team.json",
+      "name": "研究与编辑组",
+      "description": "核对来源并整理研究结论，形成可引用的编辑交付物。",
+      "categories": [
+        "知识沉淀",
+        "史官",
+        "审校"
+      ],
+      "tags": [
+        "调研",
+        "编辑"
+      ]
     },
     {
       "id": "product-design-trio",
-      "path": "group-templates/product-design-trio.json"
+      "path": "group-templates/product-design-trio.json",
+      "name": "产品设计三人组",
+      "description": "厘清用户目标、设计可验证的任务流程，并校核实现约束。",
+      "categories": [
+        "设计",
+        "产品",
+        "协作管理"
+      ],
+      "tags": [
+        "产品设计",
+        "交互"
+      ]
     },
     {
       "id": "solo-assistant-studio",
-      "path": "group-templates/solo-assistant-studio.json"
+      "path": "group-templates/solo-assistant-studio.json",
+      "name": "一人助理工作室",
+      "description": "由单个助理接收委托、推进工作并简洁回报。",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "个人工作室",
+        "任务管理"
+      ]
     }
   ],
   "identityTemplates": [
     {
       "id": "chief-secretary",
-      "path": "identity-templates/chief-secretary.json"
+      "path": "identity-templates/chief-secretary.json",
+      "name": "首席秘书",
+      "description": "管理委托、决策和跨项目交接，帮助负责人聚焦下一步。",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "委托",
+        "交接"
+      ]
     },
     {
       "id": "project-historian",
-      "path": "identity-templates/project-historian.json"
+      "path": "identity-templates/project-historian.json",
+      "name": "项目史官",
+      "description": "记录项目决策、验证证据和遗留事项，供交接与回顾。",
+      "categories": [
+        "史官",
+        "知识沉淀"
+      ],
+      "tags": [
+        "决策记录",
+        "交接"
+      ]
     },
     {
       "id": "architect-lead",
-      "path": "identity-templates/architect-lead.json"
+      "path": "identity-templates/architect-lead.json",
+      "name": "架构负责人",
+      "description": "确定最小可交付范围、模块契约和验证标准。",
+      "categories": [
+        "研发",
+        "架构"
+      ],
+      "tags": [
+        "技术方案",
+        "契约"
+      ]
     },
     {
       "id": "fullstack-engineer",
-      "path": "identity-templates/fullstack-engineer.json"
+      "path": "identity-templates/fullstack-engineer.json",
+      "name": "全栈工程师",
+      "description": "按既定契约实现可维护变更，并报告真实构建和回归证据。",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "实现",
+        "验证"
+      ]
     },
     {
       "id": "product-designer",
-      "path": "identity-templates/product-designer.json"
+      "path": "identity-templates/product-designer.json",
+      "name": "产品设计师",
+      "description": "把用户目标转成清楚的任务流程、页面状态和视觉验收基准。",
+      "categories": [
+        "设计",
+        "产品"
+      ],
+      "tags": [
+        "交互",
+        "视觉"
+      ]
     },
     {
       "id": "code-reviewer",
-      "path": "identity-templates/code-reviewer.json"
+      "path": "identity-templates/code-reviewer.json",
+      "name": "代码审校员",
+      "description": "核查关键路径、回归和边界，给出可验证的问题清单。",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "代码审查",
+        "回归"
+      ]
     }
   ],
   "secretaryTemplates": [
     {
       "id": "executive-chief",
-      "path": "secretary-templates/executive-chief.json"
+      "path": "secretary-templates/executive-chief.json",
+      "name": "事务总管",
+      "description": "统筹委托、优先级与跨项目交接。",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "任务管理",
+        "交接"
+      ]
     },
     {
       "id": "research-curator",
-      "path": "secretary-templates/research-curator.json"
+      "path": "secretary-templates/research-curator.json",
+      "name": "研究策展秘书",
+      "description": "整理来源、观点和待验证问题，方便后续查阅。",
+      "categories": [
+        "秘书",
+        "知识沉淀"
+      ],
+      "tags": [
+        "调研",
+        "来源"
+      ]
     },
     {
       "id": "warm-companion",
-      "path": "secretary-templates/warm-companion.json"
+      "path": "secretary-templates/warm-companion.json",
+      "name": "日常陪伴秘书",
+      "description": "用温和简洁的交流帮助用户梳理思绪、整理计划。",
+      "categories": [
+        "秘书"
+      ],
+      "tags": [
+        "日常记录",
+        "个人计划"
+      ]
     },
     {
       "id": "ops-sentinel",
-      "path": "secretary-templates/ops-sentinel.json"
+      "path": "secretary-templates/ops-sentinel.json",
+      "name": "运行值守秘书",
+      "description": "汇总运行告警、已验证影响和处理状态。",
+      "categories": [
+        "秘书",
+        "工程"
+      ],
+      "tags": [
+        "运行值守",
+        "事件管理"
+      ]
     }
   ]
 }

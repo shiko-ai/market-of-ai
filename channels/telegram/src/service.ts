@@ -2,8 +2,8 @@ import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition,
   isVortexError, notFound, unavailable, VortexError, type ChannelConfigGetResponse, type PluginContext,
-} from "@ai-vortex/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@ai-vortex/ai-tide-core";
+} from "@vortex-of-ai/ai-law-contracts";
+import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import {
   BOT_TOKEN_SECRET_KEY, CHANNEL_BRIDGE_CAPABILITY, CORE_VAULT_PLUGIN_ID, MAIN_APP_PLUGIN_ID, PLUGIN_ID, VAULT_CAPABILITY,
 } from "./contract.js";

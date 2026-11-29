@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { isVortexError, unavailable } from "@ai-vortex/ai-law-contracts";
+import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import qrcodeGenerator = require("qrcode-generator");
-import type { QrMatrixData } from "@ai-vortex/ai-law-contracts";
+import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
 import type { WeChatQrStatus } from "./types.js";
 
 export interface WeChatQrCode {
