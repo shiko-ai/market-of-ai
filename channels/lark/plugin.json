@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-lark",
   "name": "Lark 渠道 · Lark Channel",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "kind": "capability",
   "description": "External Lark/Feishu Bot channel plugin with official WebSocket long connection, Vault App Secret, private pairing allowlist, and async secretary routing.",
   "platforms": [
@@ -25,7 +25,11 @@
         "channel.bindings.set",
         "channel.bindings.upsert",
         "channel.bindings.remove",
-        "channel.sendTest"
+        "channel.sendTest",
+        "channel.accounts.list",
+        "channel.accounts.create",
+        "channel.accounts.delete",
+        "channel.account.bindSecretary"
       ]
     }
   ],

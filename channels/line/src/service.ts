@@ -1,15 +1,16 @@
+import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
-  type ChannelConfigGetResponse, type PluginContext,
+  type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LineApi, redactSecrets, type LineAuthorization, type LineBot, type LineCredentials } from "./line-api.js";
-import { DEFAULT_CONFIG, LineStore } from "./store.js";
+import { LineStore } from "./store.js";
 import type {
   BindingUpsertInput, ChannelBinding, ChannelConnectionState, ChannelDeliverInput,
-  ChannelDeliverResponse, ChannelStatusResponse, ConfigSaveInput, LineConfig,
+  ChannelDeliverResponse, ConfigSaveInput, LineConfig,
   LineTestResponse, LineWebhookSyncResponse, PairingSessionState,
 } from "./types.js";
 import { startWebhook, webhookUrl, type LineMessage } from "./webhook-server.js";
@@ -23,7 +24,7 @@ function trimRecent(entries: Set<string> | Map<string, unknown>): void {
 }
 
 function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" }, groupNotifyMode: "user-only" };
+  return { externalChatId, target: { kind: "secretary" } };
 }
 
 function listenerChanged(before: LineConfig, after: LineConfig): boolean {
@@ -39,7 +40,7 @@ export class LineService {
   private readonly seenMessages = new Set<string>();
   private readonly quotes = new Map<string, { chatId: string; token: string }>();
   private readonly store: LineStore;
-  private config = DEFAULT_CONFIG;
+  private get config() { return this.account.config; }
   private credentials?: LineCredentials;
   private activity = new AbortController();
   private server?: ReturnType<typeof startWebhook>;
@@ -52,10 +53,11 @@ export class LineService {
   constructor(
     private readonly context: PluginContext,
     private readonly events: PluginEventBus,
+    private readonly account: ChannelAccount<LineConfig>,
     private readonly api: LineApi,
     private readonly webhookPort?: number,
   ) {
-    this.store = new LineStore(context);
+    this.store = new LineStore(account.vault);
   }
 
   async start(): Promise<void> {
@@ -63,30 +65,29 @@ export class LineService {
     await this.withConfig(() => undefined).catch(() => undefined);
   }
 
-  dispose(): Promise<void> {
+  async dispose(): Promise<void> {
     this.disposed = true;
-    return this.stop();
+    await this.stop();
+    await this.configChanges.run(async () => undefined);
   }
 
-  async status(): Promise<ChannelStatusResponse> {
-    await this.withConfig(() => undefined);
-    return {
-      state: this.state, accountLabel: this.bot?.displayName, lastError: this.lastError,
-      bindings: this.statusBindings(), nodeId: NODE_ID,
-    };
+  status() {
+    return { state: this.state, accountLabel: this.bot?.displayName, lastError: this.lastError };
   }
 
-  configuration(): Promise<ChannelConfigGetResponse> {
+  configuration(): Promise<ProviderConfiguration> {
     return this.withConfig(() => {
       const { enabled, webhook, bindings, allowedSenders } = this.config;
-      const listenUrl = this.server?.url ?? webhookUrl(this.webhookPort ?? webhook.port, webhook.path);
+      const port = this.webhookPort ?? webhook.port;
+      const listenUrl = this.server?.url ?? (port ? webhookUrl(port, webhook.path) : undefined);
       return {
         pluginId: PLUGIN_ID, displayName: "LINE", enabled, state: this.state, accountLabel: this.bot?.displayName,
         lastError: this.lastError, nodeId: NODE_ID, bindings, authFlow: { mode: "webhook" }, actions: ["test", "webhookSync"],
         fields: [
           { key: "accessToken", label: "Channel Access Token", kind: "secret", required: true, configured: Boolean(this.credentials?.accessToken) },
           { key: "channelSecret", label: "Channel Secret", kind: "secret", required: true, configured: Boolean(this.credentials?.channelSecret) },
-          { key: "webhookPort", label: "Webhook 端口", kind: "number", value: webhook.port },
+          { key: "webhookPort", label: "Webhook 端口", kind: "number", value: webhook.port || undefined,
+            ...(webhook.port === 0 ? { placeholder: "自动分配" } : {}) },
           { key: "webhookPath", label: "Webhook 路径", kind: "text", value: webhook.path },
           { key: "webhookPublicUrl", label: "公网 Webhook 地址", kind: "text", value: webhook.publicUrl },
           { key: "listenUrl", label: "本地监听地址", kind: "text", value: listenUrl, readOnly: true },
@@ -118,7 +119,7 @@ export class LineService {
           this.seenMessages.clear();
           this.credentials = await this.store.writeCredentials(secrets);
         }
-        if (enabled !== undefined || fields) this.config = await this.store.writeConfig(next);
+        if (enabled !== undefined || fields) await this.account.saveConfig(next);
       } finally {
         this.changed();
       }
@@ -241,9 +242,6 @@ export class LineService {
   private withConfig<T>(work: () => T | Promise<T>): Promise<T> {
     return this.configChanges.run(async () => {
       if (this.disposed) throw failedPrecondition("LINE 渠道已卸载。");
-      const disk = await this.store.readConfig();
-      if (listenerChanged(this.config, disk)) await this.stop();
-      this.config = disk;
       this.credentials ??= await this.store.readCredentials();
       try {
         return await work();
@@ -254,7 +252,7 @@ export class LineService {
   }
 
   private async saveConfig(patch: Partial<LineConfig>): Promise<void> {
-    this.config = await this.store.writeConfig({ ...this.config, ...patch });
+    await this.account.saveConfig({ ...this.config, ...patch });
   }
 
   private updateBindings(update: (bindings: ChannelBinding[]) => ChannelBinding[]): Promise<void> {
@@ -298,13 +296,9 @@ export class LineService {
     this.changed();
   }
 
-  private statusBindings(): ChannelStatusResponse["bindings"] {
-    return this.config.bindings.map(({ externalChatId, target, groupNotifyMode }) => ({ externalChatId, target, groupNotifyMode }));
-  }
-
   private changed(bindings = false): void {
-    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { state: this.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { bindings: this.statusBindings() });
+    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
+    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
   }
 
   private authorize(signal: AbortSignal): LineAuthorization {
@@ -384,7 +378,7 @@ export class LineService {
     if (!this.hasBridge()) return this.notify(event, chatId, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
       await this.callBridge("channelBridge.inbound", {
-        externalChatId: chatId, externalMessageId: message.id, senderId: userId, senderName: route.sender.displayName,
+          accountId: this.account.accountId, externalChatId: chatId, externalMessageId: message.id, senderId: userId, senderName: route.sender.displayName,
         text, target: route.binding.target,
       });
     } catch (error) {

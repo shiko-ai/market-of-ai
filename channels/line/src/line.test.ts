@@ -47,6 +47,7 @@ async function fixture(t: TestContext, webhookPort = 0) {
     async callCapability<T>(capability: string, method: string, params = {} as Record<string, unknown>, options?: { pluginId?: string }) {
       if (capability === "shiko.core") {
         assert.equal(options?.pluginId, "vortex.core");
+        if (method === "secrets.status") return (params.keys as string[]).map(key => ({ key, configured: vault.has(key) })) as T;
         if (method === "secrets.set") return vault.set(params.key, params.value) as T;
         if (method === "secrets.delete") return vault.delete(params.key) as T;
         assert.equal(method, "secrets.readOwn");
@@ -74,6 +75,7 @@ async function fixture(t: TestContext, webhookPort = 0) {
     const signature = createHmac("sha256", valid ? channelSecret : accessToken).update(body).digest("base64");
     return fetchWebhook(String((await field("listenUrl")).value), { method: "POST", body, headers: { "x-line-signature": signature } });
   };
+  await call("channel.accounts.create", { accountId: "default" });
   await call("channel.config.save", { enabled: true, secrets: { accessToken, channelSecret } });
   return { call, snapshot, field, webhook, inbound, replies, home };
 }

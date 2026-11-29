@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
-import { BOT_TOKEN_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createTelegramPlugin } from "./index.js";
 import type { TelegramUpdate } from "./telegram-api.js";
 import type { PairingSessionState } from "./types.js";
@@ -18,7 +18,7 @@ const update = (id: number, sender: number, text: string, group?: number): Teleg
 
 async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
   const home = await mkdtemp(join(tmpdir(), "shiko-telegram-")), dataDir = await mkdtemp(join(home, "private-"));
-  const state: { token?: string; rejectBot?: boolean } = {};
+  const state: { rejectBot?: boolean } = {}, vault = new Map<string, string>();
   const polls: Array<{ offset?: number; send(...updates: TelegramUpdate[]): void }> = [];
   const sent: Array<{ chat_id: string; text: string; reply_parameters?: { message_id: number } }> = [];
   const inbound: string[] = [], warnings: string[] = [];
@@ -41,23 +41,20 @@ async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
     logger: { ...console, warn: (message) => warnings.push(message) },
     host: {
       async callCapability<T>(capability: string, method: string, params: Record<string, unknown> = {}, options?: { pluginId?: string }): Promise<T> {
-        const vault = method.startsWith("secrets.");
-        assert.deepEqual([capability, options?.pluginId], vault ? ["shiko.core", "vortex.core"] : ["channel.bridge", MAIN_APP_PLUGIN_ID]);
-        if (vault && method !== "secrets.status") assert.equal(params.key, BOT_TOKEN_SECRET_KEY);
-        const id = String(params.externalMessageId);
-        switch (method) {
-          case "secrets.status": return [{ configured: Boolean(state.token) }] as T;
-          case "secrets.set": state.token = params.value as string; return true as T;
-          case "secrets.delete": state.token = undefined; return true as T;
-          case "secrets.readOwn":
-            if (!state.token) throw failedPrecondition("Credential missing");
-            return state.token as T;
-          case "channelBridge.inbound":
-            inbound.push(id);
-            if (failures[id]) throw failures[id];
-            return { accepted: true } as T;
-          default: return assert.fail("Unexpected capability method " + method);
+        if (capability === "shiko.core") {
+          assert.equal(options?.pluginId, "vortex.core");
+          const key = String(params.key);
+          if (method === "secrets.status") return (params.keys as string[]).map(key => ({ key, configured: vault.has(key) })) as T;
+          if (method === "secrets.set") return vault.set(key, String(params.value)) as T;
+          if (method === "secrets.delete") return vault.delete(key) as T;
+          if (!vault.has(key)) throw failedPrecondition("Credential missing");
+          return vault.get(key) as T;
         }
+        assert.deepEqual([capability, options?.pluginId, method], ["channel.bridge", MAIN_APP_PLUGIN_ID, "channelBridge.inbound"]);
+        const id = String(params.externalMessageId);
+        inbound.push(id);
+        if (failures[id]) throw failures[id];
+        return { accepted: true } as T;
       },
       listCapabilityProviders: (name) =>
         name === "channel.bridge" ? [{ pluginId: MAIN_APP_PLUGIN_ID, capability: { name, version: 1 } }] : [],
@@ -71,24 +68,25 @@ async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
     while (!polls.length && performance.now() < deadline) await delay(10);
     return polls.shift() ?? assert.fail("Expected a getUpdates request");
   };
+  await call("channel.accounts.create", { accountId: "default" });
+  const accountDir = join(dataDir, "accounts", "default");
+  await mkdir(accountDir, { recursive: true });
   await call("channel.config.save", { enabled: false, secrets: { botToken: TOKEN } });
   const enable = async () => { await call("channel.config.save", { enabled: true }); return nextPoll(); };
-  return { call, enable, nextPoll, state, sent, inbound, warnings, offsetFile: join(dataDir, "telegram-offset.json"),
+  return { call, enable, nextPoll, state, sent, inbound, warnings, offsetFile: join(accountDir, "telegram-offset.json"),
     snapshot: () => call<ChannelConfigGetResponse>("channel.config.get") };
 }
 
 test("RPC permissions, Vault-only token and redacted feedback", async (t) => {
   const f = await fixture(t);
-  for (const [callerKind, callerId] of [["ui", PLUGIN_ID], ["member", "m"], ["plugin", "other.plugin"]] as const) {
+  for (const [callerKind, callerId] of [["ui", PLUGIN_ID], ["member", "m"], ["plugin", "other.plugin"]] as const)
     for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) await assert.rejects(f.call(method, {}, { callerKind, callerId }), { code: "FORBIDDEN" });
-  }
-  const key = { key: "botToken" };
-  assert.deepEqual([(await f.snapshot()).fields[0].configured, await f.call("channel.secret.reveal", key)], [true, { ...key, value: TOKEN }]);
+  assert.deepEqual(await f.call("channel.secret.reveal", { key: "botToken" }), { key: "botToken", value: TOKEN });
   f.state.rejectBot = true;
   await assert.rejects(f.call("channel.auth.action", { action: "test" }), { code: "UNAUTHORIZED", message: /\/bot<redacted>\/getMe/ });
-  assert.ok(!JSON.stringify(await f.snapshot()).includes(TOKEN));
+  assert.deepEqual((await f.snapshot()).fields[0], { key: "botToken", label: "Bot Token", kind: "secret", required: true, configured: true });
   await f.call("channel.config.save", { secrets: { botToken: null } });
-  await assert.rejects(f.call("channel.secret.reveal", key), { code: "NOT_FOUND" });
+  await assert.rejects(f.call("channel.secret.reveal", { key: "botToken" }), { code: "NOT_FOUND" });
 });
 
 test("private pairing invalidates after three wrong attempts and can be started again", async (t) => {

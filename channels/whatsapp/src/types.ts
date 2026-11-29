@@ -78,7 +78,7 @@ export const channelBindingSchema = z.object({
   externalChatId: whatsappJidSchema,
   label: z.string().trim().max(120).optional(),
   target: channelRouteTargetSchema,
-}).transform((binding) => ({ ...binding, groupNotifyMode: "user-only" as const }));
+});
 export type ChannelBinding = z.output<typeof channelBindingSchema>;
 
 export const channelDeliverInputSchema = z.object({

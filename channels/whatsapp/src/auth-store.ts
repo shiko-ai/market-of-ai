@@ -1,9 +1,10 @@
+import type { ChannelVault } from "@shiko-ai/channel-shared";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { failedPrecondition, isVortexError, type PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError } from "@vortex-of-ai/ai-law-contracts";
 import { readJsonFile, SerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
-import { AUTH_KEY_SECRET_NAME, CORE_VAULT_PLUGIN_ID, VAULT_CAPABILITY } from "./contract.js";
+import { AUTH_KEY_SECRET_NAME } from "./contract.js";
 
 export const AUTH_RELINK_NOTICE = "本机 WhatsApp 认证状态不可用，请重新关联设备。";
 
@@ -48,8 +49,8 @@ export class WhatsAppAuthStore {
   private readonly dir: string;
   private damaged = false;
 
-  constructor(private readonly context: Pick<PluginContext, "dataDir" | "host">) {
-    this.dir = join(context.dataDir, "auth");
+  constructor(private readonly account: { dataDir: string; vault: ChannelVault }) {
+    this.dir = join(account.dataDir, "auth");
   }
 
   get relinkRequired(): boolean {
@@ -76,7 +77,7 @@ export class WhatsAppAuthStore {
         if (!key) {
           await rm(this.dir, { recursive: true, force: true });
           const generated = randomBytes(32);
-          await this.vault("secrets.set", { value: generated.toString("base64") });
+          await this.account.vault.set(AUTH_KEY_SECRET_NAME, generated.toString("base64"));
           key = generated;
         }
         await writeJsonAtomic(path, seal(key, name, value));
@@ -122,12 +123,16 @@ export class WhatsAppAuthStore {
   clear(): Promise<void> {
     return this.queue.run(async () => {
       try {
-        await this.vault("secrets.delete");
+        await this.account.vault.delete(AUTH_KEY_SECRET_NAME);
       } finally {
         await rm(this.dir, { recursive: true, force: true });
       }
       this.damaged = false;
     });
+  }
+
+  drain(): Promise<void> {
+    return this.queue.run(async () => undefined);
   }
 
   private keyPath(name: string): string {
@@ -139,7 +144,7 @@ export class WhatsAppAuthStore {
     try {
       const blob = await readJsonFile<Ciphertext>(join(this.dir, "creds.json"));
       if (blob === undefined) return;
-      const value = await this.vault<string>("secrets.readOwn");
+      const value = await this.account.vault.read(AUTH_KEY_SECRET_NAME);
       const key = Buffer.from(value, "base64");
       return { key, creds: unseal<T>(key, "creds", blob) };
     } catch (error) {
@@ -148,9 +153,4 @@ export class WhatsAppAuthStore {
     }
   }
 
-  private vault<T>(method: string, params?: Record<string, unknown>): Promise<T> {
-    return this.context.host.callCapability(VAULT_CAPABILITY, method, {
-      ...params, key: AUTH_KEY_SECRET_NAME,
-    }, { pluginId: CORE_VAULT_PLUGIN_ID });
-  }
 }

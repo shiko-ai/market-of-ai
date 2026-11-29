@@ -1,3 +1,4 @@
+import { ChannelVault } from "@shiko-ai/channel-shared";
 import { strict as assert } from "node:assert";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,10 +22,11 @@ const creds = () => ({ registered: true, me: { id: SELF }, material: new Uint8Ar
 
 async function fixture(t: TestContext) {
   const home = await mkdtemp(join(tmpdir(), "shiko-wa-"));
-  const dataDir = join(home, "private"), authDir = join(dataDir, "auth");
+  const dataDir = join(home, "private"), accountDir = join(dataDir, "accounts", "default"), authDir = join(accountDir, "auth");
   const sent: Array<{ jid: string; text: string; replyTo?: string }> = [];
   const inbound: string[] = [], warnings: string[] = [], emitted: string[] = [];
-  let vaultKey: string | undefined, inboundError: Error | undefined;
+  const vault = new Map<string, string>();
+  let inboundError: Error | undefined;
   let hooks!: WhatsAppEvents;
   let onSend: ((id: string, signal: AbortSignal) => Promise<void>) | undefined;
   const transport: WhatsAppTransport = {
@@ -55,12 +57,13 @@ async function fixture(t: TestContext) {
       async callCapability<T>(capability: string, method: string, params: Record<string, unknown> = {}, options?: { pluginId?: string }): Promise<T> {
         if (capability === "shiko.core") {
           assert.equal(options?.pluginId, "vortex.core");
-          assert.equal(params.key, AUTH_KEY_SECRET_NAME);
-          if (method === "secrets.set") { vaultKey = params.value as string; return true as T; }
-          if (method === "secrets.delete") { vaultKey = undefined; return true as T; }
+          const key = String(params.key);
+          if (method === "secrets.status") return (params.keys as string[]).map(key => ({ key, configured: vault.has(key) })) as T;
+          if (method === "secrets.set") { vault.set(key, String(params.value)); return true as T; }
+          if (method === "secrets.delete") { vault.delete(key); return true as T; }
           assert.equal(method, "secrets.readOwn");
-          if (!vaultKey) throw failedPrecondition("Credential missing");
-          return vaultKey as T;
+          if (!vault.has(key)) throw failedPrecondition("Credential missing");
+          return vault.get(key) as T;
         }
         assert.equal(options?.pluginId, MAIN_APP_PLUGIN_ID);
         assert.equal(method, "channelBridge.inbound");
@@ -79,6 +82,8 @@ async function fixture(t: TestContext) {
   t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
   const call = async <T>(method: string, params: Record<string, unknown> = {}, caller = MAIN) =>
     await instance.methods![method](params, caller) as T;
+  await call("channel.accounts.create", { accountId: "default" });
+  const account = { dataDir: accountDir, vault: new ChannelVault(context, "default") };
   const get = () => call<ChannelConfigGetResponse>("channel.config.get");
   const link = async () => {
     const saveSelfChat = (selfChatEnabled: boolean) => call("channel.config.save", { enabled: true, fields: { selfChatEnabled } });
@@ -89,9 +94,9 @@ async function fixture(t: TestContext) {
     await saveSelfChat(true);
   };
   return {
-    call, get, link, context, authDir, sent, inbound, warnings, emitted,
+    call, get, link, account, authDir, sent, inbound, warnings, emitted,
     configFile: join(home, "channels", "whatsapp.json"),
-    get vaultKey() { return vaultKey; },
+    get vaultKey() { return vault.get(`plugins/${PLUGIN_ID}/default:${AUTH_KEY_SECRET_NAME}`); },
     receive: (jid: string, messageId: string, text: string, fromMe = false) => hooks.onMessage({ chatJid: jid, senderJid: jid, messageId, text, fromMe }),
     failInbound: (error: Error) => { inboundError = error; },
     sendHook: (fn?: typeof onSend) => { onSend = fn; },
@@ -122,7 +127,7 @@ test("Vault wraps credentials and Signal keys in private ciphertext cleared by l
   }
   const config = await readFile(f.configFile, "utf8");
   assert.ok(!config.includes(MARKER) && !config.includes(key));
-  const restored = await new WhatsAppAuthStore(f.context).loadState(creds, new AbortController().signal);
+  const restored = await new WhatsAppAuthStore(f.account).loadState(creds, new AbortController().signal);
   assert.equal(Buffer.from(restored.creds.material).toString(), MARKER);
   assert.equal((await restored.getKeys<Buffer>("session", ["test/session"]))["test/session"].toString(), MARKER);
   await f.call("channel.auth.action", { action: "logout" });

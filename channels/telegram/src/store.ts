@@ -1,15 +1,15 @@
 import { join } from "node:path";
-import type { PluginContext } from "@vortex-of-ai/ai-law-contracts";
-import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
-import { uniqueById } from "@shiko-ai/channel-shared";
+import { legacyBindings, uniqueById } from "@shiko-ai/channel-shared";
 import { readJsonValidated, writeJsonValidated, z } from "@vortex-of-ai/ai-tide-core";
 import { allowedSenderSchema, channelBindingSchema, SPEC_VERSION_RE, type TelegramConfig } from "./types.js";
 
-const configSchema = z.object({
+export const DEFAULT_CONFIG: TelegramConfig = { specVersion: "1", enabled: false, allowedSenders: [], bindings: [] };
+
+export const configSchema = z.looseObject({
   specVersion: z.string().regex(SPEC_VERSION_RE),
-  enabled: z.boolean(),
-  allowedSenders: z.array(allowedSenderSchema),
-  bindings: z.array(channelBindingSchema).transform((rows) => uniqueById(rows, (row) => row.externalChatId)),
+  enabled: z.boolean().default(false),
+  allowedSenders: z.array(allowedSenderSchema).default([]),
+  bindings: legacyBindings(z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId))),
 });
 
 const offsetSchema = z.object({
@@ -18,45 +18,11 @@ const offsetSchema = z.object({
 });
 
 export class TelegramStore {
-  private readonly configPath: string;
-  private readonly offsetPath: string;
+  private readonly path: string;
+  constructor(dataDir: string) { this.path = join(dataDir, "telegram-offset.json"); }
 
-  private warnedLegacyBindings = false;
-  private readonly persistedConfigSchema = configSchema.extend({
-    bindings: z.preprocess((raw) => {
-      if (!Array.isArray(raw)) return raw;
-      const current = raw.filter((binding) => binding?.target?.kind !== "group");
-      if (current.length !== raw.length && !this.warnedLegacyBindings) {
-        this.context.logger.warn("Ignored retired project-group channel bindings.");
-        this.warnedLegacyBindings = true;
-      }
-      return current;
-    }, configSchema.shape.bindings),
-  });
-
-  constructor(private readonly context: Pick<PluginContext, "homeDir" | "dataDir" | "logger">) {
-    this.configPath = join(resolveShikoHome(context.homeDir), "channels", "telegram.json");
-    this.offsetPath = join(context.dataDir, "telegram-offset.json");
-  }
-
-  readConfig(): Promise<TelegramConfig> {
-    return readJsonValidated(this.configPath, this.persistedConfigSchema, {
-      specVersion: "1",
-      enabled: false,
-      allowedSenders: [],
-      bindings: [],
-    });
-  }
-
-  writeConfig(config: TelegramConfig): Promise<TelegramConfig> {
-    return writeJsonValidated(this.configPath, configSchema, { ...config, specVersion: "1" });
-  }
-
-  readOffset() {
-    return readJsonValidated(this.offsetPath, offsetSchema);
-  }
-
+  readOffset() { return readJsonValidated(this.path, offsetSchema); }
   writeOffset(botId: string, lastUpdateId: number) {
-    return writeJsonValidated(this.offsetPath, offsetSchema, { botId, lastUpdateId });
+    return writeJsonValidated(this.path, offsetSchema, { botId, lastUpdateId });
   }
 }

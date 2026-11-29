@@ -69,7 +69,7 @@ export const channelBindingSchema = z.object({
   externalChatId: lineChatIdSchema,
   label: z.string().trim().max(120).optional(),
   target: channelRouteTargetSchema,
-}).transform((binding) => ({ ...binding, groupNotifyMode: "user-only" as const }));
+});
 export type ChannelBinding = z.output<typeof channelBindingSchema>;
 
 export const channelDeliverInputSchema = z.object({

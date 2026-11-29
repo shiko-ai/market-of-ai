@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@vortex-of-ai/ai-law-contracts": "link:../../../vortex-of-ai/packages/ai-law-contracts",
-    "@vortex-of-ai/ai-tide-core": "link:../../../vortex-of-ai/packages/ai-tide-core"
+    "@vortex-of-ai/ai-tide-core": "link:../../../vortex-of-ai/packages/ai-tide-core",
+    "@vortex-of-ai/ai-scroll-spec": "link:../../../vortex-of-ai/packages/ai-scroll-spec"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

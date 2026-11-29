@@ -1,9 +1,10 @@
+import type { ChannelVault } from "@shiko-ai/channel-shared";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { failedPrecondition, isVortexError, type PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError } from "@vortex-of-ai/ai-law-contracts";
 import { readJsonFile, writeJsonAtomic, z } from "@vortex-of-ai/ai-tide-core";
-import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY, CORE_VAULT_PLUGIN_ID, VAULT_CAPABILITY } from "./contract.js";
+import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY } from "./contract.js";
 import { normalizeApiBaseUrl, wechatUserIdSchema } from "./types.js";
 
 export const RESCAN_NOTICE = "本机微信登录状态不可用，请重新扫码。";
@@ -46,8 +47,8 @@ export class WeChatSessionStore {
   private tokensChanged = false;
   damaged = false;
 
-  constructor(private readonly context: Pick<PluginContext, "dataDir" | "host">) {
-    this.path = join(context.dataDir, "state.enc.json");
+  constructor(private readonly account: { dataDir: string; vault: ChannelVault }) {
+    this.path = join(account.dataDir, "state.enc.json");
   }
 
   get current() { return this.login; }
@@ -61,11 +62,11 @@ export class WeChatSessionStore {
     try {
       const encrypted = await readJsonFile<Ciphertext>(this.path);
       if (encrypted === undefined) return;
-      const key = Buffer.from(await this.vault<string>("secrets.readOwn", AUTH_KEY_SECRET_KEY), "base64");
+      const key = Buffer.from(await this.account.vault.read(AUTH_KEY_SECRET_KEY), "base64");
       const { getUpdatesBuf, contextTokens, baseUrl, ...account } = unseal(key, encrypted);
       const normalized = baseUrl === undefined ? undefined : normalizeApiBaseUrl(baseUrl, allowLoopbackHttp);
       if (normalized === null) throw failedPrecondition(RESCAN_NOTICE);
-      const botToken = await this.vault<string>("secrets.readOwn", BOT_TOKEN_SECRET_KEY);
+      const botToken = await this.account.vault.read(BOT_TOKEN_SECRET_KEY);
       this.key = key;
       this.login = { ...account, baseUrl: normalized, botToken };
       this.cursor = getUpdatesBuf;
@@ -86,8 +87,8 @@ export class WeChatSessionStore {
     const key = randomBytes(32);
     const { botToken, ...account } = login;
     try {
-      await this.vault("secrets.set", AUTH_KEY_SECRET_KEY, key.toString("base64"));
-      await this.vault("secrets.set", BOT_TOKEN_SECRET_KEY, botToken);
+      await this.account.vault.set(AUTH_KEY_SECRET_KEY, key.toString("base64"));
+      await this.account.vault.set(BOT_TOKEN_SECRET_KEY, botToken);
       signal.throwIfAborted();
       await writeJsonAtomic(this.path, seal(key, { ...account, getUpdatesBuf: "", contextTokens: {} }));
       signal.throwIfAborted();
@@ -139,15 +140,10 @@ export class WeChatSessionStore {
     this.tokensChanged = false;
     this.damaged = false;
     const results = await Promise.allSettled([
-      this.vault("secrets.delete", BOT_TOKEN_SECRET_KEY), this.vault("secrets.delete", AUTH_KEY_SECRET_KEY),
+      this.account.vault.delete(BOT_TOKEN_SECRET_KEY), this.account.vault.delete(AUTH_KEY_SECRET_KEY),
       rm(this.path, { force: true }),
     ]);
     if (results.some((result) => result.status === "rejected")) throw failedPrecondition("无法清除微信本机凭据，请重试。");
   }
 
-  private vault<T>(method: string, key: string, value?: string): Promise<T> {
-    return this.context.host.callCapability<T>(
-      VAULT_CAPABILITY, method, value === undefined ? { key } : { key, value }, { pluginId: CORE_VAULT_PLUGIN_ID },
-    );
-  }
 }

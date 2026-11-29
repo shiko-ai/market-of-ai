@@ -1,95 +1,139 @@
-import { isValidShikoId, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
-import { readJsonFile, SerialQueue, shikoIdSchema, writeJsonAtomic, z } from "@vortex-of-ai/ai-tide-core";
+import { failedPrecondition, invalidArgument, notFound, DEFAULT_CHANNEL_ACCOUNT_ID, type ChannelBinding, type PluginContext } from "@vortex-of-ai/ai-law-contracts";
+import { parseWithSchema, readJsonFile, SerialQueue, shikoIdSchema, writeJsonAtomic, z } from "@vortex-of-ai/ai-tide-core";
+import { join } from "node:path";
+import { ChannelVault } from "./vault.js";
 
-export const DEFAULT_ACCOUNT_ID = "default";
+export interface AccountConfig {
+  specVersion: string;
+  enabled: boolean;
+  bindings: ChannelBinding[];
+}
 
-const configSchema = z.looseObject({ specVersion: z.string().regex(/^1(?:\.\d+){0,2}$/) });
-const accountSchema = z.strictObject({
-  accountId: shikoIdSchema,
-  config: configSchema,
-  secretaryId: shikoIdSchema.nullable().optional(),
+export const accountSelection = z.object({ accountId: shikoIdSchema.optional() });
+const labelSchema = z.string().trim().max(120);
+const secretaryIdSchema = shikoIdSchema.nullable();
+export const accountSettings = accountSelection.extend({
+  label: labelSchema.optional(), secretaryId: secretaryIdSchema.optional(),
 });
-const accountsSchema = z.strictObject({
+const accountSchema = z.object({
+  accountId: shikoIdSchema, label: labelSchema.optional(), secretaryId: secretaryIdSchema.optional(),
+  config: z.looseObject({}),
+});
+const accountsSchema = z.object({
   specVersion: z.literal("1"),
   accounts: z.array(accountSchema).refine(
     accounts => new Set(accounts.map(({ accountId }) => accountId)).size === accounts.length,
     "Channel account IDs must be unique.",
   ),
 });
+const version = z.string().regex(/^1(?:\.\d+){0,2}$/);
 
-export type ChannelAccount = z.infer<typeof accountSchema>;
-export type ChannelAccountChange =
-  | { kind: "accounts"; accountId: string }
-  | { kind: "state"; accountId: string; state: ChannelConnectionState };
+type AccountRecord<C> = { accountId: string; label?: string; secretaryId?: string | null; config: C };
+type AccountSettings = Pick<AccountRecord<AccountConfig>, "label" | "secretaryId">;
 
-export function accountVaultKey(accountId: string, key: string): string {
-  return shikoIdSchema.parse(accountId) + ":" + key;
+export function legacyBindings<T>(schema: z.ZodType<T>) {
+  return z.preprocess(raw => Array.isArray(raw) ? raw.filter(binding => binding?.target?.kind !== "group") : raw, schema);
 }
 
-function fromLegacy(config: ChannelAccount["config"]): ChannelAccount {
-  const bindings = z.looseObject({
-    bindings: z.array(z.object({
-      target: z.object({ kind: z.string(), secretaryId: z.unknown().optional() }),
-    })),
-  }).safeParse(config);
-  const targets = (bindings.success ? bindings.data.bindings : []).flatMap(({ target }) =>
-    target.kind === "secretary" ? [target.secretaryId] : [],
-  );
-  const secretaryId = targets[0];
-  // A legacy account with conflicting routes needs an explicit choice. Keep all old settings.
-  return {
-    accountId: DEFAULT_ACCOUNT_ID,
-    config,
-    ...(isValidShikoId(secretaryId) && targets.every(id => id === secretaryId) ? { secretaryId } : {}),
-  };
+function bindingOwners(bindings: ChannelBinding[]) {
+  return new Set(bindings.flatMap(({ target }) => target.secretaryId ? [target.secretaryId] : []));
 }
 
-export class ChannelAccountStore {
+function clearBindingOwners(bindings: ChannelBinding[]): ChannelBinding[] {
+  return bindings.map(binding => ({ ...binding, target: { kind: "secretary" } }));
+}
+
+export class ChannelAccountStore<C extends AccountConfig> {
+  private accounts = new Map<string, AccountRecord<C>>();
   private readonly queue = new SerialQueue();
 
-  constructor(
-    private readonly file: string,
-    private readonly broadcast: (change: ChannelAccountChange) => void,
-  ) {}
+  constructor(private readonly file: string, private readonly schema: z.ZodType<C>) {}
 
-  private async load(): Promise<ChannelAccount[]> {
-    const value = await readJsonFile<unknown>(this.file);
-    if (value === undefined) return [];
-    if (value && typeof value === "object" && "accounts" in value) return accountsSchema.parse(value).accounts;
-    const account = fromLegacy(configSchema.parse(value));
-    await this.write([account]);
-    return [account];
-  }
-
-  private write(accounts: ChannelAccount[]) {
-    return writeJsonAtomic(this.file, { specVersion: "1", accounts });
-  }
-
-  list() {
-    return this.queue.run(() => this.load());
-  }
-
-  update(accountId: string, change: (previous: ChannelAccount | undefined) => Omit<ChannelAccount, "accountId"> | undefined) {
-    return this.queue.run(async () => {
-      shikoIdSchema.parse(accountId);
-      const accounts = await this.load();
-      const index = accounts.findIndex(account => account.accountId === accountId);
-      const next = change(accounts[index]);
-      const account = next && accountSchema.parse({ ...next, accountId });
-      if (account) {
-        if (index === -1) accounts.push(account);
-        else accounts[index] = account;
-      } else {
-        if (index === -1) return;
-        accounts.splice(index, 1);
+  async initialize(recoverLegacy: () => Promise<C | undefined>) {
+    const raw = await readJsonFile<unknown>(this.file).catch(error => {
+      if (error instanceof SyntaxError) throw invalidArgument("渠道配置不是有效的 JSON。");
+      throw error;
+    });
+    if (raw && typeof raw === "object" && "accounts" in raw) {
+      for (const record of parseWithSchema(accountsSchema, raw, "渠道账号").accounts) {
+        this.accounts.set(record.accountId, { ...record, config: parseWithSchema(this.schema, record.config, "渠道配置") });
       }
-      await this.write(accounts);
-      this.broadcast({ kind: "accounts", accountId });
-      return account;
+    } else {
+      if (raw !== undefined) parseWithSchema(z.object({ specVersion: version }), raw, "旧渠道配置");
+      const config = raw === undefined ? await recoverLegacy() : parseWithSchema(this.schema, raw, "旧渠道配置");
+      if (config) {
+        const owners = bindingOwners(config.bindings);
+        // Retain ambiguous legacy assignments for review without routing to multiple secretaries.
+        const migrated = owners.size > 1
+          ? { ...config, legacySecretaryBindings: config.bindings, bindings: clearBindingOwners(config.bindings) } : config;
+        await this.update(DEFAULT_CHANNEL_ACCOUNT_ID, () => ({
+          accountId: DEFAULT_CHANNEL_ACCOUNT_ID,
+          secretaryId: owners.size > 1 ? null : owners.values().next().value,
+          config: migrated,
+        }));
+      }
+    }
+    return [...this.accounts.keys()];
+  }
+
+  get(accountId: string) { return this.accounts.get(accountId); }
+
+  update(accountId: string, change: (previous: AccountRecord<C> | undefined) => AccountRecord<C> | undefined) {
+    return this.queue.run(async () => {
+      const next = new Map(this.accounts), record = change(next.get(accountId));
+      if (record) next.set(accountId, { ...record, config: this.schema.parse(record.config) });
+      else next.delete(accountId);
+      await writeJsonAtomic(this.file, { specVersion: "1", accounts: [...next.values()] });
+      this.accounts = next;
+    });
+  }
+}
+
+export class ChannelAccount<C extends AccountConfig> {
+  readonly dataDir: string;
+  readonly vault: ChannelVault;
+
+  constructor(context: PluginContext, private readonly store: ChannelAccountStore<C>,
+    readonly accountId: string, private readonly changed: (accountId: string) => void) {
+    this.dataDir = join(context.dataDir, "accounts", accountId);
+    this.vault = new ChannelVault(context, accountId);
+  }
+
+  private get record() {
+    const record = this.store.get(this.accountId);
+    if (!record) throw notFound("渠道账号不存在。", { accountId: this.accountId });
+    return record;
+  }
+
+  get config() { return this.record.config; }
+
+  get metadata() {
+    const { accountId, label, secretaryId } = this.record;
+    return { accountId, ...(label === undefined ? {} : { label }), ...(secretaryId === undefined ? {} : { secretaryId }) };
+  }
+
+  async saveConfig(config: C) {
+    await this.store.update(this.accountId, record => {
+      if (!record) throw notFound("渠道账号不存在。", { accountId: this.accountId });
+      const owners = bindingOwners(config.bindings);
+      if (owners.size > 1 || (owners.size > 0 && record.secretaryId !== undefined && !owners.has(record.secretaryId ?? ""))) {
+        throw failedPrecondition("每个外部渠道账号只能绑定一位秘书。请先设置账号归属。");
+      }
+      return { ...record, config };
     });
   }
 
-  stateChanged(accountId: string, state: ChannelConnectionState) {
-    this.broadcast({ kind: "state", accountId: shikoIdSchema.parse(accountId), state });
+  async updateSettings({ label, secretaryId }: AccountSettings) {
+    if (label === undefined && secretaryId === undefined) return;
+    await this.store.update(this.accountId, record => {
+      if (!record) throw notFound("渠道账号不存在。", { accountId: this.accountId });
+      const rebind = secretaryId !== undefined && record.secretaryId !== secretaryId;
+      return {
+        ...record, ...(label === undefined ? {} : { label: label || undefined }),
+        ...(secretaryId === undefined ? {} : { secretaryId }),
+        config: rebind ? { ...record.config, bindings: clearBindingOwners(record.config.bindings) } : record.config,
+      };
+    });
+    this.changed(this.accountId);
   }
 }

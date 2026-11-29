@@ -16,7 +16,7 @@ export const channelBindingSchema = z.object({
   externalChatId: z.string().trim().regex(TELEGRAM_ID_RE, "Telegram chat ID must be a numeric ID."),
   label: z.string().trim().max(120).optional(),
   target: channelRouteTargetSchema,
-}).transform((binding) => ({ ...binding, groupNotifyMode: "user-only" as const }));
+});
 export type ChannelBinding = z.output<typeof channelBindingSchema>;
 
 export const channelDeliverInputSchema = z.object({

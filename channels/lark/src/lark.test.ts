@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { setInterval as ticks } from "node:timers/promises";
 import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { APP_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createLarkPlugin, type LarkConnectionOptions, type LarkInboundMessage } from "./index.js";
@@ -20,12 +20,8 @@ const message = (id: string, text: string, chatId = privateChat, senderOpenId = 
   senderOpenId, senderType: "user", messageType: "text", text,
 });
 
-async function until(check: () => unknown | Promise<unknown>): Promise<void> {
-  const deadline = performance.now() + 3000;
-  while (!await check()) {
-    assert.ok(performance.now() < deadline, "Lark state did not settle");
-    await delay(10);
-  }
+async function until(check: () => unknown | Promise<unknown>) {
+  for await (const _ of ticks(10, undefined, { signal: AbortSignal.timeout(3000) })) if (await check()) return;
 }
 
 async function fixture(t: TestContext) {
@@ -34,14 +30,15 @@ async function fixture(t: TestContext) {
   const inbound: Array<Record<string, unknown>> = [], sent: string[] = [], grants: string[][] = [];
   let releaseBridge!: () => void;
   const bridgeGate = new Promise<void>((resolve) => { releaseBridge = resolve; });
-  let secret: string | undefined, rejectBot = false;
+  const vault = new Map<string, string>(), secret = () => vault.get(`plugins/${PLUGIN_ID}/default:${APP_SECRET_KEY}`);
+  let rejectBot = false;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/internal")) {
       grants.push([new URL(url).host, JSON.parse(String(init.body)).app_secret]);
       return Response.json({ code: 0, tenant_access_token: "fixture-lark-token", expire: 7200 });
     }
     if (url.endsWith("/info")) return rejectBot
-      ? Response.json({ code: 10003, msg: `${secret} fixture-lark-token ${secret}` })
+      ? Response.json({ code: 10003, msg: `${secret()} fixture-lark-token ${secret()}` })
       : Response.json({ code: 0, bot: { app_name: "Fixture", open_id: botId } });
     sent.push(JSON.parse(JSON.parse(String(init.body)).content).text);
     return Response.json({ code: 0, data: { message_id: "om_delivered" } });
@@ -49,14 +46,15 @@ async function fixture(t: TestContext) {
   const host: PluginContext["host"] = {
     async callCapability<T>(capability: string, method: string, params = {} as Record<string, unknown>, options?: { pluginId?: string }) {
       if (capability === "shiko.core") {
-        assert.deepEqual([options?.pluginId, params.key], ["vortex.core", APP_SECRET_KEY]);
-        if (method === "secrets.set") { secret = String(params.value); return true as T; }
-        if (method === "secrets.delete") { secret = undefined; return true as T; }
-        if (!secret) throw failedPrecondition("Credential missing");
-        return secret as T;
+        assert.equal(options?.pluginId, "vortex.core");
+        const key = String(params.key);
+        if (method === "secrets.status") return (params.keys as string[]).map(key => ({ key, configured: vault.has(key) })) as T;
+        if (method === "secrets.set") return vault.set(key, String(params.value)) as T;
+        if (method === "secrets.delete") return vault.delete(key) as T;
+        if (!vault.has(key)) throw failedPrecondition("Credential missing");
+        return vault.get(key) as T;
       }
-      assert.equal(options?.pluginId, MAIN_APP_PLUGIN_ID);
-      assert.equal(method, "channelBridge.inbound");
+      assert.deepEqual([options?.pluginId, method], [MAIN_APP_PLUGIN_ID, "channelBridge.inbound"]);
       inbound.push(params);
       if (params.externalMessageId === "om_exists") { await bridgeGate; throw alreadyExists("Already accepted"); }
       return { accepted: true, duplicate: params.externalMessageId === "om_duplicate" } as T;
@@ -71,22 +69,21 @@ async function fixture(t: TestContext) {
   } } }).activate({ pluginId: PLUGIN_ID, homeDir: home, dataDir: home, configDir: home, cacheDir: home, host, logger: console });
   t.after(async () => { releaseBridge(); await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
   const call = async <T = unknown>(method: string, params = {}, caller = main) => await instance.methods![method](params, caller) as T;
+  await call("channel.accounts.create", { accountId: "default" });
   await call("channel.config.save", { enabled: true, fields: { appId }, secrets: { appSecret } });
   await call("channel.auth.action", { action: "test" });
   return {
     call, home, inbound, sent, grants, closed, releaseBridge, snapshot: () => call<ChannelConfigGetResponse>("channel.config.get"),
     emit: (msg: LarkInboundMessage) => sockets.at(-1)!.onMessage(msg),
-    rejectBot: () => { rejectBot = true; }, secret: () => secret,
+    rejectBot: () => { rejectBot = true; }, secret,
   };
 }
 
 test("S-8, S-9 and long-connection rotation on domain and Secret changes", async (t) => {
   const f = await fixture(t);
-  for (const caller of [ui, { callerKind: "member", callerId: "m" }, { callerKind: "plugin", callerId: "other.plugin" }] as const) {
+  for (const caller of [ui, { callerKind: "member", callerId: "m" }, { callerKind: "plugin", callerId: "other.plugin" }] as const)
     for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) await assert.rejects(f.call(method, {}, caller), { code: "FORBIDDEN" });
-  }
-  assert.doesNotMatch(JSON.stringify(await f.snapshot()), /fixture-lark-(secret|token)/);
-  assert.doesNotMatch(await readFile(join(f.home, "channels/lark.json"), "utf8"), /fixture-lark-(secret|token)/);
+  for (const output of [await readFile(join(f.home, "channels/lark.json"), "utf8"), JSON.stringify(await f.snapshot())]) assert.doesNotMatch(output, /fixture-lark-(secret|token)/);
   await f.call("channel.config.save", { fields: { domain: "feishu" } });
   await f.call("channel.config.save", { secrets: { appSecret: "fixture-lark-other-secret" } });
   assert.deepEqual(await f.call("channel.secret.reveal", { key: "appSecret" }), { key: "appSecret", value: f.secret() });

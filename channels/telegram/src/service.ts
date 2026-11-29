@@ -1,14 +1,15 @@
+import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition,
-  isVortexError, notFound, unavailable, VortexError, type ChannelConfigGetResponse, type PluginContext,
+  isVortexError, notFound, unavailable, VortexError, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import {
-  BOT_TOKEN_SECRET_KEY, CHANNEL_BRIDGE_CAPABILITY, CORE_VAULT_PLUGIN_ID, MAIN_APP_PLUGIN_ID, PLUGIN_ID, VAULT_CAPABILITY,
+  BOT_TOKEN_SECRET_KEY, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID,
 } from "./contract.js";
 import { errorMessage, pollUpdates } from "./polling.js";
-import type { TelegramStore } from "./store.js";
+import { TelegramStore } from "./store.js";
 import type { TelegramApi, TelegramBot, TelegramSender, TelegramUpdate } from "./telegram-api.js";
 import type {
   BindingUpsertInput,
@@ -16,7 +17,6 @@ import type {
   ChannelConnectionState,
   ChannelDeliverInput,
   ChannelDeliverResponse,
-  ChannelStatusResponse,
   ConfigSaveInput,
   PairingSessionState,
   TelegramAllowedSender,
@@ -34,7 +34,7 @@ function senderName(sender: TelegramSender): string | undefined {
 }
 
 function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" }, groupNotifyMode: "user-only" };
+  return { externalChatId, target: { kind: "secretary" } };
 }
 
 export class TelegramService {
@@ -53,10 +53,12 @@ export class TelegramService {
   constructor(
     private readonly context: PluginContext,
     private readonly events: PluginEventBus,
-    private readonly store: TelegramStore,
+    private readonly account: ChannelAccount<TelegramConfig>,
     private readonly api: TelegramApi,
-    private config: TelegramConfig,
-  ) {}
+  ) { this.store = new TelegramStore(account.dataDir); }
+
+  private readonly store: TelegramStore;
+  private get config() { return this.account.config; }
 
   start(): void {
     if (this.disposed || this.deliverController.signal.aborted || !this.config.enabled || this.controller) return;
@@ -67,28 +69,21 @@ export class TelegramService {
     });
   }
 
-  dispose(): Promise<void> {
+  async dispose(): Promise<void> {
     this.disposed = true;
     this.stopNetwork();
-    return this.polling;
+    await this.polling;
+    await this.configChanges.run(async () => undefined);
   }
 
-  status(): ChannelStatusResponse {
+  status() {
     const username = this.bot?.username;
-    return {
-      state: this.state,
-      accountLabel: username ? `@${username}` : this.bot?.first_name,
-      lastError: this.lastError,
-      bindings: this.config.bindings.map(({ externalChatId, target, groupNotifyMode }) => ({
-        externalChatId, target: { ...target }, groupNotifyMode,
-      })),
-      nodeId: NODE_ID,
-    };
+    return { state: this.state, accountLabel: username ? `@${username}` : this.bot?.first_name, lastError: this.lastError };
   }
 
-  configuration(): Promise<ChannelConfigGetResponse> {
+  configuration(): Promise<ProviderConfiguration> {
     return this.withConfig(async () => ({
-      ...this.status(), pluginId: PLUGIN_ID, displayName: "Telegram", enabled: this.config.enabled,
+      ...this.status(), pluginId: PLUGIN_ID, displayName: "Telegram", nodeId: NODE_ID, enabled: this.config.enabled,
       fields: [{ key: "botToken", label: "Bot Token", kind: "secret", required: true, configured: await this.hasToken() }],
       authFlow: { mode: "token" }, actions: ["test"], bindings: this.config.bindings,
       pairing: {
@@ -125,8 +120,8 @@ export class TelegramService {
     return this.withConfig(async () => {
       try {
         if (token !== undefined) {
-          if (token === null) await this.vault("secrets.delete", { key: BOT_TOKEN_SECRET_KEY });
-          else await this.vault("secrets.set", { key: BOT_TOKEN_SECRET_KEY, value: token });
+          if (token === null) await this.account.vault.delete(BOT_TOKEN_SECRET_KEY);
+          else await this.account.vault.set(BOT_TOKEN_SECRET_KEY, token);
           this.bot = undefined;
           this.pairing = null;
         }
@@ -226,16 +221,19 @@ export class TelegramService {
   }
 
   private withConfig<T>(work: () => Promise<T> | T): Promise<T> {
-    return this.configChanges.run(async () => work());
+    return this.configChanges.run(async () => {
+      if (this.disposed) throw failedPrecondition("Telegram 渠道账号已停止。");
+      return work();
+    });
   }
 
   private async saveConfig(patch: Partial<TelegramConfig>): Promise<void> {
-    this.config = await this.store.writeConfig({ ...this.config, ...patch });
+    await this.account.saveConfig({ ...this.config, ...patch });
   }
 
   private changed(bindingsChanged = false): void {
-    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { state: this.state });
-    if (bindingsChanged) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { bindings: this.status().bindings });
+    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
+    if (bindingsChanged) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
   }
 
   private setState(state: ChannelConnectionState, lastError?: string): void {
@@ -265,20 +263,9 @@ export class TelegramService {
     };
   }
 
-  private vault<TResult>(method: string, params: Record<string, unknown>): Promise<TResult> {
-    return this.context.host.callCapability(VAULT_CAPABILITY, method, params, { pluginId: CORE_VAULT_PLUGIN_ID });
-  }
+  private hasToken() { return this.account.vault.configured(BOT_TOKEN_SECRET_KEY); }
 
-  private async hasToken(): Promise<boolean> {
-    const entries = await this.vault<Array<{ configured: boolean }>>(
-      "secrets.status", { keys: [BOT_TOKEN_SECRET_KEY] },
-    );
-    return entries[0]?.configured ?? false;
-  }
-
-  private readToken(): Promise<string> {
-    return this.vault("secrets.readOwn", { key: BOT_TOKEN_SECRET_KEY });
-  }
+  private readToken() { return this.account.vault.read(BOT_TOKEN_SECRET_KEY); }
 
   private hasBridge(): boolean {
     return this.context.host.listCapabilityProviders(CHANNEL_BRIDGE_CAPABILITY)
@@ -384,7 +371,7 @@ export class TelegramService {
     }
     try {
       await this.callBridge("channelBridge.inbound", {
-        externalChatId: chatId,
+          accountId: this.account.accountId, externalChatId: chatId,
         externalMessageId: String(message.message_id),
         senderId,
         senderName: senderName(sender),

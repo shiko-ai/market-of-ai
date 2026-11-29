@@ -1,7 +1,7 @@
 {
   "name": "@shiko-ai/channel-lark",
-  "version": "0.1.1",
-  "description": "Lark 渠道 · Lark Channel",
+  "version": "0.2.0",
+  "description": "Lark \u6e20\u9053 \u00b7 Lark Channel",
   "type": "module",
   "exports": {
     ".": {
@@ -17,7 +17,7 @@
     "build": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/sync-manifest.mjs",
     "build:ts": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/store.ts --allow-dep @larksuiteoapi/node-sdk@src/lark-ws-transport.ts",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/store.ts --allow-dep @shiko-ai/channel-shared@src/plugin.ts --allow-dep @shiko-ai/channel-shared@src/service.ts --allow-dep @larksuiteoapi/node-sdk@src/lark-ws-transport.ts",
     "clean": "rm -rf dist",
     "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs",
     "test": "tsc -p tsconfig.json && node --test dist/*.test.js"

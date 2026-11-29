@@ -9,18 +9,16 @@ export {
 export const PLUGIN_ID = "shiko.channel-lark";
 export const PLUGIN_NAME = "Lark 渠道 · Lark Channel";
 
-export const VAULT_CAPABILITY = "shiko.core";
-export const CORE_VAULT_PLUGIN_ID = "vortex.core";
 export const MAIN_APP_PLUGIN_ID = "shiko.as-ai-has-written";
 
-export const APP_SECRET_KEY = "plugins/shiko.channel-lark/app-secret";
+export const APP_SECRET_KEY = "app-secret";
 
 export const PLUGIN_MANIFEST: PluginManifest = {
   manifestVersion: PLUGIN_MANIFEST_VERSION,
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.1.1",
+  version: "0.2.0",
   kind: "capability",
   description:
     "External Lark/Feishu Bot channel plugin with official WebSocket long connection, Vault App Secret, private pairing allowlist, and async secretary routing.",

@@ -1,18 +1,18 @@
+import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound, unavailable, VortexError,
-  type ChannelConfigGetResponse, type PluginContext,
+  type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { AUTH_RELINK_NOTICE, WhatsAppAuthStore } from "./auth-store.js";
 import { WhatsAppConnection } from "./connection.js";
 import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
-import { DEFAULT_CONFIG, WhatsAppStore } from "./store.js";
 import { abortable, splitText, type WhatsAppMessage, type WhatsAppTransport } from "./transport.js";
 import {
   jidToPhoneLabel, normalizeWhatsAppJid, WHATSAPP_USER_JID_RE,
   type BindingUpsertInput, type ChannelBinding, type ChannelDeliverInput,
-  type ChannelDeliverResponse, type ChannelStatusResponse, type ConfigSaveInput, type PairingSessionState,
+  type ChannelDeliverResponse, type ConfigSaveInput, type PairingSessionState,
   type WhatsAppAllowedSender, type WhatsAppConfig,
 } from "./types.js";
 
@@ -28,7 +28,7 @@ function remember(ids: Set<string>, id: string): void {
 }
 
 function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" }, groupNotifyMode: "user-only" };
+  return { externalChatId, target: { kind: "secretary" } };
 }
 
 export class WhatsAppService {
@@ -36,11 +36,10 @@ export class WhatsAppService {
   private readonly outbound = new SerialQueue();
   private readonly receivedIds = new Set<string>();
   private readonly sentMessageIds = new Set<string>();
-  private readonly store: WhatsAppStore;
   private readonly auth: WhatsAppAuthStore;
   private readonly connection: WhatsAppConnection;
-  private config = DEFAULT_CONFIG;
-  private configLoaded = false;
+  private get config() { return this.account.config; }
+  private disposed = false;
   private restored = false;
   private pendingStops = 0;
   private pairing: PairingSessionState | null = null;
@@ -49,10 +48,10 @@ export class WhatsAppService {
   constructor(
     private readonly context: PluginContext,
     private readonly events: PluginEventBus,
+    private readonly account: ChannelAccount<WhatsAppConfig>,
     transport: WhatsAppTransport,
   ) {
-    this.store = new WhatsAppStore(context);
-    this.auth = new WhatsAppAuthStore(context);
+    this.auth = new WhatsAppAuthStore(account);
     this.connection = new WhatsAppConnection(transport, this.auth, {
       enabled: () => this.config.enabled && this.pendingStops === 0,
       changed: () => this.changed(),
@@ -65,21 +64,18 @@ export class WhatsAppService {
     void this.withConfig(() => undefined).catch(() => undefined);
   }
 
-  dispose(): Promise<void> {
-    return this.connection.dispose();
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    await this.connection.dispose();
+    await this.configChanges.run(async () => undefined);
+    await this.auth.drain();
   }
 
-  status(): Promise<ChannelStatusResponse> {
-    return this.withConfig(() => ({
-      state: this.connection.state,
-      accountLabel: this.accountLabel(),
-      lastError: this.lastError(),
-      bindings: this.statusBindings(),
-      nodeId: NODE_ID,
-    }));
+  status() {
+    return { state: this.connection.state, accountLabel: this.accountLabel(), lastError: this.lastError() };
   }
 
-  configuration(): Promise<ChannelConfigGetResponse> {
+  configuration(): Promise<ProviderConfiguration> {
     return this.withConfig(() => {
       const { accountJid, linkChallenge, state } = this.connection;
       return {
@@ -251,10 +247,7 @@ export class WhatsAppService {
 
   private withConfig<T>(work: () => Promise<T> | T): Promise<T> {
     return this.configChanges.run(async () => {
-      if (!this.configLoaded) {
-        this.config = await this.store.readConfig();
-        this.configLoaded = true;
-      }
+      if (this.disposed) throw failedPrecondition("WhatsApp 渠道账号已停止。");
       if (!this.restored) {
         const signal = this.connection.signal;
         const jid = await this.auth.readLinkedAccount();
@@ -269,16 +262,12 @@ export class WhatsAppService {
   }
 
   private async saveConfig(patch: Partial<WhatsAppConfig>): Promise<void> {
-    this.config = await this.store.writeConfig({ ...this.config, ...patch });
-  }
-
-  private statusBindings(): ChannelStatusResponse["bindings"] {
-    return this.config.bindings.map(({ externalChatId, target, groupNotifyMode }) => ({ externalChatId, target, groupNotifyMode }));
+    await this.account.saveConfig({ ...this.config, ...patch });
   }
 
   private changed(bindings = false): void {
-    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { state: this.connection.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { bindings: this.statusBindings() });
+    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.connection.state });
+    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
   }
 
   private accountLabel(): string | undefined {
@@ -356,7 +345,7 @@ export class WhatsAppService {
     if (!this.hasBridge()) return this.notify(chatJid, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
       await this.callBridge("channelBridge.inbound", {
-        externalChatId: chatJid, externalMessageId: messageId, senderId: senderJid, senderName, text, target: action.target,
+          accountId: this.account.accountId, externalChatId: chatJid, externalMessageId: messageId, senderId: senderJid, senderName, text, target: action.target,
       });
     } catch (error) {
       const code = isVortexError(error) ? error.code : "INTERNAL";

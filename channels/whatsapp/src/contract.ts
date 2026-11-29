@@ -9,9 +9,7 @@ export {
 export const PLUGIN_ID = "shiko.channel-whatsapp";
 export const PLUGIN_NAME = "WhatsApp 渠道 · WhatsApp Channel";
 
-export const VAULT_CAPABILITY = "shiko.core";
-export const CORE_VAULT_PLUGIN_ID = "vortex.core";
-export const AUTH_KEY_SECRET_NAME = "plugins/shiko.channel-whatsapp/auth-key";
+export const AUTH_KEY_SECRET_NAME = "auth-key";
 export const MAIN_APP_PLUGIN_ID = "shiko.as-ai-has-written";
 
 export const PLUGIN_MANIFEST: PluginManifest = {
@@ -19,7 +17,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.1.2",
+  version: "0.2.0",
   kind: "capability",
   description:
     "External WhatsApp multi-device channel plugin with Vault-wrapped encrypted auth state, private pairing allowlist, and async secretary routing.",

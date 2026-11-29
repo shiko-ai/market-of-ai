@@ -1,9 +1,10 @@
+import { ChannelVault } from "@shiko-ai/channel-shared";
 import { strict as assert } from "node:assert";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { setInterval as ticks, setTimeout as delay } from "node:timers/promises";
 import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, alreadyExists, CHANNEL_PROVIDER_METHODS, failedPrecondition, notFound, unavailable, type ChannelDeliverResponse, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createWeChatPlugin } from "./index.js";
@@ -20,12 +21,8 @@ const MAIN: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_I
 const message = (externalMessageId: string, text?: string, fromUserId = OWNER): WeChatMessage =>
   ({ externalMessageId, fromUserId, text, contextToken: TOKEN });
 
-async function until(check: () => unknown | Promise<unknown>): Promise<void> {
-  for (let i = 0; i < 300; i += 1) {
-    if (await check()) return;
-    await delay(10);
-  }
-  assert.fail("Timed out waiting for the channel");
+async function until(check: () => unknown | Promise<unknown>) {
+  for await (const _ of ticks(10, undefined, { signal: AbortSignal.timeout(3000) })) if (await check()) return;
 }
 
 async function fixture(t: TestContext) {
@@ -53,6 +50,7 @@ async function fixture(t: TestContext) {
         if (name === "shiko.core") {
           assert.equal(options?.pluginId, "vortex.core");
           const key = String(params.key);
+          if (method === "secrets.status") return (params.keys as string[]).map(key => ({ key, configured: vault.has(key) })) as T;
           if (method === "secrets.set") return vault.set(key, String(params.value)) as T;
           if (method === "secrets.delete") return vault.delete(key) as T;
           if (!vault.has(key)) throw failedPrecondition("missing credential");
@@ -73,6 +71,8 @@ async function fixture(t: TestContext) {
   const instance = await createWeChatPlugin({ transport }).activate(context);
   t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
   const rpc = async <T>(method: string, params = {}, caller = MAIN) => await instance.methods![method](params, caller) as T;
+  await rpc("channel.accounts.create", { accountId: "default" });
+  const account = { dataDir: join(dataDir, "accounts", "default"), vault: new ChannelVault(context, "default") };
   const get = () => rpc<ChannelConfigGetResponse>("channel.config.get");
   const login = async () => {
     await rpc("channel.auth.action", { action: "startQr" });
@@ -85,8 +85,8 @@ async function fixture(t: TestContext) {
     updates.push(update);
     await until(() => cursors.length >= nextPoll);
   };
-  return { rpc, get, login, feed, qr, context, vault, sent, calls, cursors, updates,
-    configFile: join(home, "channels", "wechat.json"), sessionFile: join(dataDir, "state.enc.json") };
+  return { rpc, get, login, feed, qr, account, vault, sent, calls, cursors, updates,
+    configFile: join(home, "channels", "wechat.json"), sessionFile: join(account.dataDir, "state.enc.json") };
 }
 
 test("S-9 scopes every provider method to host and main app", async (t) => {
@@ -109,19 +109,18 @@ test("credentials stay in Vault and ciphertext, empty updates do not write, and 
   await f.login();
   await f.feed({ getUpdatesBuf: "cursor", messages: [message("first", "hello")] });
   const encrypted = await readFile(f.sessionFile, "utf8");
-  const key = f.vault.get(AUTH_KEY_SECRET_KEY)!;
-  assert.equal(f.vault.get(BOT_TOKEN_SECRET_KEY), BOT);
+  const key = f.vault.get(`plugins/${PLUGIN_ID}/default:${AUTH_KEY_SECRET_KEY}`)!;
+  assert.equal(f.vault.get(`plugins/${PLUGIN_ID}/default:${BOT_TOKEN_SECRET_KEY}`), BOT);
   for (const content of [encrypted, await readFile(f.configFile, "utf8"), JSON.stringify(await f.get())]) {
     assert.ok([BOT, TOKEN, key].every((secret) => !content.includes(secret)));
   }
   await f.feed({ getUpdatesBuf: "cursor" });
   assert.equal(await readFile(f.sessionFile, "utf8"), encrypted);
-  const restored = new WeChatSessionStore(f.context);
+  const restored = new WeChatSessionStore(f.account);
   await restored.load(false);
-  assert.equal(restored.getUpdatesBuf, "cursor");
-  assert.equal(restored.contextToken(OWNER), TOKEN);
-  f.vault.delete(AUTH_KEY_SECRET_KEY);
-  const damaged = new WeChatSessionStore(f.context);
+  assert.deepEqual([restored.getUpdatesBuf, restored.contextToken(OWNER)], ["cursor", TOKEN]);
+  f.vault.delete(`plugins/${PLUGIN_ID}/default:${AUTH_KEY_SECRET_KEY}`);
+  const damaged = new WeChatSessionStore(f.account);
   await damaged.load(false);
   assert.ok(damaged.damaged && !damaged.current);
   const polls = f.cursors.length;

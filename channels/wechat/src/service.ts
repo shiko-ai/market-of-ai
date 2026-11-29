@@ -1,15 +1,15 @@
+import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
   failedPrecondition, isVortexError, notFound, unavailable, VortexError, type ChannelBridgeInboundResponse,
-  type ChannelConfigGetResponse, type ChannelDeliverInput, type ChannelDeliverResponse, type ChannelStatusResponse, type PluginContext,
+  type ChannelDeliverInput, type ChannelDeliverResponse, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { DEFAULT_ILINK_BASE_URL, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { WeChatPolling, WeChatQrLogin } from "./polling.js";
 import { RESCAN_NOTICE, WeChatSessionStore, type WeChatLogin } from "./session-store.js";
-import { DEFAULT_CONFIG, WeChatStore } from "./store.js";
 import { redactSecrets, splitText, type WeChatMessage, type WeChatTransport, type WeChatUpdates } from "./transport.js";
 import {
   isLoopbackHttpUrl, normalizeWeChatUserId,
@@ -22,26 +22,25 @@ const PAIRING_TTL = 10 * 60_000;
 const PERMANENT_BRIDGE_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "FORBIDDEN", "FAILED_PRECONDITION"]);
 
 function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" }, groupNotifyMode: "user-only" };
+  return { externalChatId, target: { kind: "secretary" } };
 }
 
 export class WeChatService {
   private readonly changes = new SerialQueue();
   private readonly outbound = new SerialQueue();
-  private readonly store: WeChatStore;
   private readonly sessions: WeChatSessionStore;
   private readonly polling: WeChatPolling;
   private readonly qr: WeChatQrLogin;
-  private config = DEFAULT_CONFIG;
+  private get config() { return this.account.config; }
   private initialized = false;
   private disposed = false;
   private pendingStops = 0;
   private pairing: (PairingSessionState & { failures: Set<string> }) | null = null;
 
   constructor(private readonly context: PluginContext, private readonly events: PluginEventBus,
+    private readonly account: ChannelAccount<WeChatConfig>,
     private readonly transport: WeChatTransport) {
-    this.store = new WeChatStore(context);
-    this.sessions = new WeChatSessionStore(context);
+    this.sessions = new WeChatSessionStore(account);
     this.polling = new WeChatPolling(transport, {
       changed: () => this.changed(),
       cursor: () => this.sessions.getUpdatesBuf,
@@ -61,14 +60,11 @@ export class WeChatService {
     return this.changes.run(async () => undefined);
   }
 
-  status(): Promise<ChannelStatusResponse> {
-    return this.withState(() => ({
-      state: this.state(), accountLabel: this.accountLabel(), lastError: this.lastError(),
-      bindings: this.statusBindings(), nodeId: NODE_ID,
-    }));
+  status() {
+    return { state: this.state(), accountLabel: this.accountLabel(), lastError: this.lastError() };
   }
 
-  configuration(): Promise<ChannelConfigGetResponse> {
+  configuration(): Promise<ProviderConfiguration> {
     return this.withState(() => {
       const { enabled, selfChatEnabled, bindings, allowedSenders } = this.config;
       const qr = this.qr.snapshot;
@@ -223,8 +219,9 @@ export class WeChatService {
 
   private withState<T>(work: () => T | Promise<T>): Promise<T> {
     return this.changes.run(async () => {
+      if (this.disposed) throw failedPrecondition("微信渠道账号已停止。");
       if (!this.initialized) {
-        this.config = await this.store.readConfig();
+
         await this.sessions.load(isLoopbackHttpUrl(this.configuredBaseUrl()));
         this.initialized = true;
         this.resume();
@@ -310,7 +307,7 @@ export class WeChatService {
       if (!this.hasBridge()) return this.notify(userId, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
       try {
         const result = await this.callBridge<ChannelBridgeInboundResponse>("channelBridge.inbound", {
-          externalChatId: userId, externalMessageId, senderId: userId, text, target: action.target,
+          accountId: this.account.accountId, externalChatId: userId, externalMessageId, senderId: userId, text, target: action.target,
         });
         if (message.hasNonText && !result.duplicate) {
           return this.notify(userId, "当前版本仅支持纯文本消息，本条非文本附件未转达。", signal);
@@ -344,7 +341,7 @@ export class WeChatService {
   }
 
   private async saveConfig(patch: Partial<WeChatConfig>): Promise<void> {
-    this.config = await this.store.writeConfig({ ...this.config, ...patch });
+    await this.account.saveConfig({ ...this.config, ...patch });
   }
 
   private async saveBindings(bindings: ChannelBinding[]): Promise<void> {
@@ -384,14 +381,10 @@ export class WeChatService {
     return this.config.bindings.find((binding) => binding.externalChatId === id);
   }
 
-  private statusBindings(): ChannelStatusResponse["bindings"] {
-    return this.config.bindings.map(({ externalChatId, target, groupNotifyMode }) => ({ externalChatId, target, groupNotifyMode }));
-  }
-
   private changed(bindings = false): void {
     if (this.disposed) return;
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { bindings: this.statusBindings() });
-    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { state: this.state() });
+    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state() });
   }
 
   private configuredBaseUrl() { return this.config.apiBaseUrl ?? DEFAULT_ILINK_BASE_URL; }

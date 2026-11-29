@@ -9,9 +9,7 @@ export {
 export const PLUGIN_ID = "shiko.channel-telegram";
 export const PLUGIN_NAME = "Telegram 渠道 · Telegram Channel";
 
-export const VAULT_CAPABILITY = "shiko.core";
-export const CORE_VAULT_PLUGIN_ID = "vortex.core";
-export const BOT_TOKEN_SECRET_KEY = "plugins/shiko.channel-telegram/bot-token";
+export const BOT_TOKEN_SECRET_KEY = "bot-token";
 export const MAIN_APP_PLUGIN_ID = "shiko.as-ai-has-written";
 
 export const PLUGIN_MANIFEST: PluginManifest = {
@@ -19,7 +17,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.1.3",
+  version: "0.2.0",
   kind: "capability",
   description:
     "External Telegram Bot channel plugin with Vault credentials, private pairing allowlist, and async secretary routing.",

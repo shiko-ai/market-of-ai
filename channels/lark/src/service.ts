@@ -1,17 +1,18 @@
+import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument, isVortexError, notFound,
-  type ChannelConfigGetResponse, type PluginContext,
+  type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LarkApi, type LarkBotInfo, type LarkCredentials } from "./lark-api.js";
-import { DEFAULT_CONFIG, LarkStore } from "./store.js";
+import { LarkStore } from "./store.js";
 import type { LarkConnectionHandle, LarkInboundMessage, LarkTransport } from "./transport.js";
 import { LARK_CHAT_ID_RE, LARK_MESSAGE_ID_RE, LARK_OPEN_ID_RE, resolveLarkBaseUrl } from "./types.js";
 import type {
   BindingUpsertInput, ChannelBinding, ChannelConnectionState, ChannelDeliverInput,
-  ChannelDeliverResponse, ChannelStatusResponse, ConfigSaveInput, LarkConfig, LarkTestResponse,
+  ChannelDeliverResponse, ConfigSaveInput, LarkConfig, LarkTestResponse,
   PairingSessionState,
 } from "./types.js";
 
@@ -26,7 +27,7 @@ function remember(ids: Set<string>, id: string): void {
 }
 
 function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" }, groupNotifyMode: "user-only" };
+  return { externalChatId, target: { kind: "secretary" } };
 }
 
 function endpointChanged(before: LarkConfig, after: LarkConfig): boolean {
@@ -40,7 +41,7 @@ export class LarkService {
   private readonly seenEvents = new Set<string>();
   private readonly seenMessages = new Set<string>();
   private readonly store: LarkStore;
-  private config = DEFAULT_CONFIG;
+  private get config() { return this.account.config; }
   private appSecret?: string | null;
   private activity = new AbortController();
   private connection?: LarkConnectionHandle;
@@ -54,10 +55,11 @@ export class LarkService {
   constructor(
     private readonly context: PluginContext,
     private readonly events: PluginEventBus,
+    private readonly account: ChannelAccount<LarkConfig>,
     private readonly api: LarkApi,
     private readonly transport: LarkTransport,
   ) {
-    this.store = new LarkStore(context);
+    this.store = new LarkStore(account.vault);
   }
 
   async start(): Promise<void> {
@@ -65,20 +67,17 @@ export class LarkService {
     await this.withConfig(() => undefined).catch(() => undefined);
   }
 
-  dispose(): Promise<void> {
+  async dispose(): Promise<void> {
     this.disposed = true;
-    return this.stop();
+    await this.stop();
+    await this.configChanges.run(async () => undefined);
   }
 
-  async status(): Promise<ChannelStatusResponse> {
-    await this.withConfig(() => undefined);
-    return {
-      state: this.state, accountLabel: this.bot?.botName, lastError: this.lastError,
-      bindings: this.statusBindings(), nodeId: NODE_ID,
-    };
+  status() {
+    return { state: this.state, accountLabel: this.bot?.botName, lastError: this.lastError };
   }
 
-  configuration(): Promise<ChannelConfigGetResponse> {
+  configuration(): Promise<ProviderConfiguration> {
     return this.withConfig(() => {
       const { enabled, domain, customBaseUrl, appId, bindings, allowedSenders } = this.config;
       return {
@@ -213,7 +212,6 @@ export class LarkService {
   private withConfig<T>(work: () => T | Promise<T>): Promise<T> {
     return this.configChanges.run(async () => {
       if (this.disposed) throw failedPrecondition("Lark 渠道已卸载。");
-      await this.applyConfig(await this.store.readConfig());
       if (this.appSecret === undefined) this.appSecret = await this.store.readSecret();
       try {
         return await work();
@@ -223,14 +221,8 @@ export class LarkService {
     });
   }
 
-  private async applyConfig(next: LarkConfig): Promise<void> {
-    const changed = endpointChanged(this.config, next);
-    if (changed || (this.config.enabled && !next.enabled)) await this.stop(changed);
-    this.config = next;
-  }
-
   private async saveConfig(patch: Partial<LarkConfig>): Promise<void> {
-    this.config = await this.store.writeConfig({ ...this.config, ...patch });
+    await this.account.saveConfig({ ...this.config, ...patch });
   }
 
   private updateBindings(update: (bindings: ChannelBinding[]) => ChannelBinding[]): Promise<void> {
@@ -325,13 +317,9 @@ export class LarkService {
     this.changed();
   }
 
-  private statusBindings(): ChannelStatusResponse["bindings"] {
-    return this.config.bindings.map(({ externalChatId, target, groupNotifyMode }) => ({ externalChatId, target, groupNotifyMode }));
-  }
-
   private changed(bindings = false): void {
-    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { state: this.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { bindings: this.statusBindings() });
+    this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
+    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
   }
 
   private findSender(openId: string) { return this.config.allowedSenders.find((row) => row.openId === openId); }
@@ -419,7 +407,7 @@ export class LarkService {
     if (!this.hasBridge()) return this.notify(message, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
       await this.callBridge("channelBridge.inbound", {
-        externalChatId: chatId, externalMessageId: messageId, senderId: senderOpenId, senderName: route.sender.displayName,
+          accountId: this.account.accountId, externalChatId: chatId, externalMessageId: messageId, senderId: senderOpenId, senderName: route.sender.displayName,
         text, target: route.binding.target,
       });
     } catch (error) {
