@@ -8,6 +8,7 @@ import {
 } from "./transcript.js";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import {
   HARNESS_STEER_REASONS,
   conflict,
@@ -28,6 +29,31 @@ import {
 import { stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { OPENCODE_TARGET_ID } from "./location.js";
 
+function postTurn(url: URL, headers: Record<string, string>, payload: string | undefined, signal: AbortSignal) {
+  return new Promise<{ status: number; raw: string }>((resolve, reject) => {
+    // Skip the global agent's socket timeout for this long-running request.
+    const request = httpRequest(url, { method: "POST", headers, signal, agent: false }, response => {
+      const status = response.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        response.destroy();
+        reject(unavailable(`OpenCode HTTP ${status} on POST ${url.pathname}: unexpected redirect.`));
+        return;
+      }
+      let raw = "";
+      response.setEncoding("utf8");
+      response.on("data", chunk => { raw += chunk; });
+      response.once("end", () => resolve({ status, raw }));
+      response.once("error", error => {
+        if (signal.aborted) reject(signal.reason);
+        else if (status < 200 || status >= 300) resolve({ status, raw: "" });
+        else reject(error);
+      });
+    });
+    request.once("error", reject);
+    request.end(payload);
+  });
+}
+
 export class OpenCodeHttpSession implements HarnessSession {
   readonly id: string;
   readonly targetId = OPENCODE_TARGET_ID;
@@ -42,7 +68,7 @@ export class OpenCodeHttpSession implements HarnessSession {
   private readonly reasoningEffort?: string;
   private readonly model?: { providerID: string; modelID: string };
   private readonly activeRequests = new Set<AbortController>();
-  private activeTurn?: { handshake: AbortController; submitted?: boolean; abort?: Promise<void> };
+  private activeTurn?: { controller: AbortController; submitted?: boolean; abort?: Promise<void> };
   private closed = false;
 
   constructor(params: {
@@ -116,18 +142,23 @@ export class OpenCodeHttpSession implements HarnessSession {
         headers["content-type"] = "application/json";
         payload = JSON.stringify(body);
       }
-      const response = await fetch(url, {
-        method,
-        headers,
-        body: payload,
-        signal: controller.signal,
-        redirect: "error",
-      });
-      if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        throw unavailable(`OpenCode HTTP ${response.status} on ${method} ${path}: ${errText.slice(0, 200)}`);
+      let status: number, raw: string;
+      if (timeoutMs === 0 && method === "POST" && path === `/session/${encodeURIComponent(this.nativeSessionId)}/message`) {
+        ({ status, raw } = await postTurn(url, headers, payload, controller.signal));
+      } else {
+        const response = await fetch(url, {
+          method,
+          headers,
+          body: payload,
+          signal: controller.signal,
+          redirect: "error",
+        });
+        status = response.status;
+        raw = response.ok ? await response.text() : await response.text().catch(() => "");
       }
-      const raw = await response.text();
+      if (status < 200 || status >= 300) {
+        throw unavailable(`OpenCode HTTP ${status} on ${method} ${path}: ${raw.slice(0, 200)}`);
+      }
       if (!raw.trim()) return undefined as T;
       return JSON.parse(raw) as T;
     } catch (error) {
@@ -210,15 +241,16 @@ export class OpenCodeHttpSession implements HarnessSession {
     const trimmed = text.trim();
     if (!trimmed) throw invalidArgument("Message text must not be empty.");
     const messageId = options.messageId ?? `msg_${randomBytes(13).toString("hex")}`;
-    const turn: NonNullable<OpenCodeHttpSession["activeTurn"]> = { handshake: new AbortController() };
+    const turn: NonNullable<OpenCodeHttpSession["activeTurn"]> = { controller: new AbortController() };
     this.activeTurn = turn;
+    const signal = options.signal ? AbortSignal.any([options.signal, turn.controller.signal]) : turn.controller.signal;
     const onAbort = () => { void this.interrupt().catch(() => {}); };
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const stream = new OpenCodeTurnStream(this.nativeSessionId, messageId, (event) => this.emit(event));
     let unsubscribe: Awaited<ReturnType<OpenCodeHttpSession["subscribeTurn"]>>;
     try {
-      unsubscribe = await this.subscribeTurn(stream, turn.handshake.signal);
-      if (turn.handshake.signal.aborted || options.signal?.aborted) {
+      unsubscribe = await this.subscribeTurn(stream, turn.controller.signal);
+      if (signal.aborted) {
         const error = "Turn interrupted.";
         this.emit({ type: "turn-failed", messageId, error });
         return { messageId, nativeSessionId: this.nativeSessionId, accepted: false, complete: false, error };
@@ -229,7 +261,7 @@ export class OpenCodeHttpSession implements HarnessSession {
           "POST",
           `/session/${encodeURIComponent(this.nativeSessionId)}/message`,
           this.buildPromptBody(trimmed),
-          options.signal,
+          signal,
           0,
         ),
       );
@@ -300,9 +332,10 @@ export class OpenCodeHttpSession implements HarnessSession {
   async interrupt(): Promise<void> {
     const turn = this.activeTurn;
     if (!turn || this.closed || this.child.exitCode !== null) return;
-    if (!turn.submitted) turn.handshake.abort();
+    if (!turn.submitted) turn.controller.abort();
     turn.abort ??= this.request<boolean>("POST", `/session/${encodeURIComponent(this.nativeSessionId)}/abort`, {}).then(ack => {
       if (ack !== true) throw failedPrecondition("OpenCode did not acknowledge the interruption.");
+      turn.controller.abort();
     }).catch(error => { turn.abort = undefined; throw error; });
     return turn.abort;
   }
