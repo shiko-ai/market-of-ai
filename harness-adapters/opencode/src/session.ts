@@ -1,0 +1,341 @@
+import { pageHistory } from "@vortex-of-ai/ai-tide-core";
+import {
+  asRecord,
+  asString,
+  mapOpenCodeParts,
+  mapOpenCodeMessages,
+  OpenCodeTurnStream,
+} from "./transcript.js";
+import type { ChildProcess } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  HARNESS_STEER_REASONS,
+  conflict,
+  failedPrecondition,
+  invalidArgument,
+  timeoutError,
+  unavailable,
+  type HarnessHistoryOptions,
+  type HarnessHistoryResult,
+  type HarnessSendOptions,
+  type HarnessSession,
+  type HarnessSessionStatus,
+  type HarnessSteerOptions,
+  type HarnessSteerResult,
+  type HarnessTurnEvent,
+  type HarnessTurnResult,
+} from "@vortex-of-ai/ai-law-contracts";
+import { stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { OPENCODE_TARGET_ID } from "./location.js";
+
+export class OpenCodeHttpSession implements HarnessSession {
+  readonly id: string;
+  readonly targetId = OPENCODE_TARGET_ID;
+  readonly nativeSessionId: string;
+
+  private readonly child: ChildProcess;
+  private readonly baseUrl: string;
+  private readonly authHeader: string;
+  private readonly requestTimeoutMs: number;
+  private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
+  private readonly systemPrompt?: string;
+  private readonly reasoningEffort?: string;
+  private readonly model?: { providerID: string; modelID: string };
+  private readonly activeRequests = new Set<AbortController>();
+  private activeTurn?: { handshake: AbortController; submitted?: boolean; abort?: Promise<void> };
+  private closed = false;
+
+  constructor(params: {
+    child: ChildProcess;
+    baseUrl: string;
+    username: string;
+    password: string;
+    nativeSessionId: string;
+    requestTimeoutMs: number;
+    systemPrompt?: string;
+    reasoningEffort?: string;
+    model?: string;
+  }) {
+    this.id = `opencode-${randomUUID()}`;
+    this.child = params.child;
+    this.baseUrl = params.baseUrl;
+    this.authHeader = `Basic ${Buffer.from(`${params.username}:${params.password}`, "utf8").toString("base64")}`;
+    this.nativeSessionId = params.nativeSessionId;
+    this.requestTimeoutMs = params.requestTimeoutMs;
+    this.systemPrompt = params.systemPrompt;
+    this.reasoningEffort = params.reasoningEffort;
+    if (params.model) {
+      const separator = params.model.indexOf('/');
+      if (separator < 1 || separator === params.model.length - 1) throw invalidArgument('OpenCode model must include its provider and model ID.');
+      this.model = { providerID: params.model.slice(0, separator), modelID: params.model.slice(separator + 1) };
+    }
+
+    this.child.once("exit", (code, signal) => {
+      this.activeTurn = undefined;
+      this.abortAll();
+      void stopOwned(this.child).catch(() => {});
+      this.emit({
+        type: "session-closed",
+        reason: `OpenCode server exited (code=${String(code)}, signal=${String(signal)})`,
+      });
+    });
+  }
+
+  async request<T = unknown>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    timeoutMs = this.requestTimeoutMs,
+  ): Promise<T> {
+    if (this.closed || this.child.exitCode !== null) {
+      throw unavailable("OpenCode session server is closed.");
+    }
+    signal?.throwIfAborted();
+    const url = new URL(path, `${this.baseUrl}/`);
+    const controller = new AbortController();
+    this.activeRequests.add(controller);
+
+    const onExternalAbort = () => controller.abort();
+    signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    timer.unref?.();
+
+    try {
+      const headers: Record<string, string> = {
+        authorization: this.authHeader,
+        accept: "application/json",
+      };
+      let payload: string | undefined;
+      if (body !== undefined) {
+        headers["content-type"] = "application/json";
+        payload = JSON.stringify(body);
+      }
+      const response = await fetch(url, {
+        method,
+        headers,
+        body: payload,
+        signal: controller.signal,
+        redirect: "error",
+      });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        throw unavailable(`OpenCode HTTP ${response.status} on ${method} ${path}: ${errText.slice(0, 200)}`);
+      }
+      const raw = await response.text();
+      if (!raw.trim()) return undefined as T;
+      return JSON.parse(raw) as T;
+    } catch (error) {
+      if (timedOut) {
+        throw timeoutError(`OpenCode request timed out: ${method} ${path}`);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onExternalAbort);
+      this.activeRequests.delete(controller);
+    }
+  }
+
+  async status(): Promise<HarnessSessionStatus> {
+    if (this.closed || this.child.exitCode !== null) {
+      return { state: "exited", nativeSessionId: this.nativeSessionId };
+    }
+    return {
+      state: this.activeTurn ? "running" : "idle",
+      nativeSessionId: this.nativeSessionId,
+    };
+  }
+
+  private buildPromptBody(text: string): Record<string, unknown> {
+    return {
+      ...(this.model ? { model: this.model } : {}),
+      ...(this.systemPrompt ? { system: this.systemPrompt } : {}),
+      ...(this.reasoningEffort ? { variant: this.reasoningEffort } : {}),
+      parts: [{ type: "text", text }],
+    };
+  }
+
+  private async subscribeTurn(stream: OpenCodeTurnStream, signal: AbortSignal) {
+    const controller = new AbortController();
+    this.activeRequests.add(controller);
+    const stop = () => {
+      controller.abort();
+      this.activeRequests.delete(controller);
+    };
+    const timeout = setTimeout(stop, Math.min(this.requestTimeoutMs, 3_000));
+    try {
+      const response = await fetch(this.baseUrl + "/event", {
+        headers: { authorization: this.authHeader, accept: "text/event-stream" },
+        signal: AbortSignal.any([signal, controller.signal]),
+        redirect: "error",
+      });
+      if (!response.ok || !response.body) { stop(); return; }
+      const reader = response.body.getReader();
+      const done = (async () => {
+        const decoder = new TextDecoder();
+        let buffer = "";
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line.startsWith("data:")) continue;
+              try { stream.handle(JSON.parse(line.slice(5))); } catch {}
+            }
+          }
+        } finally { reader.releaseLock(); }
+      })().catch(() => {});
+      return async () => {
+        void reader.cancel().catch(() => {});
+        stop();
+        await done;
+      };
+    } catch {
+      stop();
+    } finally { clearTimeout(timeout); }
+  }
+
+  async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+    options.signal?.throwIfAborted();
+    if (this.activeTurn) throw conflict("OpenCode session already has an active turn.");
+    const trimmed = text.trim();
+    if (!trimmed) throw invalidArgument("Message text must not be empty.");
+    const messageId = options.messageId ?? `msg_${randomBytes(13).toString("hex")}`;
+    const turn: NonNullable<OpenCodeHttpSession["activeTurn"]> = { handshake: new AbortController() };
+    this.activeTurn = turn;
+    const onAbort = () => { void this.interrupt().catch(() => {}); };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    const stream = new OpenCodeTurnStream(this.nativeSessionId, messageId, (event) => this.emit(event));
+    let unsubscribe: Awaited<ReturnType<OpenCodeHttpSession["subscribeTurn"]>>;
+    try {
+      unsubscribe = await this.subscribeTurn(stream, turn.handshake.signal);
+      if (turn.handshake.signal.aborted || options.signal?.aborted) {
+        const error = "Turn interrupted.";
+        this.emit({ type: "turn-failed", messageId, error });
+        return { messageId, nativeSessionId: this.nativeSessionId, accepted: false, complete: false, error };
+      }
+      turn.submitted = true;
+      const response = asRecord(
+        await this.request(
+          "POST",
+          `/session/${encodeURIComponent(this.nativeSessionId)}/message`,
+          this.buildPromptBody(trimmed),
+          options.signal,
+          Math.max(this.requestTimeoutMs, 900_000),
+        ),
+      );
+      const parts = mapOpenCodeParts(response?.parts);
+      const replyText = parts
+        .filter((p): p is { type: "text"; text: string } => p.type === "text")
+        .map((p) => p.text)
+        .join("\n");
+      const info = asRecord(response?.info);
+      if (info?.role === "assistant") stream.finish(response?.parts);
+      await unsubscribe?.();
+      unsubscribe = undefined;
+      const interrupted = turn.abort ? await turn.abort.then(() => true, () => false) : false;
+      const failure = interrupted ? "Turn interrupted." : info?.error || info?.role !== "assistant"
+        ? asString(asRecord(asRecord(info?.error)?.data)?.message) ?? "OpenCode did not return a completed assistant response." : undefined;
+      const servedModel = asString(info?.modelID) ?? undefined;
+      const result: HarnessTurnResult = {
+        messageId,
+        nativeSessionId: this.nativeSessionId,
+        accepted: true,
+        complete: !failure,
+        ...(failure ? {error:failure} : {}),
+        ...(replyText && info?.role === "assistant" ? { text: replyText } : {}),
+        ...(servedModel ? { servedModel } : {}),
+      };
+      this.emit(failure ? {type:"turn-failed",messageId,error:failure} : { type: "turn-completed", result });
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.emit({ type: "turn-failed", messageId, error: message });
+      throw error;
+    } finally {
+      await unsubscribe?.();
+      options.signal?.removeEventListener("abort", onAbort);
+      await turn.abort?.catch(() => {});
+      if (this.activeTurn === turn) this.activeTurn = undefined;
+    }
+  }
+
+  async steer(text: string, options: HarnessSteerOptions = {}): Promise<HarnessSteerResult> {
+    options.signal?.throwIfAborted();
+    const trimmed = text.trim();
+    if (!trimmed) throw invalidArgument("Message text must not be empty.");
+    const ended = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.TURN_ENDED } as const;
+    const turn = this.activeTurn;
+    if (!turn || this.closed || this.child.exitCode !== null) return ended;
+
+    let statuses: Record<string, unknown> | null;
+    try {
+      statuses = asRecord(await this.request("GET", "/session/status", undefined, options.signal));
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (this.activeTurn !== turn || this.closed || this.child.exitCode !== null) return ended;
+      return { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.STATE_UNKNOWN };
+    }
+    const state = asString(asRecord(statuses?.[this.nativeSessionId])?.type);
+    if (this.activeTurn !== turn || this.closed || (state !== "busy" && state !== "retry")) return ended;
+
+    await this.request(
+      "POST",
+      `/session/${encodeURIComponent(this.nativeSessionId)}/prompt_async`,
+      this.buildPromptBody(trimmed),
+      options.signal,
+    );
+    return { accepted: true, mode: "native" };
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.activeTurn;
+    if (!turn || this.closed || this.child.exitCode !== null) return;
+    if (!turn.submitted) turn.handshake.abort();
+    turn.abort ??= this.request<boolean>("POST", `/session/${encodeURIComponent(this.nativeSessionId)}/abort`, {}).then(ack => {
+      if (ack !== true) throw failedPrecondition("OpenCode did not acknowledge the interruption.");
+    }).catch(error => { turn.abort = undefined; throw error; });
+    return turn.abort;
+  }
+
+  async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
+    const raw = await this.request("GET", `/session/${encodeURIComponent(this.nativeSessionId)}/message`);
+    return pageHistory(mapOpenCodeMessages(raw), options);
+  }
+
+  onEvent(listener: (event: HarnessTurnEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.abortAll();
+    await stopOwned(this.child);
+  }
+
+  private abortAll(): void {
+    for (const controller of this.activeRequests) controller.abort();
+    this.activeRequests.clear();
+  }
+
+  private emit(event: HarnessTurnEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // isolate subscriber errors
+      }
+    }
+  }
+}

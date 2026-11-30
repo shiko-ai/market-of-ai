@@ -1,0 +1,81 @@
+import { homedir } from "node:os";
+import { lstat, open } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
+import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
+  type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
+import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+
+export const CODEX_TARGET_ID = "codex-cli" as const;
+
+export async function codexLocation({ installation, harnessDir, isolatedConfig, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
+  if (!installation || installation.targetId !== CODEX_TARGET_ID) throw invalidArgument("Expected a Codex installation.");
+  const home = homedir(), nativeDir = join(home, ".codex");
+  harnessDir ??= identityProfileDir;
+  if (harnessDir === undefined) return { nativeDir, environment: { env: { HOME: home } } };
+  if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) throw invalidArgument("harnessDir must be absolute.");
+  if (isolatedConfig || identityProfileDir) {
+    return {
+      nativeDir,
+      environment: {
+        configDir: harnessDir,
+        dataDir: harnessDir,
+        tempDir: join(harnessDir, "tmp"),
+        env: { HOME: home, CODEX_HOME: harnessDir, TMPDIR: join(harnessDir, "tmp") },
+      },
+    };
+  }
+  return {
+    nativeDir,
+    environment: {
+      tempDir: join(harnessDir, "tmp"),
+      env: { HOME: home, TMPDIR: join(harnessDir, "tmp") },
+    },
+  };
+}
+async function present(path: string, accept: (info: Stats) => boolean = () => true): Promise<boolean> {
+  try { return accept(await lstat(path)); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
+}
+export const FILE_AUTH = 'cli_auth_credentials_store="file"';
+
+export async function shareCodexLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
+  if (typeof nativeDir !== "string" || typeof harnessDir !== "string") throw invalidArgument("Expected login directories.");
+  if (identityProfileDir) {
+    const source = join(identityProfileDir, "auth.json");
+    if (!(await present(source, info => info.isFile())))
+      throw failedPrecondition("Log in with the isolated Codex identity.", { code: "LOGIN_REQUIRED", loginMode: "identity" });
+    if (resolve(identityProfileDir) === resolve(harnessDir)) return;
+    const lock = join(identityProfileDir, "auth.lock");
+    await (await open(lock, "a", 0o600)).close();
+    await linkLoginFile(source, join(harnessDir, "auth.json"));
+    await linkLoginFile(lock, join(harnessDir, "auth.lock"));
+    return;
+  }
+  if (resolve(nativeDir) === resolve(harnessDir)) return;
+  const auth = join(harnessDir, "auth.json"), native = join(nativeDir, "auth.json");
+  // A member that logged in on its own keeps that login, and the native folder is left alone.
+  if (await present(auth, (info) => !info.isSymbolicLink())) return;
+  await linkLoginFile(native, auth);
+  // Shared earlier but logged out natively since: login status reports it, there is no lock to share.
+  if (!(await present(native))) return;
+  // Share the CLI's refresh-commit lock as well as the credential document.
+  const lock = join(nativeDir, "auth.lock");
+  await (await open(lock, "a", 0o600)).close();
+  await linkLoginFile(lock, join(harnessDir, "auth.lock"));
+}
+export async function codexLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
+  if (!environment || typeof environment !== "object") throw invalidArgument("Expected a login environment.");
+  const env = buildIsolatedEnv(process.env, environment.env);
+  if (environment.configDir) {
+    if (!(await present(environment.configDir))) return { state: "logged-out" };
+    env.CODEX_HOME = environment.configDir;
+  }
+  const entry = installation?.entryPath || (await findPathExecutables(["codex"], { env }))[0];
+  if (!entry) return { state: "unknown" };
+  const result = await runProcess(entry, [...(environment.configDir ? ["-c", FILE_AUTH] : []), "login", "status"], { env, timeoutMs: 4_000 });
+  const output = result.stdout + "\n" + result.stderr;
+  if (result.code === 0 && /\bLogged in\b/i.test(output)) return { state: "logged-in" };
+  if (result.code === 1 && /\bNot logged in\b/i.test(output)) return { state: "logged-out" };
+  return { state: "unknown" };
+}

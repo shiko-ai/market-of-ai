@@ -1,0 +1,295 @@
+import { lstat, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  HARNESS_ADAPTER_CAPABILITY,
+  PLUGIN_MANIFEST_VERSION,
+  PLUGIN_PROTOCOL_MAJOR,
+  conflict,
+  failedPrecondition,
+  invalidArgument,
+  notSupported,
+  unavailable,
+  type HarnessAdapter,
+  type HarnessCapabilities,
+  type HarnessInstallation,
+  type HarnessMcpServer,
+  type HarnessListNativeSessionsOptions,
+  type HarnessReadHistoryOptions,
+  type HarnessOpenDesktopOptions,
+  type HarnessOpenDesktopResult,
+  type HarnessRecoverOptions,
+  type HarnessRecoverResult,
+  type HarnessSession,
+  type HarnessSessionOptions,
+  type PluginModule,
+} from "@vortex-of-ai/ai-law-contracts";
+import {
+  adapterMethods,
+  buildIsolatedEnv,
+  isPathWithin,
+  quitMacApp,
+  runProcess,
+  serveHarnessAdapter,
+} from "@vortex-of-ai/ai-tide-core";
+import {
+  ANTIGRAVITY_BUNDLE_ID,
+  ANTIGRAVITY_TARGET_ID,
+  antigravityLocation,
+  defaultAntigravityConfigDir,
+  defaultAntigravityDataDir,
+  discoverAntigravityAppPaths,
+  findAntigravityProjectId,
+  probeAntigravityApp,
+  shareAntigravityLogin,
+} from "./location.js";
+import { readTranscriptCwd, readTranscriptHistory, transcriptFile } from "./transcript-file.js";
+import { AntigravityBridgeHost } from "./bridge-host.js";
+import { isHostMcpName, StdioMcpProxy } from "./mcp-proxy.js";
+import { AntigravityDesktopSession } from "./session.js";
+
+export { ANTIGRAVITY_TARGET_ID };
+
+const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  detect: true,
+  launch: true,
+  resume: true,
+  interrupt: false,
+  history: true,
+  mcp: false,
+  skills: false,
+  modelOverride: true,
+  isolatedProfile: false,
+  identityLogin: false,
+  subscriptionOAuth: false,
+  steer: true,
+  openDesktop: process.platform === "darwin",
+  recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
+  supportedModelProtocols: [],
+});
+
+export interface AntigravityAdapterOptions {
+  runtimeDir?: string;
+  configDir?: string;
+  pollIntervalMs?: number;
+  quitDesktopApp?: () => Promise<boolean>;
+  reconnectTimeoutMs?: number;
+}
+
+export class AntigravityDesktopAdapter implements HarnessAdapter {
+  readonly cliVersionRange = ">=1.0.0";
+  readonly targetId = ANTIGRAVITY_TARGET_ID;
+  readonly displayName = "Antigravity Desktop";
+  readonly kind = "desktop" as const;
+  readonly capabilities = ANTIGRAVITY_CAPABILITIES;
+  readonly loginSharing = "link" as const;
+  resolveLocation = antigravityLocation;
+  shareLogin = shareAntigravityLogin;
+
+  readonly bridge: AntigravityBridgeHost;
+  private readonly configDir: string;
+  private readonly pollIntervalMs: number;
+  private readonly quitDesktopApp: () => Promise<boolean>;
+  private readonly reconnectTimeoutMs: number;
+
+  constructor(options: AntigravityAdapterOptions = {}) {
+    const runtimeDir =
+      options.runtimeDir ??
+      join(process.env.SHIKO_HOME ?? join(homedir(), ".shiko"), "runtime");
+    this.bridge = new AntigravityBridgeHost(runtimeDir);
+    this.configDir = options.configDir ?? defaultAntigravityConfigDir();
+    this.pollIntervalMs = options.pollIntervalMs ?? 400;
+    this.quitDesktopApp = options.quitDesktopApp ?? (() => quitMacApp(ANTIGRAVITY_BUNDLE_ID));
+    this.reconnectTimeoutMs = options.reconnectTimeoutMs ?? 5_000;
+  }
+
+  async discover(): Promise<HarnessInstallation[]> {
+    const apps = await discoverAntigravityAppPaths();
+    return Promise.all(apps.map((appPath) => this.probe(appPath)));
+  }
+
+  probe(entryPath: string): Promise<HarnessInstallation> {
+    return probeAntigravityApp(entryPath);
+  }
+
+  async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
+    if (!this.capabilities.openDesktop) throw notSupported("Opening Antigravity Desktop requires macOS.");
+    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.env?.HOME ?? homedir() });
+    const result = await runProcess("/usr/bin/open", ["-a", options.installation.entryPath], { env });
+    if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open Antigravity Desktop.");
+    return { opened: true };
+  }
+
+  async recover({ action, installation, cwd, environment }: HarnessRecoverOptions): Promise<HarnessRecoverResult> {
+    if (!this.capabilities.recoveryActions?.includes(action)) throw notSupported("Host recovery unavailable.");
+    const reopening = action === "reopen-desktop";
+    if (reopening && !await this.quitDesktopApp())
+      throw failedPrecondition("Antigravity Desktop did not quit.", { code: "DESKTOP_QUIT_TIMEOUT" });
+    await this.bridge.start();
+    const { conflictedChannels } = await this.bridge.ensureDesktopSetup(this.configDir);
+    if (reopening) {
+      await this.openDesktop({ installation, cwd, environment });
+      const deadline = Date.now() + this.reconnectTimeoutMs;
+      while (!this.bridge.connected && Date.now() < deadline) await delay(Math.min(200, deadline - Date.now()));
+    }
+    if (!reopening || this.bridge.connected) await this.bridge.refreshMcpTools();
+    if (!this.bridge.connected) {
+      return { recovered: false, action, reason: reopening ? "BRIDGE_RECONNECT_PENDING" : "BRIDGE_DISCONNECTED",
+        ...(!reopening && this.capabilities.openDesktop ? { suggestedAction: "reopen-desktop" } : {}) };
+    }
+    if (!reopening && conflictedChannels.size)
+      return { recovered: false, action, reason: "HOST_MCP_NAME_CONFLICT" };
+    return { recovered: true, action };
+  }
+
+  async loginStatus(): Promise<{ state: "logged-in" | "logged-out" | "unknown" }> {
+    await this.bridge.start();
+    if (!this.bridge.connected) return { state: "unknown" };
+    try {
+      const ping = await this.bridge.callBridge<{ ok?: boolean; hasServer?: boolean }>("bridge.ping");
+      return { state: ping.ok && ping.hasServer ? "logged-in" : "unknown" };
+    } catch {
+      return { state: "unknown" };
+    }
+  }
+
+  async readHistory(options: HarnessReadHistoryOptions) {
+    return readTranscriptHistory(transcriptFile(options.nativeSessionId, options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR), options);
+  }
+
+  async listNativeSessions(options: HarnessListNativeSessionsOptions) {
+    const dataDir = options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || undefined;
+    const dirs = await readdir(join(dataDir || defaultAntigravityDataDir(), "brain"), { withFileTypes: true })
+      .catch((error: NodeJS.ErrnoException) => {
+        if (!dataDir && error.code === "ENOENT") return [];
+        throw error;
+      });
+    const candidates = await Promise.all(dirs.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
+      let file: string;
+      try { file = transcriptFile(name, dataDir); } catch { return undefined; }
+      const info = await lstat(file).catch(() => undefined);
+      if (!info?.isFile()) return undefined;
+      return { file, nativeSessionId: name, updatedAt: info.mtime.toISOString() };
+    }));
+    const items = [];
+    for (const { file, nativeSessionId, updatedAt } of candidates.filter((item) => item !== undefined)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+      if (items.length >= (options.limit ?? 50)) break;
+      const cwd = await readTranscriptCwd(file).catch(() => undefined);
+      if (options.cwd && (!cwd || !isPathWithin(options.cwd, cwd))) continue;
+      items.push({ targetId: this.targetId, nativeSessionId, updatedAt, cwd, sourceDir: dirname(file) });
+    }
+    return items;
+  }
+
+  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const nonHost = options.mcpServers?.filter(s => !isHostMcpName(s.name)) ?? [];
+    if (nonHost.length) throw notSupported("Antigravity Desktop only supports Shiko host MCP servers.",
+      { code: "ADAPTER_MCP_UNSUPPORTED", targetId: this.targetId, tools: nonHost.map(s => s.name) });
+    await this.bridge.start();
+    const { conflictedChannels } = await this.bridge.ensureDesktopSetup(this.configDir);
+
+    if (!this.bridge.connected) {
+      for (let i = 0; i < 25 && !this.bridge.connected; i++) await delay(200);
+    }
+    if (!this.bridge.connected) {
+      throw unavailable(
+        "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and ensure the Shiko sidecar is enabled.",
+      );
+    }
+
+    let conversationId: string | null = null;
+    let createSpec: { projectId?: string; model?: string; title?: string } | undefined;
+    if (options.action === "resume") {
+      if (!options.nativeSessionId?.trim()) {
+        throw invalidArgument("Resuming an Antigravity Desktop session requires nativeSessionId.");
+      }
+      conversationId = options.nativeSessionId.trim();
+      await this.bridge.callBridge("conversation.get", { conversationId });
+    } else {
+      const projectId = await findAntigravityProjectId(options.cwd, this.configDir);
+      const title = options.title?.replace(/[\r\n\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+      createSpec = {
+        ...(projectId ? { projectId } : {}),
+        ...(title ? { title } : {}),
+        ...(options.model ? { model: options.model } : {}),
+      };
+    }
+
+    const hostMcp = options.mcpServers?.find(
+      (s): s is Extract<HarnessMcpServer, { transport: "stdio" }> =>
+        s.transport === "stdio" && isHostMcpName(s.name),
+    );
+    if (hostMcp && isHostMcpName(hostMcp.name) && conflictedChannels.has(hostMcp.name)) {
+      throw conflict(
+        `Antigravity Desktop mcp_config.json already defines a user-managed "${hostMcp.name}" MCP entry; preserved your configuration without overwriting it.`,
+        { code: "HOST_MCP_NAME_CONFLICT", serverName: hostMcp.name },
+      );
+    }
+    let mcpProxy: StdioMcpProxy | undefined;
+    if (hostMcp && isHostMcpName(hostMcp.name)) {
+      mcpProxy = await StdioMcpProxy.spawn(hostMcp, hostMcp.name);
+      await this.bridge.trackMcpProxy(mcpProxy);
+      if (conversationId) this.bridge.registerMcp(conversationId, mcpProxy);
+    }
+
+    return new AntigravityDesktopSession(
+      this.bridge,
+      conversationId,
+      createSpec,
+      mcpProxy,
+      this.pollIntervalMs,
+      options.action === "new" ? options.systemPrompt : undefined,
+      options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR,
+    );
+  }
+
+  async dispose(): Promise<void> {
+    await this.bridge.close();
+  }
+}
+
+export function createAntigravityAdapter(options?: AntigravityAdapterOptions): AntigravityDesktopAdapter {
+  return new AntigravityDesktopAdapter(options);
+}
+
+export const antigravityAdapterPlugin: PluginModule = {
+  manifest: {
+    manifestVersion: PLUGIN_MANIFEST_VERSION,
+    protocolMajor: PLUGIN_PROTOCOL_MAJOR,
+    id: "vortex.adapter.antigravity",
+    name: "Antigravity Desktop Adapter",
+    version: createRequire(import.meta.url)("../plugin.json").version,
+    description: "Harness adapter plugin for Antigravity Desktop via official Sidecar, ConversationService, agentapi, and MCP bridge.",
+    kind: "harness-adapter",
+    capabilities: [
+      {
+        name: HARNESS_ADAPTER_CAPABILITY,
+        version: 1,
+        methods: adapterMethods,
+      },
+    ],
+  },
+  activate(context) {
+    const adapter = createAntigravityAdapter({
+      runtimeDir: context.homeDir ? join(context.homeDir, "runtime") : undefined,
+    });
+    void adapter.bridge.start().catch(() => {});
+    const instance = serveHarnessAdapter(adapter, context);
+    const originalDispose = instance.dispose;
+    return {
+      ...instance,
+      async dispose() {
+        try {
+          await originalDispose?.();
+        } finally {
+          await adapter.dispose();
+        }
+      },
+    };
+  },
+};
+
+export default antigravityAdapterPlugin;

@@ -1,0 +1,135 @@
+import { connect } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
+
+import { readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+
+const socketPath = process.argv[2];
+if (!socketPath) {
+  console.error("Usage: sidecar-bridge <socketPath>");
+  process.exit(1);
+}
+
+function lsConfig() {
+  const address = process.env.ANTIGRAVITY_LS_ADDRESS?.trim();
+  const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN?.trim() ?? "";
+  if (!address) throw new Error("ANTIGRAVITY_LS_ADDRESS is not set.");
+  return { address, csrf };
+}
+
+async function callConversationService<T = unknown>(
+  method: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const { address, csrf } = lsConfig();
+  const url = address.startsWith("http://") || address.startsWith("https://")
+    ? `${address}/product.v1.ConversationService/${method}`
+    : `http://${address}/product.v1.ConversationService/${method}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Connect-Protocol-Version": "1",
+      ...(csrf ? { "x-antigravity-csrf-token": csrf } : {}),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`ConversationService/${method} failed (HTTP ${response.status}): ${errText.slice(0, 200)}`);
+  }
+  return (await response.json()) as T;
+}
+
+async function resolveAgentApi(): Promise<string> {
+  if (process.env.SHIKO_AGENTAPI_PATH) return process.env.SHIKO_AGENTAPI_PATH;
+  const fromPath = (await findPathExecutables(["agentapi"]))[0];
+  if (fromPath) return fromPath;
+  return join(homedir(), ".gemini", "antigravity", "bin", "agentapi");
+}
+
+function bindHandlers(peer: JsonRpcPeer): void {
+  peer.onRequest("bridge.ping", () => ({
+    ok: true,
+    hasServer: Boolean(process.env.ANTIGRAVITY_LS_ADDRESS),
+    antigravityEnvKeys: Object.keys(process.env).filter((k) => k.startsWith("ANTIGRAVITY_")).sort(),
+  }));
+
+  peer.onRequest("conversation.create", async (p) => {
+    const body: Record<string, unknown> = {};
+    if (typeof p.projectId === "string" && p.projectId) body.projectId = p.projectId;
+    if (typeof p.title === "string" && p.title) body.title = p.title;
+    if (typeof p.model === "string" && p.model) body.model = p.model;
+    if (Array.isArray(p.tags)) body.tags = p.tags;
+    if (typeof p.prompt === "string" && p.prompt) body.prompt = [{ text: p.prompt }];
+    const res = await callConversationService<{ conversation?: Record<string, unknown> }>(
+      "CreateConversation",
+      body,
+    );
+    const conv = res.conversation ?? (res as unknown as Record<string, unknown>);
+    const id = typeof conv?.id === "string" ? conv.id : "";
+    if (!id) throw new Error("Antigravity CreateConversation did not return an id.");
+    return { conversationId: id, conversation: conv };
+  });
+
+  peer.onRequest("conversation.get", async (p) => {
+    const conversationId = String(p.conversationId ?? "").trim();
+    if (!conversationId) throw new Error("conversationId is required.");
+    return callConversationService("GetConversation", { conversationId });
+  });
+
+  peer.onRequest("conversation.send", async (p) => {
+    const conversationId = String(p.conversationId ?? "").trim();
+    const text = String(p.text ?? "");
+    if (!conversationId || !text.trim()) throw new Error("conversationId and text are required.");
+    const args = ["send-message"];
+    if (typeof p.title === "string" && p.title.trim()) args.push(`--title=${p.title.trim()}`);
+    args.push("--", conversationId, text);
+    const bin = await resolveAgentApi();
+    const res = await runProcess(bin, args, { env: process.env, timeoutMs: 25_000 });
+    if (res.code !== 0) {
+      throw new Error(`agentapi send-message failed: ${(res.stderr || res.stdout).trim().slice(0, 300)}`);
+    }
+    return { submitted: true };
+  });
+
+  const transcriptFor = (p: Record<string, unknown>) =>
+    transcriptFile(String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined);
+  peer.onRequest("conversation.transcript", async (p) => {
+    const offset = typeof p.offset === "number" ? p.offset : undefined;
+    return readTranscriptRange(transcriptFor(p), offset, p.statOnly === true);
+  });
+  peer.onRequest("conversation.history", (p) => readTranscriptHistory(transcriptFor(p), {
+    limit: typeof p.limit === "number" ? p.limit : undefined,
+    beforeId: typeof p.beforeId === "string" ? p.beforeId : undefined,
+  }));
+}
+
+let stopped = false;
+process.once("SIGTERM", () => { stopped = true; });
+process.once("SIGINT", () => { stopped = true; });
+
+while (!stopped) {
+  await new Promise<void>((done) => {
+    const socket = connect(socketPath);
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      done();
+    };
+    socket.once("connect", () => {
+      const transport = new LineTransport({ input: socket, output: socket, onClose: finish });
+      const peer = new JsonRpcPeer(transport);
+      bindHandlers(peer);
+      peer.notify("bridge.hello", { pid: process.pid });
+    });
+    socket.once("error", finish);
+    socket.once("close", finish);
+  });
+  if (!stopped) await delay(1_500);
+}

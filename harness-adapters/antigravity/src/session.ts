@@ -1,0 +1,338 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  HARNESS_STEER_REASONS,
+  conflict,
+  invalidArgument,
+  unavailable,
+  type HarnessHistoryOptions,
+  type HarnessHistoryResult,
+  type HarnessMessage,
+  type HarnessSendOptions,
+  type HarnessSession,
+  type HarnessSessionStatus,
+  type HarnessSteerOptions,
+  type HarnessSteerResult,
+  type HarnessTurnEvent,
+  type HarnessTurnResult,
+} from "@vortex-of-ai/ai-law-contracts";
+import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core";
+import { ANTIGRAVITY_TARGET_ID } from "./location.js";
+import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile } from "./transcript-file.js";
+import type { AntigravityBridgeHost } from "./bridge-host.js";
+import type { StdioMcpProxy } from "./mcp-proxy.js";
+
+function matchesTranscriptPayload(extracted: string, payload: string): boolean {
+  if (extracted === payload) return true;
+  const parts = extracted.split(/\r?\n<truncated \d+ bytes>\r?\n/);
+  if (parts.length !== 2) return false;
+  const [head, tail] = parts;
+  return head.length > 0 && tail.length > 0 && head.length + tail.length < payload.length
+    && payload.startsWith(head) && payload.endsWith(tail);
+}
+
+export class AntigravityDesktopSession implements HarnessSession {
+  readonly id: string;
+  readonly targetId = ANTIGRAVITY_TARGET_ID;
+  private _nativeSessionId: string | null;
+
+  private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
+  private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
+  private pendingSystemPrompt?: string;
+  private activeTurn = false;
+  private closed = false;
+
+  constructor(
+    private readonly host: AntigravityBridgeHost,
+    nativeSessionId: string | null,
+    private readonly createSpec: { projectId?: string; model?: string; title?: string } | undefined,
+    private readonly mcpProxy: StdioMcpProxy | undefined,
+    private readonly pollIntervalMs: number,
+    systemPrompt?: string,
+    private readonly transcriptDir?: string,
+  ) {
+    this.id = `antigravity-${randomUUID()}`;
+    this._nativeSessionId = nativeSessionId;
+    this.pendingSystemPrompt = systemPrompt?.trim() || undefined;
+  }
+
+  get nativeSessionId(): string | null {
+    return this._nativeSessionId;
+  }
+
+  private async runState(conversationId: string): Promise<string | undefined> {
+    const conv = await this.host.callBridge<{ state?: { runState?: string } } | null>("conversation.get", { conversationId });
+    return conv?.state?.runState;
+  }
+
+  private async transcriptOffset(conversationId: string): Promise<number> {
+    const result = await this.host.callBridge<{ content?: string; size?: number }>("conversation.transcript", {
+      conversationId,
+      dataDir: this.transcriptDir,
+      statOnly: true,
+    });
+    return typeof result.size === "number" ? result.size : Buffer.byteLength(result.content ?? "", "utf8");
+  }
+
+  private async readTranscript(conversationId: string, offset?: number, timeoutMs?: number): Promise<string> {
+    const result = await this.host.callBridge<{ content?: string }>(
+      "conversation.transcript",
+      { conversationId, dataDir: this.transcriptDir, offset },
+      timeoutMs,
+    );
+    return result.content ?? "";
+  }
+
+  async status(): Promise<HarnessSessionStatus> {
+    const nativeSessionId = this._nativeSessionId;
+    if (this.closed) return { state: "exited", nativeSessionId };
+    if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected" };
+    if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId };
+    try {
+      const state = await this.runState(nativeSessionId);
+      if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING") return { state: "running", nativeSessionId };
+      if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId };
+      return { state: "unknown", nativeSessionId, reason: "Unrecognized Antigravity runState." };
+    } catch {
+      if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected" };
+      if (this.activeTurn) return { state: "running", nativeSessionId };
+      return { state: "unknown", nativeSessionId, reason: "Failed to query Antigravity conversation state." };
+    }
+  }
+
+  async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+    options.signal?.throwIfAborted();
+    const trimmed = text.trim();
+    if (!trimmed) throw invalidArgument("Message text must not be empty.");
+    if (this.closed) throw unavailable("Antigravity Desktop session is closed.");
+    if (this.activeTurn) throw conflict("Antigravity Desktop session already has an active turn.");
+
+    const messageId = options.messageId ?? randomUUID();
+    this.activeTurn = true;
+    const savedSystemPrompt = this.pendingSystemPrompt;
+    const payload = savedSystemPrompt
+      ? `[System Instructions]\n${savedSystemPrompt}\n\n${trimmed}`
+      : trimmed;
+
+    try {
+      let beforeOffset = 0;
+      let conversationId = this._nativeSessionId;
+      if (!conversationId) {
+        if (!this.host.connected) {
+          throw unavailable(
+            "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
+            { code: "NOT_SENT" },
+          );
+        }
+        this.pendingSystemPrompt = undefined;
+        const created = await this.host.callBridge<{ conversationId: string }>("conversation.create", {
+          ...(this.createSpec?.projectId ? { projectId: this.createSpec.projectId } : {}),
+          ...(this.createSpec?.title ? { title: this.createSpec.title } : {}),
+          ...(this.createSpec?.model ? { model: this.createSpec.model } : {}),
+          tags: ["shiko"],
+          prompt: payload,
+        });
+        conversationId = created.conversationId;
+        this._nativeSessionId = conversationId;
+        for (const listener of this.nativeListeners) {
+          try { listener(conversationId); } catch {}
+        }
+        if (this.mcpProxy) this.host.registerMcp(conversationId, this.mcpProxy);
+      } else {
+        try {
+          beforeOffset = await this.transcriptOffset(conversationId);
+        } catch (error) {
+          throw unavailable(error instanceof Error ? error.message : String(error), { code: "NOT_SENT" });
+        }
+        options.signal?.throwIfAborted();
+        if (this.closed) throw unavailable("Antigravity Desktop session is closed.", { code: "NOT_SENT" });
+        if (!this.host.connected) {
+          throw unavailable(
+            "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
+            { code: "NOT_SENT" },
+          );
+        }
+        this.pendingSystemPrompt = undefined;
+        await this.host.callBridge("conversation.send", { conversationId, text: payload });
+      }
+
+      const startedAt = Date.now();
+      const deadline = startedAt + 900_000;
+      let confirmBy = startedAt + 15_000;
+      let sawRunning = false;
+      let confirmed = false;
+      let latestReply: HarnessMessage | undefined;
+      let streamOffset = beforeOffset;
+      const streamed = new Map<string, string>();
+      const stream = (messages: HarnessMessage[]) => {
+        for (const { id, role, parts } of messages) {
+          if (role !== "assistant") continue;
+          const part = parts[0];
+          const key = `${part.type}:${id}`;
+          const previous = streamed.get(key);
+          if (part.type === "text" || part.type === "reasoning") {
+            if (part.text === previous || (previous && !part.text.startsWith(previous))) continue;
+            streamed.set(key, part.text);
+            this.emit({ type: part.type === "text" ? "text-delta" : "reasoning-delta", messageId,
+              delta: part.text.slice(previous?.length ?? 0) });
+          } else if (part.type === "tool" || part.type === "notice") {
+            const revision = JSON.stringify(part);
+            if (revision === previous) continue;
+            streamed.set(key, revision);
+            if (part.type === "tool") this.emit({ ...part, type: "tool-update", status: part.status ?? "running", messageId });
+            else this.emit({ ...part, messageId });
+          }
+        }
+      };
+      while (!this.closed && Date.now() < deadline) {
+        options.signal?.throwIfAborted();
+        await delay(this.pollIntervalMs);
+        if (this.closed) break;
+        const rs = await this.runState(conversationId);
+        const live = await this.host.callBridge<{ content?: string; size?: number }>(
+          "conversation.transcript", { conversationId, dataDir: this.transcriptDir, offset: streamOffset },
+        ).catch(() => undefined);
+        if (live?.size !== undefined) streamOffset = live.size;
+        stream(parseAntigravityTranscript(live?.content ?? ""));
+        if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
+          sawRunning = true;
+          confirmBy = Date.now() + 15_000;
+          continue;
+        }
+        if (rs === "RUN_STATE_IDLE") {
+          const appended = await this.readTranscript(conversationId, beforeOffset).catch(() => "");
+          if (appended) {
+            const messages = parseAntigravityTranscript(appended);
+            const inputIndex = messages.findIndex((message) => message.role === "user"
+              && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)));
+            if (inputIndex !== -1) {
+              const responses = messages.slice(inputIndex + 1);
+              stream(responses);
+              latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts[0].type === "text").at(-1);
+              if (latestReply || sawRunning || Date.now() >= confirmBy) {
+                confirmed = true;
+                break;
+              }
+            }
+          }
+        }
+        if (Date.now() >= confirmBy) break;
+      }
+      if (!confirmed || this.closed) throw unavailable("Could not confirm the message in Antigravity Desktop history.");
+
+      const replyText = latestReply?.parts
+        .filter((p): p is { type: "text"; text: string } => p.type === "text")
+        .map((p) => p.text)
+        .join("\n")
+        .trim();
+      const result: HarnessTurnResult = {
+        messageId,
+        nativeSessionId: conversationId,
+        accepted: true,
+        complete: true,
+        ...(replyText ? { text: replyText } : {}),
+        ...(latestReply?.modelId ? { servedModel: latestReply.modelId } : {}),
+      };
+      this.emit({ type: "turn-completed", result });
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.emit({ type: "turn-failed", messageId, error: message });
+      throw error;
+    } finally {
+      this.activeTurn = false;
+    }
+  }
+
+  async steer(text: string, options: HarnessSteerOptions = {}): Promise<HarnessSteerResult> {
+    options.signal?.throwIfAborted();
+    const payload = text.trim();
+    if (!payload) throw invalidArgument("Message text must not be empty.");
+    const ended = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.TURN_ENDED } as const;
+    const unknown = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.STATE_UNKNOWN } as const;
+    const conversationId = this._nativeSessionId;
+    if (!conversationId || this.closed) return ended;
+
+    let state: string | undefined;
+    try {
+      state = await this.runState(conversationId);
+    } catch {
+      return this.closed ? ended : unknown;
+    }
+    if (this.closed || state !== "RUN_STATE_RUNNING") return ended;
+
+    let beforeOffset: number;
+    try {
+      beforeOffset = await this.transcriptOffset(conversationId);
+    } catch {
+      return this.closed ? ended : unknown;
+    }
+    if (this.closed) return ended;
+    if (!this.host.connected) return unknown;
+    options.signal?.throwIfAborted();
+    const result = await this.host.callBridge<{ submitted?: boolean } | null>("conversation.send", {
+      conversationId,
+      text: payload,
+    });
+    if (result?.submitted !== true) {
+      return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.BRIDGE_UNCONFIRMED };
+    }
+
+    const deadline = Date.now() + 5_000;
+    while (!this.closed) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      options.signal?.throwIfAborted();
+      const appended = await this.readTranscript(conversationId, beforeOffset, remaining).catch(() => "");
+      if (appended) {
+        const messages = parseAntigravityTranscript(appended);
+        if (messages.some((message) => message.role === "user"
+          && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)))) {
+          return { accepted: true, mode: "native" };
+        }
+      }
+      await delay(Math.min(this.pollIntervalMs, Math.max(0, deadline - Date.now())), undefined, { signal: options.signal });
+    }
+    return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.UNVERIFIED };
+  }
+
+  async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
+    if (!this._nativeSessionId) return { messages: [], truncated: false };
+    const conversationId = checkNativeSessionId(this._nativeSessionId);
+    const page = this.host.connected ? await this.host.callBridge<HarnessHistoryResult>(
+      "conversation.history", { conversationId, ...options, dataDir: this.transcriptDir },
+    ).catch(() => undefined) : undefined;
+    return page ?? readTranscriptHistory(transcriptFile(conversationId, this.transcriptDir), options);
+  }
+
+  onNativeSession(listener: (nativeSessionId: string) => void): () => void {
+    this.nativeListeners.add(listener);
+    return () => { this.nativeListeners.delete(listener); };
+  }
+
+  onEvent(listener: (event: HarnessTurnEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.nativeListeners.clear();
+    if (this._nativeSessionId) this.host.unregisterMcp(this._nativeSessionId, this.mcpProxy?.serverName);
+    if (this.mcpProxy) {
+      this.host.untrackMcpProxy(this.mcpProxy);
+      await this.mcpProxy.close().catch(() => {});
+    }
+    this.emit({ type: "session-closed" });
+  }
+
+  private emit(event: HarnessTurnEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {}
+    }
+  }
+}

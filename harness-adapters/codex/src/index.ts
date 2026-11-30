@@ -1,0 +1,449 @@
+import { CodexAuth } from "./auth.js";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core";
+import { codexHistoryHome, listCodexRollouts, readCodexRollout } from "./history.js";
+import {
+  CODEX_TARGET_ID,
+  FILE_AUTH,
+  codexLocation,
+  codexLoginStatus,
+  shareCodexLogin,
+} from "./location.js";
+import { CodexMcpHost, CodexStdioMcpProxy, HOST_MCP_SERVER_NAMES, isCodexHostMcpName } from "./mcp-router.js";
+import { createRequire } from "node:module";
+import { realpath, rm, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  HARNESS_ADAPTER_CAPABILITY,
+  PLUGIN_MANIFEST_VERSION,
+  PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
+  invalidArgument,
+  notSupported,
+  unavailable,
+  type HarnessAdapter,
+  type HarnessCapabilities,
+  type HarnessInstallation,
+  type HarnessLaunchPlan,
+  type HarnessMcpServer,
+  type HarnessListNativeSessionsOptions,
+  type HarnessReadHistoryOptions,
+  type HarnessOpenDesktopOptions,
+  type HarnessOpenDesktopResult,
+  type HarnessRecoverOptions,
+  type HarnessRecoverResult,
+  type HarnessSession,
+  type HarnessSessionOptions,
+  type HarnessSubscriptionProfile,
+  type PluginModule,
+} from "@vortex-of-ai/ai-law-contracts";
+import {
+  buildIsolatedEnv,
+  ensureDir,
+  findPathExecutables,
+  isExecutableFile,
+  quitMacApp,
+  runProcess,
+  stopOwned,
+} from "@vortex-of-ai/ai-tide-core";
+import { buildCodexEnv, buildCodexMcp, syncCodexSkills } from "./launch.js";
+import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
+import { CodexAppServerSession } from "./session.js";
+
+export { CODEX_TARGET_ID };
+
+const CODEX_BUNDLE_ID = "com.openai.codex";
+const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  detect: true,
+  launch: true,
+  resume: true,
+  interrupt: true,
+  history: true,
+  mcp: true,
+  skills: true,
+  modelOverride: true,
+  isolatedProfile: true,
+  identityLogin: true,
+  subscriptionOAuth: true,
+  steer: true,
+  openDesktop: process.platform === "darwin",
+  recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
+  supportedModelProtocols: ["openai-responses"],
+});
+
+const CODEX_SUBSCRIPTION_PROFILE: HarnessSubscriptionProfile = Object.freeze<HarnessSubscriptionProfile>({
+  issuer: "https://auth.openai.com",
+  baseUrl: "https://api.openai.com/v1",
+  protocols: Object.freeze(["openai-responses"] as const),
+  scopes: Object.freeze([
+    "openid",
+    "profile",
+    "email",
+    "offline_access",
+    "resource.invoke",
+    "chatgpt.tokens.use.direct",
+  ] as const),
+  requiredScopes: Object.freeze(["chatgpt.tokens.use.direct"] as const),
+  resource: "https://api.openai.com/v1",
+  dynamicClientId: "dynamic_agent_client",
+  clientName: "Shiko",
+  supportsQuota: false,
+});
+
+const MACOS_DESKTOP_CODEX_PATHS = [
+  "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+  "/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+  "/Applications/Codex.app/Contents/Resources/codex",
+  join(homedir(), "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"),
+];
+
+async function hasCodexDesktopApp(home: string): Promise<boolean> {
+  const paths = ["/Applications", join(home, "Applications")]
+    .flatMap((dir) => [join(dir, "Codex.app"), join(dir, "ChatGPT.app")]);
+  for (const appPath of paths) {
+    if (!(await stat(appPath).catch(() => undefined))?.isDirectory()) continue;
+    const plistPath = join(appPath, "Contents", "Info.plist");
+    const res = await runProcess("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", plistPath], { timeoutMs: 3_000 });
+    if (res.code === 0 && res.stdout.trim() === CODEX_BUNDLE_ID) return true;
+  }
+  return false;
+}
+
+function isSupportedCodexVersion(version: string): boolean {
+  const [major, minor] = version.split(".").map((n) => Number.parseInt(n, 10));
+  return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 171);
+}
+
+function parseCodexVersion(output: string): string | null {
+  const match = /\bcodex(?:-cli)?\s+v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/i.exec(output)
+    ?? /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(output);
+  return match?.[1] ?? null;
+}
+
+export interface CodexAdapterOptions {
+  pollIntervalMs?: number;
+  runtimeDir?: string;
+  quitDesktopApp?: () => Promise<boolean>;
+  hasDesktopApp?: (home: string) => Promise<boolean>;
+}
+
+export class CodexAdapter implements HarnessAdapter {
+  readonly cliVersionRange = ">=0.171.0";
+  readonly targetId = CODEX_TARGET_ID;
+  readonly displayName = "Codex (Desktop / CLI)";
+  readonly kind = "cli" as const;
+  readonly capabilities = CODEX_CAPABILITIES;
+  readonly subscriptionProfile = CODEX_SUBSCRIPTION_PROFILE;
+  readonly loginSharing = "link" as const;
+  resolveLocation = codexLocation;
+  shareLogin = shareCodexLogin;
+  loginStatus = codexLoginStatus;
+  private readonly auth = new CodexAuth();
+  authStart: NonNullable<HarnessAdapter["authStart"]> = (options) => this.auth.login(options);
+  authCancel: NonNullable<HarnessAdapter["authCancel"]> = ({ flowId }) => this.auth.cancel(flowId);
+  authLogout: NonNullable<HarnessAdapter["authLogout"]> = (options) => this.auth.logout(options);
+  onAuthEvent: NonNullable<HarnessAdapter["onAuthEvent"]> = (listener) => this.auth.onEvent(listener);
+
+  readonly mcpHost?: CodexMcpHost;
+  private readonly pollIntervalMs: number;
+
+  constructor(private readonly options: CodexAdapterOptions = {}) {
+    this.pollIntervalMs = options.pollIntervalMs ?? 500;
+    this.mcpHost = options.runtimeDir ? new CodexMcpHost(options.runtimeDir) : undefined;
+  }
+
+  async dispose(): Promise<void> {
+    await this.mcpHost?.close();
+  }
+
+  async discover(): Promise<HarnessInstallation[]> {
+    const candidates = [
+      ...(await findPathExecutables(["codex"])),
+      ...(process.platform === "darwin" ? MACOS_DESKTOP_CODEX_PATHS : []),
+    ];
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const candidate of candidates) {
+      if (!(await isExecutableFile(candidate))) continue;
+      const canonical = await realpath(candidate).catch(() => resolve(candidate));
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+      unique.push(candidate);
+    }
+    return Promise.all(unique.map((entryPath) => this.probe(entryPath)));
+  }
+
+  async probe(entryPath: string): Promise<HarnessInstallation> {
+    const target = resolve(entryPath);
+    if (!(await isExecutableFile(target))) {
+      return {
+        targetId: this.targetId,
+        displayName: this.displayName,
+        kind: this.kind,
+        entryPath: target,
+        version: null,
+        available: false,
+        reason: "ENTRY_NOT_EXECUTABLE",
+      };
+    }
+
+    const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
+    const output = `${result.stdout}\n${result.stderr}`;
+    const version = result.code === 0 ? parseCodexVersion(output) : null;
+    if (!version) {
+      return {
+        targetId: this.targetId,
+        displayName: this.displayName,
+        kind: this.kind,
+        entryPath: target,
+        version: null,
+        available: false,
+        reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
+      };
+    }
+
+    const supported = isSupportedCodexVersion(version);
+    return {
+      targetId: this.targetId,
+      displayName: this.displayName,
+      kind: this.kind,
+      entryPath: target,
+      version,
+      available: supported,
+      ...(!supported ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}),
+    };
+  }
+
+  readHistory(options: HarnessReadHistoryOptions) {
+    return readCodexRollout(codexHistoryHome(options.environment), options.nativeSessionId, options);
+  }
+
+  async listNativeSessions(options: HarnessListNativeSessionsOptions) {
+    const rows = await listCodexRollouts(options);
+    return rows.map((row) => ({ ...row, targetId: this.targetId }));
+  }
+
+  async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
+    if (!this.capabilities.openDesktop) throw notSupported("Opening Codex Desktop requires macOS.");
+    const { cwd, installation, environment } = options;
+    const home = environment?.env?.HOME ?? homedir();
+    await this.requireDesktopApp(home);
+    const env = buildIsolatedEnv(process.env, {
+      HOME: home,
+      CODEX_HOME: environment?.configDir ?? environment?.env?.CODEX_HOME,
+    });
+    const result = await runProcess(installation.entryPath, ["app", cwd], { cwd, env });
+    if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open Codex Desktop.");
+    return { opened: true };
+  }
+
+  private async requireDesktopApp(home: string) {
+    if (!await (this.options.hasDesktopApp ?? hasCodexDesktopApp)(home))
+      throw failedPrecondition("Codex Desktop app is not installed.", { code: "DESKTOP_APP_NOT_INSTALLED" });
+  }
+
+  async recover({ action, installation, cwd, environment }: HarnessRecoverOptions): Promise<HarnessRecoverResult> {
+    if (!this.capabilities.recoveryActions?.includes(action)) throw notSupported("Host recovery unavailable.");
+    const home = environment?.env?.HOME ?? homedir(), { mcpHost } = this;
+    if (action === "reopen-desktop") {
+      await this.requireDesktopApp(home);
+      if (!await (this.options.quitDesktopApp ?? (() => quitMacApp(CODEX_BUNDLE_ID)))())
+        throw failedPrecondition("Codex Desktop did not quit.", { code: "DESKTOP_QUIT_TIMEOUT" });
+    } else if (!mcpHost) {
+      throw unavailable("Codex host MCP is unavailable.");
+    }
+    if (mcpHost) {
+      const effectiveHome = resolve(environment?.configDir ?? environment?.homeDir ?? join(home, ".codex"));
+      await mcpHost.start();
+      for (const name of HOST_MCP_SERVER_NAMES) await mcpHost.ensureCodexConfig(effectiveHome, name);
+    }
+    if (action === "reopen-desktop") await this.openDesktop({ installation, cwd, environment });
+    else await mcpHost?.refreshMcpTools();
+    return { recovered: true, action };
+  }
+
+  async prepareLaunch(options: HarnessSessionOptions, mcp = buildCodexMcp(options.mcpServers)): Promise<HarnessLaunchPlan> {
+    const args = ["app-server"];
+    if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
+    const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
+    const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
+    if (explicitHome) {
+      await ensureDir(effectiveHome);
+      await syncCodexSkills(effectiveHome, options.skills);
+      args.push("-c", FILE_AUTH, "-c", `sqlite_home=${JSON.stringify(resolve(options.environment?.dataDir ?? effectiveHome))}`);
+      args.push("-c", `log_dir=${JSON.stringify(join(effectiveHome, "log"))}`);
+    } else if (options.skills?.length) {
+      await syncCodexSkills(effectiveHome, options.skills);
+    }
+    if (options.modelEndpoint) {
+      args.push(
+        "-c", `model_provider="shiko_gateway"`,
+        "-c", `model_providers.shiko_gateway.name="ShikoGateway"`,
+        "-c", `model_providers.shiko_gateway.base_url=${JSON.stringify(options.modelEndpoint.baseUrl)}`,
+        "-c", `model_providers.shiko_gateway.wire_api="responses"`,
+        "-c", `model_providers.shiko_gateway.env_key="SHIKO_GATEWAY_API_KEY"`,
+      );
+    }
+    return {
+      command: resolve(options.entryPath),
+      args,
+      cwd: resolve(options.cwd),
+      env: buildCodexEnv(options, mcp?.env),
+    };
+  }
+
+  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const mcp = buildCodexMcp(options.mcpServers);
+    const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
+    const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
+    let cleanupLinks: string[] = [];
+    if (!explicitHome && options.skills?.length) {
+      cleanupLinks = await syncCodexSkills(effectiveHome, options.skills);
+    }
+    const launch = await this.prepareLaunch(
+      explicitHome ? options : { ...options, skills: undefined },
+      mcp,
+    ).catch(async (error) => {
+      for (const link of cleanupLinks) await rm(link, { force: true }).catch(() => undefined);
+      throw error;
+    });
+
+    const configuredMcpServers = new Set(
+      (options.mcpServers ?? []).map((server) => server.name.trim()).filter(Boolean),
+    );
+    const threadSettings: Record<string, unknown> = { cwd: launch.cwd };
+    if (options.model) threadSettings.model = options.model;
+    if (options.systemPrompt) threadSettings.developerInstructions = options.systemPrompt;
+    if (mcp || options.modelEndpoint) {
+      threadSettings.config = {
+        ...(mcp ? mcp.config : {}),
+        "shell_environment_policy.exclude": [
+          ...(mcp ? ["VORTEX_CODEX_MCP_*"] : []),
+          ...(options.modelEndpoint ? ["SHIKO_GATEWAY_API_KEY"] : []),
+        ],
+      };
+    }
+
+    const { child, peer } = await spawnCodexAppServer({
+      launch,
+      timeoutMs: options.timeoutMs,
+      configuredMcpServers,
+    }).catch(async (error) => {
+      for (const link of cleanupLinks) await rm(link, { force: true }).catch(() => undefined);
+      throw error;
+    });
+
+    try {
+      let threadId: string | null = null;
+      let conn: AppServerConn | null = null;
+      if (options.action === "resume") {
+        const requestedId = options.nativeSessionId?.trim();
+        if (!requestedId) {
+          throw invalidArgument("Resuming a Codex session requires nativeSessionId.");
+        }
+        // Verify thread exists without holding a writer lock while idle so Codex Desktop stays interactive.
+        const read = await peer.call("thread/read", {
+          threadId: requestedId,
+          includeTurns: false,
+        });
+        threadId = asString(asRecord(asRecord(read)?.thread)?.id);
+        peer.close();
+        await stopOwned(child).catch(() => {});
+      } else {
+        const rawResult = await peer.call("thread/start", threadSettings);
+        threadId = asString(asRecord(asRecord(rawResult)?.thread)?.id);
+        const sessionTitle = options.title?.replace(/[\r\n\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+        if (threadId && sessionTitle) {
+          await peer.call("thread/name/set", { threadId, name: sessionTitle }).catch(() => undefined);
+        }
+        conn = { child, peer, externalWriter: false };
+      }
+
+      if (!threadId) {
+        throw unavailable("Codex app-server did not return a thread id.");
+      }
+
+      let mcpProxy: CodexStdioMcpProxy | undefined;
+      if (this.mcpHost) {
+        const hostMcp = options.mcpServers?.find(
+          (s): s is Extract<HarnessMcpServer, { transport: "stdio" }> =>
+            s.transport === "stdio" && isCodexHostMcpName(s.name),
+        );
+        if (hostMcp && isCodexHostMcpName(hostMcp.name)) {
+          await this.mcpHost.start();
+          await this.mcpHost.ensureCodexConfig(effectiveHome, hostMcp.name);
+          mcpProxy = await CodexStdioMcpProxy.spawn(hostMcp);
+          await this.mcpHost.register(threadId, mcpProxy);
+        }
+      }
+
+      return new CodexAppServerSession({
+        conn,
+        nativeSessionId: threadId,
+        launch,
+        threadSettings,
+        configuredMcpServers,
+        timeoutMs: options.timeoutMs,
+        model: options.model,
+        reasoningEffort: options.reasoningEffort,
+        cleanupLinks,
+        onCloseCleanup: mcpProxy
+          ? async () => {
+              this.mcpHost?.unregister(threadId!, mcpProxy);
+              await mcpProxy.close().catch(() => undefined);
+            }
+          : undefined,
+        pollIntervalMs: this.pollIntervalMs,
+        isGateway: Boolean(options.modelEndpoint),
+      });
+    } catch (error) {
+      peer.close();
+      await stopOwned(child);
+      for (const link of cleanupLinks) await rm(link, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  }
+}
+
+export function createCodexAdapter(options?: CodexAdapterOptions): CodexAdapter {
+  return new CodexAdapter(options);
+}
+
+export const codexAdapterPlugin: PluginModule = {
+  manifest: {
+    manifestVersion: PLUGIN_MANIFEST_VERSION,
+    protocolMajor: PLUGIN_PROTOCOL_MAJOR,
+    id: "vortex.adapter.codex",
+    name: "Codex CLI Adapter",
+    version: createRequire(import.meta.url)("../plugin.json").version,
+    description: "Harness adapter plugin for OpenAI Codex CLI via `codex app-server`.",
+    kind: "harness-adapter",
+    capabilities: [
+      {
+        name: HARNESS_ADAPTER_CAPABILITY,
+        version: 1,
+        methods: adapterMethods,
+      },
+    ],
+  },
+  activate(context) {
+    const adapter = createCodexAdapter({
+      runtimeDir: context.homeDir ? join(context.homeDir, "runtime") : undefined,
+    });
+    void adapter.mcpHost?.start().catch(() => undefined);
+    const instance = serveHarnessAdapter(adapter, context);
+    const originalDispose = instance.dispose;
+    return {
+      ...instance,
+      async dispose() {
+        try {
+          await originalDispose?.();
+        } finally {
+          await adapter.dispose();
+        }
+      },
+    };
+  },
+};
+
+export default codexAdapterPlugin;

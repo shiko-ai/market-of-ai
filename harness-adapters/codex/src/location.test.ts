@@ -1,0 +1,187 @@
+import * as assert from "node:assert/strict";
+import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { CodexAdapter } from "./index.js";
+import { appServer, temporary } from "./test/fixture.js";
+
+const installation: HarnessInstallation = {
+  targetId: "codex-cli", displayName: "Codex", kind: "cli", entryPath: join(homedir(), "tools", "codex"),
+  available: true, version: "0.171.0",
+};
+
+test("Codex isolates member paths and preserves the selected login", async (t) => {
+  const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "member");
+  const native = await adapter.resolveLocation({ installation });
+  assert.deepEqual(native, { nativeDir: join(homedir(), ".codex"), environment: { env: { HOME: homedir() } } });
+  const member = await adapter.resolveLocation({ installation, harnessDir });
+  assert.deepEqual([member.nativeDir, member.environment.configDir], [native.nativeDir, undefined]);
+  assert.deepEqual(member.environment.env, { HOME: homedir(), TMPDIR: join(harnessDir, "tmp") });
+  const isolated = await adapter.resolveLocation({ installation, harnessDir, isolatedConfig: true });
+  assert.equal(isolated.environment.configDir, harnessDir);
+  const nativeDir = join(root, "native"), independent = join(root, "independent");
+  const ownLogin = join(independent, "auth.json"), auth = join(harnessDir, "auth.json"), lock = join(harnessDir, "auth.lock");
+  await mkdir(independent);
+  await writeFile(ownLogin, "member-login");
+  await adapter.shareLogin({ nativeDir, harnessDir: independent });
+  await assert.rejects(lstat(nativeDir), { code: "ENOENT" });
+  await mkdir(nativeDir);
+  await writeFile(join(nativeDir, "auth.json"), "native-login");
+  await adapter.shareLogin({ nativeDir, harnessDir: independent });
+  assert.equal(await readFile(ownLogin, "utf8"), "member-login");
+  const share = () => adapter.shareLogin({ nativeDir, harnessDir });
+  await share();
+  for (const file of [auth, lock]) assert.ok((await lstat(file)).isSymbolicLink());
+  const refreshed = join(nativeDir, "next.json");
+  await writeFile(refreshed, "refreshed-login");
+  await rename(refreshed, join(nativeDir, "auth.json"));
+  await rm(lock);
+  await share();
+  assert.ok((await lstat(lock)).isSymbolicLink());
+  assert.equal(await readFile(auth, "utf8"), "refreshed-login");
+  await rm(nativeDir, { recursive: true });
+  await share();
+  assert.ok((await lstat(auth)).isSymbolicLink());
+});
+
+test("Codex login status runs the confirmed entry even when PATH has no CLI", async (t) => {
+  const cli = await appServer(await temporary(t), 'console.error("Logged in using ChatGPT");');
+  const environment = { env: { PATH: "" } };
+  assert.deepEqual(await new CodexAdapter().loginStatus({ installation: { ...installation, entryPath: cli }, environment }),
+    { state: "logged-in" });
+});
+
+test("Codex approves MCP requests only for configured servers", { timeout: 8_000 }, async (t) => {
+  const root = await temporary(t);
+  const entryPath = await appServer(root, `
+const decisions = {};
+const target = { threadId: "thread", turnId: "turn" };
+read((msg) => {
+  if (msg.method === "thread/start" || msg.method === "thread/resume") return reply(msg, { thread: { id: "thread" } });
+  if (msg.method === "turn/start") {
+    reply(msg, { turn: { id: "turn", status: "inProgress" } });
+    if (msg.params.input[0].text === "fail") {
+      return notify("turn/failed", { ...target, error: { message: "Model unavailable" } });
+    }
+    for (const name of ["shiko-group-chat", "unknown"]) {
+      send({ id: name, method: "mcpServer/elicitation/request", params: { serverName: name,
+        _meta: { codex_approval_kind: "mcp_tool_call" } } });
+    }
+  }
+  if (typeof msg.id !== "string" || !msg.result?.action) return;
+  decisions[msg.id] = msg.result.action;
+  if (Object.keys(decisions).length !== 2) return;
+  notify("item/agentMessage/delta", { ...target, delta: JSON.stringify(decisions) });
+  notify("turn/completed", { ...target, turn: { id: "turn", status: "completed" } });
+});
+`);
+  const session = await new CodexAdapter().openSession({ entryPath, cwd: root, action: "new",
+    environment: { configDir: join(root, "config") },
+    mcpServers: [{ name: "shiko-group-chat", transport: "stdio", command: process.execPath }] });
+  t.after(() => session.close());
+  const result = await session.send("run tools");
+  assert.deepEqual(JSON.parse(result.text ?? "{}"), { "shiko-group-chat": "accept", unknown: "decline" });
+  const failed = await session.send("fail");
+  assert.equal(failed.error, "Model unavailable");
+  assert.deepEqual(await session.status(), { state: "error", nativeSessionId: "thread", reason: failed.error });
+  assert.equal((await session.send("try again")).complete, true);
+  assert.equal((await session.status()).state, "idle");
+});
+
+test("Codex Desktop queue streams a matched turn without repeating tool or text updates", { timeout: 8_000 }, async (t) => {
+  const root = await temporary(t);
+  const entryPath = await appServer(root, `
+const stateFile = "queued.json";
+if (process.argv[2] === "queue") {
+  const text = process.argv.find((arg) => arg.startsWith("--message=")).slice("--message=".length);
+  fs.writeFileSync(stateFile, JSON.stringify({ text, polls: 0 }));
+  process.exit(0);
+}
+read((msg) => {
+  if (msg.method === "thread/resume")
+    return send({ id: msg.id, error: { code: -32600, message: "thread already has an active writer" } });
+  if (msg.method !== "thread/read") return;
+  const turns = [{ id: "old", status: "completed", items: [{ type: "agentMessage", text: "old reply" }] }];
+  if (fs.existsSync(stateFile)) {
+    const state = JSON.parse(fs.readFileSync(stateFile));
+    const done = ++state.polls >= 3;
+    fs.writeFileSync(stateFile, JSON.stringify(state));
+    turns.push({ id: "queued", status: done ? "completed" : "interrupted", items: [
+      { type: "userMessage", content: [{ type: "text", text: state.text }] },
+      { id: "reason", type: "reasoning", summary: ["checking files"] },
+      { id: "edit", type: "fileChange", status: done ? "completed" : "inProgress", changes: [{ path: "README.md" }] },
+      { id: "search", type: "webSearch", query: "project docs" },
+      { id: "reply", type: "agentMessage", text: done ? "desktop-reply" : "desktop-" },
+    ] });
+  }
+  reply(msg, { thread: { id: msg.params.threadId, turns } });
+});
+`);
+  const session = await new CodexAdapter({ pollIntervalMs: 20 }).openSession({
+    entryPath, cwd: root, action: "resume", nativeSessionId: "desktop",
+    environment: { configDir: join(root, "config") },
+  });
+  t.after(() => session.close());
+  const events: HarnessTurnEvent[] = [];
+  session.onEvent((event) => events.push(event));
+  assert.equal((await session.send("hello")).text, "desktop-reply");
+  assert.deepEqual(events.filter((e) => e.type === "text-delta").map((e) => e.delta), ["desktop-", "reply"]);
+  assert.deepEqual(events.filter((e) => e.type === "reasoning-delta").map((e) => e.delta), ["checking files"]);
+  const tools = events.filter((e) => e.type === "tool-update");
+  assert.deepEqual(tools.filter((e) => e.callId === "edit").map((e) => e.status), ["running", "completed"]);
+  assert.deepEqual(tools.filter((e) => e.callId === "search").map((e) => e.input), ["project docs"]);
+  const parts = (await session.history!()).messages.flatMap(message => message.parts).filter(part => part.type === "tool");
+  assert.deepEqual(parts.map(({ callId, input }) => [callId, input]), [["edit", "README.md"], ["search", "project docs"]]);
+});
+
+test("Codex MCP channels route only to the matching thread and preserve user config", { timeout: 8_000 }, async (t) => {
+  const root = await temporary(t), configDir = join(root, "config"), config = join(configDir, "config.toml");
+  await mkdir(configDir);
+  await writeFile(config, 'model = "example-model"\n');
+  const entryPath = await appServer(root, `read((msg) => {
+  if (msg.method === "thread/read") reply(msg, { thread: { id: msg.params.threadId, turns: [] } });
+});`);
+  const mcp = `
+import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
+const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
+peer.onRequest("initialize", () => ({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }));
+peer.onRequest("tools/list", () => ({ tools: [{ name: "fixture" }] }));
+peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.argv[1] }] }));`;
+  const adapter = new CodexAdapter({ runtimeDir: join(root, "runtime") });
+  t.after(() => adapter.dispose());
+  const group = "shiko-group-chat", secretary = "shiko-secretary";
+  const clients = new Map<string, JsonRpcPeer>();
+  for (const name of [group, secretary] as const) {
+    const session = await adapter.openSession({
+      entryPath, cwd: root, action: "resume", nativeSessionId: name, environment: { configDir },
+      mcpServers: [{ name, transport: "stdio", command: process.execPath, args: ["--input-type=module", "--eval", mcp, name] }],
+    });
+    t.after(() => session.close());
+    const socket = connect(adapter.mcpHost!.mcpSocketPathFor(name));
+    const peer = new JsonRpcPeer(new LineTransport({ input: socket, output: socket, onClose: () => socket.destroy() }));
+    t.after(() => peer.close());
+    clients.set(name, peer);
+    assert.deepEqual(await peer.call("tools/call", { name: "fixture", _meta: { threadId: name } }, 1_000),
+      { content: [{ type: "text", text: name }] });
+  }
+  const groupClient = clients.get(group)!;
+  const cross = { name: "fixture", _meta: { threadId: secretary } };
+  assert.deepEqual(await groupClient.call("tools/list", cross, 1_000), { tools: [] });
+  await assert.rejects(groupClient.call("tools/call", cross, 1_000), /No active Shiko session/);
+  const toml = await readFile(config, "utf8");
+  for (const section of ['model = "example-model"', '[mcp_servers."shiko-group-chat"]', '[mcp_servers."shiko-secretary"]'])
+    assert.ok(toml.includes(section), section);
+  const userConfig = "[mcp_servers.'shiko-secretary']\ncommand = 'custom'\n";
+  await writeFile(config, userConfig);
+  const notified = Promise.all(Array.from(clients.values(), peer => new Promise<void>(done => peer.onNotification("notifications/tools/list_changed", () => done()))));
+  assert.deepEqual(await adapter.recover({ action: "reload-mcp", installation, cwd: root, environment: { configDir } }),
+    { recovered: true, action: "reload-mcp" });
+  await notified;
+  const recovered = await readFile(config, "utf8");
+  assert.deepEqual([recovered.startsWith(userConfig), recovered.includes('[mcp_servers."shiko-group-chat"]'),
+    recovered.includes('[mcp_servers."shiko-secretary"]')], [true, true, false]);
+});

@@ -11,7 +11,9 @@
     "设计",
     "产品",
     "审校",
-    "外部渠道"
+    "外部渠道",
+    "Harness 适配器",
+    "模型网关"
   ],
   "channels": [
     {
@@ -82,6 +84,44 @@
   ],
   "groupTemplates": [
     {
+      "id": "multi-line-fe-be-delivery-team",
+      "path": "group-templates/multi-line-fe-be-delivery-team.json",
+      "name": "多线前后端分离研发组（17 席实战精编版）",
+      "description": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。",
+      "categories": [
+        "研发",
+        "架构",
+        "协作管理",
+        "审校"
+      ],
+      "tags": [
+        "多线并行",
+        "前后端硬隔离",
+        "实截图验收",
+        "双路常识减法",
+        "17席实战版"
+      ]
+    },
+    {
+      "id": "six-line-large-scale-dev-team",
+      "path": "group-templates/six-line-large-scale-dev-team.json",
+      "name": "六线大规模并行研发组（28 席全编版）",
+      "description": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线 + 6 席独立漏洞盲审池 + 8 席双路常识减法池。",
+      "categories": [
+        "研发",
+        "架构",
+        "协作管理",
+        "审校"
+      ],
+      "tags": [
+        "六线并行",
+        "大规模多仓",
+        "反过度防御",
+        "双路常识减法",
+        "28席全编版"
+      ]
+    },
+    {
       "id": "software-delivery-team",
       "path": "group-templates/software-delivery-team.json",
       "name": "软件交付组",
@@ -141,6 +181,70 @@
     }
   ],
   "identityTemplates": [
+    {
+      "id": "neon",
+      "path": "identity-templates/neon.json",
+      "name": "Neon",
+      "description": "Gemini 4 Neon Extra High · 通用底层身份（适合总架构师、研发总控、前端实现与体验终审）",
+      "categories": [
+        "研发",
+        "架构",
+        "设计",
+        "工程"
+      ],
+      "tags": [
+        "研发总控",
+        "架构",
+        "前端",
+        "终裁"
+      ]
+    },
+    {
+      "id": "sol",
+      "path": "identity-templates/sol.json",
+      "name": "Sol",
+      "description": "GPT-6.2 Sol Max · 通用底层身份（适合纯后端、契约实现、精简单测与自动化联调取证）",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "后端",
+        "契约",
+        "联调测试"
+      ]
+    },
+    {
+      "id": "astra",
+      "path": "identity-templates/astra.json",
+      "name": "Astra",
+      "description": "GPT-6.2 Astra Max · 通用底层身份（适合独立代码盲审、真漏洞排查与安全底线核验）",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "代码盲审",
+        "回归",
+        "安全底线"
+      ]
+    },
+    {
+      "id": "deepseek-flash",
+      "path": "identity-templates/deepseek-flash.json",
+      "name": "DeepSeek Flash",
+      "description": "DeepSeek v4.1 Flash (Max) · 通用底层身份（适合轻量在岗负责人调度、双路常识减法与秘书协同）",
+      "categories": [
+        "协作管理",
+        "审校",
+        "秘书"
+      ],
+      "tags": [
+        "排期调度",
+        "常识减法",
+        "快速响应"
+      ]
+    },
     {
       "id": "chief-secretary",
       "path": "identity-templates/chief-secretary.json",
@@ -280,6 +384,144 @@
       "tags": [
         "运行值守",
         "事件管理"
+      ]
+    }
+  ],
+  "harnessAdapters": [
+    {
+      "id": "vortex.adapter.antigravity",
+      "path": "harness-adapters/antigravity/plugin.json",
+      "name": "Antigravity Desktop 适配器",
+      "description": "AI的密径 · AI Passage — Antigravity Desktop harness adapter plugin (Sidecar + ConversationService + MCP bridge).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Antigravity",
+        "桌面端",
+        "MCP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.claude-code",
+      "path": "harness-adapters/claude-code/plugin.json",
+      "name": "Claude Code 适配器",
+      "description": "AI的密径 · AI Passage — Claude (Desktop / CLI) harness adapter plugin (stream-json).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Claude Code",
+        "CLI",
+        "stream-json"
+      ]
+    },
+    {
+      "id": "vortex.adapter.codex",
+      "path": "harness-adapters/codex/plugin.json",
+      "name": "Codex CLI 适配器",
+      "description": "AI的密径 · AI Passage — Codex CLI harness adapter plugin (stdio JSON-RPC app-server).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Codex",
+        "CLI",
+        "订阅OAuth"
+      ]
+    },
+    {
+      "id": "vortex.adapter.opencode",
+      "path": "harness-adapters/opencode/plugin.json",
+      "name": "OpenCode CLI 适配器",
+      "description": "AI的密径 · AI Passage — OpenCode CLI harness adapter plugin (loopback HTTP session server).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "OpenCode",
+        "CLI",
+        "HTTP"
+      ]
+    }
+  ],
+  "providerPresets": [
+    {
+      "id": "generic-openai",
+      "path": "provider-presets/generic-openai.json",
+      "name": "OpenAI 兼容（通用）",
+      "description": "适用于任意兼容 OpenAI Chat / Responses 协议的 API 供应商或中转站。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenAI兼容",
+        "中转站",
+        "通用"
+      ]
+    },
+    {
+      "id": "openai",
+      "path": "provider-presets/openai.json",
+      "name": "OpenAI",
+      "description": "OpenAI 官方 API 预设（支持 Responses 与 Chat Completions 协议）。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "OpenAI",
+        "官方API"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "path": "provider-presets/anthropic.json",
+      "name": "Anthropic",
+      "description": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Anthropic",
+        "Claude",
+        "官方API"
+      ]
+    },
+    {
+      "id": "openrouter",
+      "path": "provider-presets/openrouter.json",
+      "name": "OpenRouter",
+      "description": "OpenRouter 聚合路由预设（支持拉取模型列表与 Key 额度查询）。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenRouter",
+        "聚合路由",
+        "额度查询"
+      ]
+    },
+    {
+      "id": "ollama",
+      "path": "provider-presets/ollama.json",
+      "name": "Ollama（本地）",
+      "description": "本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Ollama",
+        "本地模型",
+        "离线"
       ]
     }
   ]

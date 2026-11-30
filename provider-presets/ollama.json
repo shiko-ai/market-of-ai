@@ -1,0 +1,26 @@
+{
+  "specVersion": "1",
+  "id": "ollama",
+  "name": "Ollama（本地）",
+  "description": "本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Ollama",
+    "本地模型",
+    "离线"
+  ],
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "defaultUpstreamUrl": "http://127.0.0.1:11434/v1",
+  "defaultAuthMode": "none",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  }
+}

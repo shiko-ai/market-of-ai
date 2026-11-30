@@ -1,0 +1,169 @@
+import * as assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { connect, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { json } from "node:stream/consumers";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { AntigravityDesktopAdapter } from "./index.js";
+import { readTranscriptRange, transcriptFile } from "./transcript-file.js";
+
+test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
+  const nativeId = "conv-chat", file = transcriptFile(nativeId, dataDir);
+  const adapter = new AntigravityDesktopAdapter({ configDir, runtimeDir: join(root, "runtime"), pollIntervalMs: 20, quitDesktopApp: async () => false });
+  t.after(async () => {
+    await adapter.dispose();
+    await rm(root, { recursive: true, force: true });
+  });
+  assert.equal(adapter.capabilities.mcp, false);
+  await assert.rejects(adapter.openSession({ entryPath: root, cwd: root, action: "new",
+    mcpServers: [{ name: "custom", transport: "stdio", command: process.execPath }],
+  }), { code: "NOT_SUPPORTED", details: { code: "ADAPTER_MCP_UNSUPPORTED", targetId: adapter.targetId, tools: ["custom"] } });
+  const workspace = join(root, "workspace"), rangeFile = transcriptFile("conv", dataDir);
+  await mkdir(dirname(rangeFile), { recursive: true });
+  const first = Buffer.from(JSON.stringify({ id: "first", role: "user", text: "hello", cwd: join(workspace, "repo") }) + "\n");
+  const second = Buffer.from(JSON.stringify({ id: "second", role: "assistant", text: "中" }) + "\n"), split = second.indexOf(Buffer.from("中")) + 1;
+  await writeFile(rangeFile, Buffer.concat([first, second.subarray(0, split)]));
+  const { size } = await readTranscriptRange(rangeFile);
+  assert.deepEqual([size, (await readTranscriptRange(rangeFile, undefined, true)).size], [first.length, first.length]);
+  await appendFile(rangeFile, second.subarray(split));
+  assert.equal((await readTranscriptRange(rangeFile, size)).content, second.toString());
+  const historyOptions = { entryPath: root, environment: { env: { ANTIGRAVITY_APP_DATA_DIR: dataDir } }, nativeSessionId: "conv", limit: 1 };
+  const latest = await adapter.readHistory(historyOptions);
+  assert.deepEqual([latest.oldestId, (await adapter.readHistory({ ...historyOptions, beforeId: latest.oldestId })).oldestId], ["second", "first"]);
+  const other = transcriptFile("other", dataDir);
+  for (const dir of [join(dataDir, "brain", "notes..backup"), dirname(other)]) await mkdir(dir, { recursive: true });
+  await writeFile(other, JSON.stringify({ cwd: join(root, "workspace-other") }) + "\n");
+  await utimes(other, new Date(2_100_000_000_000), new Date(2_100_000_000_000));
+  const list = await adapter.listNativeSessions({ ...historyOptions, cwd: workspace });
+  assert.deepEqual(list.map(({ nativeSessionId, cwd }) => [nativeSessionId, cwd]), [["conv", join(workspace, "repo")]]);
+
+  for (const dir of [configDir, dirname(file)]) await mkdir(dir, { recursive: true });
+  const mcpConfig = join(configDir, "mcp_config.json"), userMcp = { command: process.execPath, args: [join(root, "user-mcp.mjs")], env: { USER_FLAG: "keep" } };
+  await writeFile(mcpConfig, JSON.stringify({ mcpServers: { user: userMcp } }), { mode: 0o600 });
+
+  const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+  let running = false;
+  const service = createServer(async (req, res) => {
+    const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
+    const state = { runState: running ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
+    const create = req.url?.endsWith("/CreateConversation");
+    if (create) await writeFile(file, jsonl([
+      { id: "prompt", type: "USER_INPUT", content: payload.prompt[0].text },
+      { id: "thought", type: "PLANNER_THOUGHT", content: "checking files" },
+      { id: "call", type: "TOOL_CALL", name: "Read", call_id: "read", input: "file" },
+      { id: "output", type: "TOOL_OUTPUT", name: "Read", call_id: "read", content: "read done" },
+      { id: "failure", type: "ERROR", content: "tool warning" },
+      ...Array.from({ length: 60 }, (_, i) => ({ id: "tool-" + i, type: "TOOL_OUTPUT", content: "t".repeat(40 * 1024) })),
+      { id: "reply", type: "PLANNER_RESPONSE", content: "pong" },
+    ]));
+    res.end(JSON.stringify(create ? { conversation: { id: nativeId, state } } : { id: payload.conversationId, state }));
+  });
+  await once(service.listen(0, "127.0.0.1"), "listening");
+  t.after(() => new Promise<void>((resolve) => service.close(() => resolve())));
+  const agentApi = join(root, "agentapi.cjs");
+  await writeFile(agentApi, `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
+fs.appendFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "USER_INPUT", content: args[3] }) + "\\n");
+`, { mode: 0o755 });
+  await adapter.bridge.start();
+  const sidecar = spawn(process.execPath, [fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url)), adapter.bridge.bridgeSocketPath], {
+    env: { ...process.env, SHIKO_AGENTAPI_PATH: agentApi,
+      ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port },
+    stdio: "ignore",
+  });
+  t.after(() => { sidecar.kill("SIGKILL"); });
+  for (let i = 0; i < 40 && !adapter.bridge.connected; i++) await delay(25);
+  assert.ok(adapter.bridge.connected);
+
+  const mcp = `
+import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
+const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
+peer.onRequest("initialize", () => ({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }));
+peer.onRequest("tools/list", () => ({ tools: [{ name: "fixture" }] }));
+peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.argv[1] }] }));
+`;
+  const options = { entryPath: root, cwd: root, environment: { env: { ANTIGRAVITY_APP_DATA_DIR: dataDir } } };
+  function server(name: "shiko-group-chat" | "shiko-secretary") {
+    return { name, transport: "stdio" as const, command: process.execPath, args: ["--input-type=module", "--eval", mcp, name] };
+  }
+  function client(name: "shiko-group-chat" | "shiko-secretary") {
+    const socket = connect(adapter.bridge.mcpSocketPathFor(name));
+    const peer = new JsonRpcPeer(new LineTransport({ input: socket, output: socket, onClose: () => socket.destroy() }));
+    t.after(() => peer.close());
+    return peer;
+  }
+  const group = "shiko-group-chat", secretary = "shiko-secretary", secretaryId = "conv-secretary";
+  const session = await adapter.openSession({ ...options, action: "new", mcpServers: [server(group)] });
+  t.after(() => session.close());
+  const events: HarnessTurnEvent[] = [], bindings: Array<{ id: string; eventCount: number }> = [];
+  session.onNativeSession!((id) => bindings.push({ id, eventCount: events.length }));
+  session.onEvent((event) => events.push(event));
+  assert.equal(session.nativeSessionId, null);
+  assert.equal((await session.send("hello")).text, "pong");
+  assert.deepEqual(bindings, [{ id: nativeId, eventCount: 0 }]);
+  assert.deepEqual(events.filter((event) => event.type === "notice").map((event) => event.text), ["tool warning"]);
+  assert.ok(events.some((event) => event.type === "reasoning-delta" && event.delta === "checking files"));
+  const tools = events.filter(event => event.type === "tool-update");
+  assert.deepEqual(tools.filter(event => event.callId === "read").map(event => [event.status, event.output]),
+    [["running", undefined], ["completed", "read done"]]);
+  const parts = (await session.history!()).messages.flatMap(message => message.parts);
+  assert.ok(parts.some((part) => part.type === "tool" && part.callId === "read" && part.output === "read done"));
+  assert.ok(parts.some((part) => part.type === "tool" && part.output?.includes("已截断") && Buffer.byteLength(part.output) <= 16 * 1024));
+
+  running = true;
+  assert.deepEqual(await session.steer!("keep going"), { accepted: true, mode: "native" });
+  const secretarySession = await adapter.openSession({ ...options, action: "resume", nativeSessionId: secretaryId, mcpServers: [server(secretary)] });
+  t.after(() => secretarySession.close());
+  const params = (conversationId: string) => ({ name: "fixture", _meta: { "antigravity.google/conversation_id": conversationId } });
+  const groupPeer = client(group), secretaryPeer = client(secretary);
+  for (const [peer, id, channel] of [[groupPeer, nativeId, group], [secretaryPeer, secretaryId, secretary]] as const)
+    assert.deepEqual(await peer.call("tools/call", params(id), 1_000), { content: [{ type: "text", text: channel }] });
+  assert.deepEqual(await groupPeer.call("tools/list", params(secretaryId), 1_000), { tools: [] });
+  await assert.rejects(groupPeer.call("tools/call", params(secretaryId), 1_000), /No active Shiko session/);
+  const installation = { targetId: adapter.targetId, displayName: adapter.displayName, kind: adapter.kind, entryPath: root, version: null, available: true };
+  const reload = { action: "reload-mcp", installation, cwd: root } as const;
+  const notified = Promise.all([groupPeer, secretaryPeer].map(peer => new Promise<void>(done => peer.onNotification("notifications/tools/list_changed", () => done()))));
+  assert.deepEqual(await adapter.recover(reload), { recovered: true, action: reload.action });
+  await notified;
+  const { mcpServers } = JSON.parse(await readFile(mcpConfig, "utf8"));
+  assert.deepEqual([mcpServers.user, (await stat(mcpConfig)).mode & 0o777], [userMcp, 0o600]);
+  await writeFile(mcpConfig, JSON.stringify({ mcpServers: { ...mcpServers, [secretary]: userMcp } }));
+  assert.deepEqual(await adapter.recover(reload), { recovered: false, action: reload.action, reason: "HOST_MCP_NAME_CONFLICT" });
+  assert.deepEqual(JSON.parse(await readFile(mcpConfig, "utf8")).mcpServers[secretary], userMcp);
+  const reopen = adapter.capabilities.openDesktop;
+  if (reopen) await assert.rejects(adapter.recover({ ...reload, action: "reopen-desktop" }),
+    { code: "FAILED_PRECONDITION", details: { code: "DESKTOP_QUIT_TIMEOUT" } });
+
+  const total = 600;
+  const rows = Array.from({ length: total }, (_, i) => ({ type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000) }));
+  await appendFile(file, jsonl(rows));
+  const paged: string[] = [];
+  let page = await session.history!({ limit: 200 });
+  for (;;) {
+    paged.unshift(...page.messages.flatMap(({ parts }) => parts.flatMap((part) =>
+      part.type === "text" ? /^page \d+/.exec(part.text)?.[0] ?? [] : [])));
+    if (!page.truncated) break;
+    assert.ok(page.oldestId && page.messages.length && paged.length <= total);
+    page = await session.history!({ limit: 200, beforeId: page.oldestId });
+  }
+  assert.deepEqual(paged, rows.map((_, i) => "page " + i));
+
+  const exited = once(sidecar, "exit");
+  sidecar.kill("SIGKILL");
+  await exited;
+  for (let i = 0; i < 40 && adapter.bridge.connected; i++) await delay(25);
+  assert.deepEqual(await adapter.recover(reload), { recovered: false, action: reload.action, reason: "BRIDGE_DISCONNECTED",
+    ...(reopen ? { suggestedAction: "reopen-desktop" } : {}) });
+  assert.deepEqual((await session.history!({ limit: 1 })).messages[0].parts, [{ type: "text", text: rows.at(-1)!.content }]);
+});

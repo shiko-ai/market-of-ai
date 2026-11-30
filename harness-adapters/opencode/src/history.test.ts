@@ -1,0 +1,64 @@
+import * as assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { OpenCodeAdapter } from "./index.js";
+import { OpenCodeTurnStream } from "./transcript.js";
+
+test("OpenCode CLI export and list use shared history mapping and XDG environment", async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "shiko-open-history-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "opencode.cjs");
+  await writeFile(entryPath, `#!${process.execPath}
+if (process.env.XDG_DATA_HOME !== ${JSON.stringify(root)}) process.exit(3);
+const args = process.argv.slice(2);
+if (args[0] === "auth" && args[1] === "list") console.log("1 credential");
+else if (args[0] === "session" && args[1] === "list") {
+  const rows = [
+    { id: "other", directory: process.cwd() + "-outside", updated: 300 },
+    { id: "ses_demo", title: "demo", directory: require("node:path").join(process.cwd(), "repo"), created: 100, updated: 200 }
+  ];
+  const max = Number(args.find((arg) => arg.startsWith("--max-count="))?.split("=")[1] ?? 1);
+  console.log(JSON.stringify(max < 0 ? rows : rows.slice(0, max)));
+} else if (args[0] === "export" && args.includes("ses_demo")) {
+  console.log(JSON.stringify({ messages: [
+    { info: { id: "user", role: "user" }, parts: [{ type: "text", text: "hello" }] },
+    { info: { id: "assistant", role: "assistant" }, parts: [{ type: "tool", callID: "call", tool: "read" }] }
+  ] }));
+} else if (args[0] === "export" && args.includes("ses_large")) {
+  console.log(JSON.stringify({ messages: ["x".repeat(32 * 1024 * 1024)] }));
+} else process.exit(4);
+`, { mode: 0o755 });
+  const options = { entryPath, cwd: root, environment: { dataDir: root }, nativeSessionId: "ses_demo", limit: 1 };
+  const adapter = new OpenCodeAdapter(), environment = { ...options.environment, env: { PATH: "" } };
+  const installation = { targetId: adapter.targetId, displayName: adapter.displayName, kind: adapter.kind,
+    entryPath, available: true, version: "1.19.5" };
+  assert.deepEqual(await adapter.loginStatus({ environment }), { state: "unknown" });
+  assert.deepEqual(await adapter.loginStatus({ installation, environment }), { state: "logged-in" });
+  const recent = await adapter.readHistory(options);
+  assert.equal(recent.oldestId, "assistant");
+  assert.equal(recent.messages[0].parts[0].type, "tool");
+  assert.equal(recent.messages[0].parts[0].callId, "call");
+  assert.equal((await adapter.readHistory({ ...options, beforeId: recent.oldestId })).oldestId, "user");
+  assert.equal((await adapter.listNativeSessions(options))[0]?.cwd, join(root, "repo"));
+  assert.equal((await adapter.readHistory({ ...options, cwd: join(root, "deleted") })).oldestId, "assistant");
+  await assert.rejects(adapter.readHistory({ ...options, nativeSessionId: "ses_large" }), { code: "UNAVAILABLE", message: /32 MiB/ });
+});
+
+test("OpenCode live events ignore user text, merge deltas and reuse the tool call ID", () => {
+  const events: HarnessTurnEvent[] = [];
+  const stream = new OpenCodeTurnStream("session", "turn", (event) => events.push(event));
+  const part = { sessionID: "session", messageID: "assistant", id: "part", type: "text", text: "" };
+  stream.handle({ type: "message.part.updated", properties: { part: { ...part, messageID: "user", text: "prompt" } } });
+  stream.handle({ type: "message.updated", properties: { info: { sessionID: "session", id: "assistant", role: "assistant" } } });
+  stream.handle({ type: "message.part.updated", properties: { part } });
+  stream.handle({ type: "message.part.delta", properties: { sessionID: "session", partID: "part", field: "text", delta: "reply" } });
+  stream.finish([{ ...part, text: "reply" }, { ...part, id: "tool", type: "tool", tool: "read", callID: "call",
+    state: { status: "error", error: "File missing" } }]);
+  assert.deepEqual(events.filter((event) => event.type === "text-delta"), [{ type: "text-delta", messageId: "turn", delta: "reply" }]);
+  const tool = events.find((event) => event.type === "tool-update");
+  assert.equal(tool?.callId, "call");
+  assert.equal(tool?.output, "File missing");
+});

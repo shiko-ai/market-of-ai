@@ -1,0 +1,50 @@
+import { lstat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
+  type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
+import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+
+export const OPENCODE_TARGET_ID = "opencode-cli" as const;
+
+export async function openCodeLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
+  if (!installation || installation.targetId !== OPENCODE_TARGET_ID) throw invalidArgument("Expected an OpenCode installation.");
+  const home = homedir(), nativeDir = join(home, ".local", "share", "opencode");
+  harnessDir ??= identityProfileDir;
+  if (harnessDir === undefined) return { nativeDir, environment: { env: { HOME: home } } };
+  if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) throw invalidArgument("harnessDir must be absolute.");
+  const configDir = join(harnessDir, "config"), dataDir = join(harnessDir, "data"), stateDir = join(harnessDir, "state"),
+    cacheDir = join(harnessDir, "cache"), tempDir = join(harnessDir, "tmp");
+  return { nativeDir, environment: { configDir, dataDir, stateDir, cacheDir, tempDir,
+    env: { HOME: home, XDG_CONFIG_HOME: configDir, XDG_DATA_HOME: dataDir,
+      XDG_STATE_HOME: stateDir, XDG_CACHE_HOME: cacheDir, TMPDIR: tempDir } } };
+}
+export async function shareOpenCodeLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
+  if (typeof nativeDir !== "string" || typeof harnessDir !== "string") throw invalidArgument("Expected login directories.");
+  const target = join(harnessDir, "data", "opencode", "auth.json");
+  if (identityProfileDir) {
+    const source = join(identityProfileDir, "data", "opencode", "auth.json");
+    const info = await lstat(source).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined;
+      throw error;
+    });
+    if (!info?.isFile())
+      throw failedPrecondition("Log in with the isolated OpenCode identity.", { code: "LOGIN_REQUIRED", loginMode: "identity" });
+    if (source !== target) await linkLoginFile(source, target);
+    return;
+  }
+  await linkLoginFile(join(nativeDir, "auth.json"), target);
+}
+export async function openCodeLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
+  if (!environment || typeof environment !== "object") throw invalidArgument("Expected a login environment.");
+  const env = buildIsolatedEnv(process.env, environment.env);
+  for (const [field, variable] of [["configDir", "XDG_CONFIG_HOME"], ["dataDir", "XDG_DATA_HOME"],
+    ["stateDir", "XDG_STATE_HOME"], ["cacheDir", "XDG_CACHE_HOME"], ["tempDir", "TMPDIR"]] as const) {
+    if (environment[field]) env[variable] = environment[field];
+  }
+  const entry = installation?.entryPath || (await findPathExecutables(["opencode"], { env }))[0];
+  if (!entry) return { state: "unknown" };
+  const result = await runProcess(entry, ["auth", "list", "--pure"], { env, timeoutMs: 4_000 });
+  const count = /\b(\d+) credentials?\b/.exec((result.stdout + "\n" + result.stderr).replace(/\x1b\[[0-9;]*m/g, ""));
+  return { state: result.code === 0 && count ? Number(count[1]) > 0 ? "logged-in" : "logged-out" : "unknown" };
+}
