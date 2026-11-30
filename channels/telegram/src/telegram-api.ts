@@ -1,3 +1,4 @@
+import type { ChannelFetch } from "@shiko-ai/channel-shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { invalidArgument, isVortexError, VortexError } from "@vortex-of-ai/ai-law-contracts";
 
@@ -49,7 +50,8 @@ function* splitMessage(text: string): Generator<string> {
 }
 
 export class TelegramApi {
-  constructor(private readonly apiBaseUrl = "https://api.telegram.org") {}
+  constructor(private readonly apiBaseUrl = "https://api.telegram.org",
+    private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
 
   getMe(token: string, signal?: AbortSignal): Promise<TelegramBot> {
     return this.request(token, "getMe", {}, signal);
@@ -118,7 +120,7 @@ export class TelegramApi {
     let payload: TelegramResponse<T>;
     try {
       const tokenPath = encodeURIComponent(token).replaceAll("%3A", ":");
-      response = await fetch(`${this.apiBaseUrl.replace(/\/$/, "")}/bot${tokenPath}/${method}`, {
+      response = await this.requestFetch(`${this.apiBaseUrl.replace(/\/$/, "")}/bot${tokenPath}/${method}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),

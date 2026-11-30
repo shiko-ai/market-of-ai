@@ -1,3 +1,4 @@
+import type { ChannelFetch } from "@shiko-ai/channel-shared";
 import { randomBytes } from "node:crypto";
 import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import qrcodeGenerator = require("qrcode-generator");
@@ -138,6 +139,8 @@ export function redactSecrets(msg: string, secrets: Iterable<string | undefined>
 }
 
 export class HttpWeChatTransport implements WeChatTransport {
+  constructor(private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
+
   async getBotQrCode(baseUrl: string, signal: AbortSignal): Promise<WeChatQrCode> {
     const data = await this.request(baseUrl, "get_bot_qrcode?bot_type=3", signal);
     checkResult(data);
@@ -196,7 +199,7 @@ export class HttpWeChatTransport implements WeChatTransport {
     if (botToken) headers.Authorization = `Bearer ${botToken}`;
     if (body) headers["Content-Type"] = "application/json";
     try {
-      const response = await fetch(`${baseUrl}/ilink/bot/${path}`, {
+      const response = await this.requestFetch(`${baseUrl}/ilink/bot/${path}`, {
         method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]), redirect: "error",
       });

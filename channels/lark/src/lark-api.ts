@@ -1,3 +1,4 @@
+import type { ChannelFetch } from "@shiko-ai/channel-shared";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
@@ -52,7 +53,8 @@ function retryDelay(header: string | null): number {
 export class LarkApi {
   private token?: LarkCredentials & { value: string; expiresAt: number };
 
-  constructor(private readonly baseUrlOverride?: string) {}
+  constructor(private readonly baseUrlOverride?: string,
+    private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
 
   clearToken(): void {
     this.token = undefined;
@@ -130,7 +132,7 @@ export class LarkApi {
   ): Promise<T> {
     const { signal, appSecret } = auth;
     const baseUrl = (this.baseUrlOverride ?? auth.baseUrl).replace(/\/+$/, "");
-    const send = () => fetch(baseUrl + path, {
+    const send = () => this.requestFetch(baseUrl + path, {
       method: body ? "POST" : "GET",
       headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body && JSON.stringify(body),

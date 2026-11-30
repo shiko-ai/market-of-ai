@@ -1,3 +1,4 @@
+import type { ChannelFetch } from "@shiko-ai/channel-shared";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
@@ -46,7 +47,8 @@ interface RequestOptions {
 }
 
 export class LineApi {
-  constructor(private readonly baseUrl = "https://api.line.me") {}
+  constructor(private readonly baseUrl = "https://api.line.me",
+    private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
 
   async getBotInfo(auth: LineAuthorization): Promise<LineBot> {
     const { userId, basicId, displayName } = await this.read(botSchema, "/v2/bot/info", auth);
@@ -130,7 +132,7 @@ export class LineApi {
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(retryKey ? { "X-Line-Retry-Key": retryKey } : {}),
     };
-    const send = () => fetch(new URL(path, this.baseUrl), {
+    const send = () => this.requestFetch(new URL(path, this.baseUrl), {
       method, headers, body: body && JSON.stringify(body), redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     });

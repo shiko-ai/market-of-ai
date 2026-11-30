@@ -18,7 +18,7 @@ export function createLinePlugin({ apiBaseUrl, webhookPort }: { apiBaseUrl?: str
       credentials: [CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY],
       newConfig: accountId => accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? DEFAULT_CONFIG
         : { ...DEFAULT_CONFIG, webhook: { port: 0, path: "/webhook/" + accountId } },
-      create: account => new LineService(context, kit.events, account, new LineApi(apiBaseUrl), account.accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? webhookPort : undefined),
+      create: account => new LineService(context, kit.events, account, new LineApi(apiBaseUrl, account.fetch), account.accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? webhookPort : undefined),
     });
     return {
       methods: kit.rpc({

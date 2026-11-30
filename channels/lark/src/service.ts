@@ -66,6 +66,10 @@ export class LarkService {
     await this.withConfig(() => undefined).catch(() => undefined);
   }
 
+  egressChanged(): Promise<void> {
+    return this.withConfig(() => this.stop());
+  }
+
   async dispose(): Promise<void> {
     this.disposed = true;
     await this.stop();
@@ -261,7 +265,7 @@ export class LarkService {
     this.setState("connecting");
     try {
       this.connection = this.transport.connect({
-        ...auth, onState,
+        ...auth, signal, agent: this.account.proxyAgent(signal), onState,
         onMessage: (message) => {
           if (signal.aborted) return;
           void this.inbound.run(() => this.receive(message, signal)).catch(() => {

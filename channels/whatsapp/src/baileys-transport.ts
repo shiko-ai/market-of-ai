@@ -1,3 +1,4 @@
+import type { Agent } from "node:https";
 import makeWASocket, {
   DisconnectReason, generateMessageIDV2, initAuthCreds, isLidUser, isPnUser, jidNormalizedUser,
   normalizeMessageContent, proto, WAMessageStatus,
@@ -41,6 +42,8 @@ function phoneJid(jid: string | null | undefined): string | null {
 }
 
 export class BaileysTransport implements WhatsAppTransport {
+  constructor(private readonly proxyAgent: (signal: AbortSignal) => Agent | undefined) {}
+
   async connect(store: WhatsAppAuthStore, events: WhatsAppEvents, signal: AbortSignal) {
     const authError = () => {
       if (!signal.aborted) events.onDisconnected(store.relinkRequired ? "invalidAuth" : "lost");
@@ -63,8 +66,11 @@ export class BaileysTransport implements WhatsAppTransport {
         set: state.setKeys,
       },
     };
+    const agent = this.proxyAgent(signal);
     const socket = makeWASocket({
       auth,
+      agent,
+      fetchAgent: agent,
       logger: silentLogger,
       printQRInTerminal: false,
       markOnlineOnConnect: false,
@@ -202,6 +208,7 @@ export class BaileysTransport implements WhatsAppTransport {
       },
       close: () => {
         closeAcks();
+        agent?.destroy();
         return socket.end(undefined);
       },
     };

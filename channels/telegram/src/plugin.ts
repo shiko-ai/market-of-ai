@@ -16,7 +16,7 @@ export function createTelegramPlugin({ apiBaseUrl }: { apiBaseUrl?: string } = {
       name: "telegram", displayName: "Telegram", config: DEFAULT_CONFIG, schema: configSchema,
       credentials: [BOT_TOKEN_SECRET_KEY],
       legacyState: ["telegram-offset.json"],
-      create: account => new TelegramService(context, kit.events, account, new TelegramApi(apiBaseUrl)),
+      create: account => new TelegramService(context, kit.events, account, new TelegramApi(apiBaseUrl, account.fetch)),
     });
     return {
       methods: kit.rpc({

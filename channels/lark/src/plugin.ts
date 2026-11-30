@@ -17,7 +17,7 @@ export function createLarkPlugin({ transport = larkWsTransport, apiBaseUrl }: { 
     const provider = await channelProvider(context, kit, {
       name: "lark", displayName: "Lark / 飞书", config: DEFAULT_CONFIG, schema: configSchema,
       credentials: [APP_SECRET_KEY],
-      create: account => new LarkService(context, kit.events, account, new LarkApi(apiBaseUrl), transport),
+      create: account => new LarkService(context, kit.events, account, new LarkApi(apiBaseUrl, account.fetch), transport),
     });
     return {
       methods: kit.rpc({

@@ -17,6 +17,7 @@ export type ProviderConfiguration = Omit<ChannelConfigGetResponse, "accountId" |
 type AccountService = {
   start(): void | Promise<void>;
   dispose(): void | Promise<void>;
+  egressChanged?(): void | Promise<void>;
   status(): Pick<ChannelAccountStatus, "state" | "accountLabel" | "lastError">;
   configuration(): Promise<ProviderConfiguration>;
 };
@@ -87,8 +88,7 @@ export async function channelProvider<C extends AccountConfig, S extends Account
         const accountId = input.accountId ?? DEFAULT_CHANNEL_ACCOUNT_ID;
         return changes.run(accountId, async () => {
           const { account, service } = get(accountId);
-          await handler(service, input);
-          await account.updateSettings(input);
+          if (await account.saveSettings(input, () => handler(service, input))) await service.egressChanged?.();
         });
       },
     });
@@ -102,11 +102,11 @@ export async function channelProvider<C extends AccountConfig, S extends Account
     "channel.accounts.list": status,
     "channel.accounts.create": rpcMethod({
       access, input: accountSettings.extend({ enabled: z.boolean().optional() }),
-      handler: ({ accountId = "account-" + randomUUID(), label, secretaryId = null, enabled = false }) =>
+      handler: ({ accountId = "account-" + randomUUID(), label, secretaryId = null, enabled = false, egressNodeId }) =>
         changes.run(accountId, async () => {
           if (store.get(accountId)) throw alreadyExists("渠道账号已存在。", { accountId });
           const config = options.newConfig?.(accountId) ?? options.config;
-          await store.update(accountId, () => ({ accountId, label, secretaryId, config: { ...config, enabled } }));
+          await store.update(accountId, () => ({ accountId, label, secretaryId, egressNodeId, config: { ...config, enabled } }));
           const account = await start(accountId);
           changed(accountId);
           return { account };
@@ -132,7 +132,7 @@ export async function channelProvider<C extends AccountConfig, S extends Account
       }),
     }),
     "channel.account.bindSecretary": rpcMethod({
-      access, input: accountSettings.required({ secretaryId: true }).omit({ label: true }),
+      access, input: accountSettings.required({ secretaryId: true }).omit({ label: true, egressNodeId: true }),
       handler: ({ accountId = DEFAULT_CHANNEL_ACCOUNT_ID, secretaryId }) => changes.run(accountId, async () => {
         await get(accountId).account.updateSettings({ secretaryId });
         return { accountId, secretaryId };

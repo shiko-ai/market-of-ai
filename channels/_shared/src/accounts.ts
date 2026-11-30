@@ -2,6 +2,7 @@ import { failedPrecondition, invalidArgument, notFound, DEFAULT_CHANNEL_ACCOUNT_
 import { parseWithSchema, readJsonFile, SerialQueue, shikoIdSchema, writeJsonAtomic, z } from "@vortex-of-ai/ai-tide-core";
 import { join } from "node:path";
 import { ChannelVault } from "./vault.js";
+import { channelFetch, createChannelProxyAgent, type ChannelFetch } from "./egress.js";
 
 export interface AccountConfig {
   specVersion: string;
@@ -13,10 +14,9 @@ export const accountSelection = z.object({ accountId: shikoIdSchema.optional() }
 const labelSchema = z.string().trim().max(120);
 const secretaryIdSchema = shikoIdSchema.nullable();
 export const accountSettings = accountSelection.extend({
-  label: labelSchema.optional(), secretaryId: secretaryIdSchema.optional(),
+  label: labelSchema.optional(), secretaryId: secretaryIdSchema.optional(), egressNodeId: shikoIdSchema.nullable().optional(),
 });
-const accountSchema = z.object({
-  accountId: shikoIdSchema, label: labelSchema.optional(), secretaryId: secretaryIdSchema.optional(),
+const accountSchema = accountSettings.required({ accountId: true }).extend({
   config: z.looseObject({}),
 });
 const accountsSchema = z.object({
@@ -28,8 +28,8 @@ const accountsSchema = z.object({
 });
 const version = z.string().regex(/^1(?:\.\d+){0,2}$/);
 
-type AccountRecord<C> = { accountId: string; label?: string; secretaryId?: string | null; config: C };
-type AccountSettings = Pick<AccountRecord<AccountConfig>, "label" | "secretaryId">;
+type AccountRecord<C> = Omit<z.infer<typeof accountSchema>, "config"> & { config: C };
+type AccountSettings = Omit<z.infer<typeof accountSettings>, "accountId">;
 
 export function legacyBindings<T>(schema: z.ZodType<T>) {
   return z.preprocess(raw => Array.isArray(raw) ? raw.filter(binding => binding?.target?.kind !== "group") : raw, schema);
@@ -92,8 +92,9 @@ export class ChannelAccountStore<C extends AccountConfig> {
 export class ChannelAccount<C extends AccountConfig> {
   readonly dataDir: string;
   readonly vault: ChannelVault;
+  private egressSave?: Promise<void>;
 
-  constructor(context: PluginContext, private readonly store: ChannelAccountStore<C>,
+  constructor(private readonly context: PluginContext, private readonly store: ChannelAccountStore<C>,
     readonly accountId: string, private readonly changed: (accountId: string) => void) {
     this.dataDir = join(context.dataDir, "accounts", accountId);
     this.vault = new ChannelVault(context, accountId);
@@ -107,9 +108,21 @@ export class ChannelAccount<C extends AccountConfig> {
 
   get config() { return this.record.config; }
 
+  private readonly readEgressNodeId = async () => {
+    await this.egressSave;
+    return this.record.egressNodeId;
+  };
+
+  readonly fetch: ChannelFetch = (url, init) => channelFetch(this.context.host, this.readEgressNodeId, url, init);
+
+  proxyAgent(signal: AbortSignal) {
+    return createChannelProxyAgent(this.context.host, this.readEgressNodeId, signal);
+  }
+
   get metadata() {
-    const { accountId, label, secretaryId } = this.record;
-    return { accountId, ...(label === undefined ? {} : { label }), ...(secretaryId === undefined ? {} : { secretaryId }) };
+    const { accountId, label, secretaryId, egressNodeId } = this.record;
+    return { accountId, ...(label === undefined ? {} : { label }), ...(secretaryId === undefined ? {} : { secretaryId }),
+      ...(egressNodeId === undefined ? {} : { egressNodeId }) };
   }
 
   async saveConfig(config: C) {
@@ -123,17 +136,34 @@ export class ChannelAccount<C extends AccountConfig> {
     });
   }
 
-  async updateSettings({ label, secretaryId }: AccountSettings) {
-    if (label === undefined && secretaryId === undefined) return;
+  async updateSettings({ label, secretaryId, egressNodeId }: AccountSettings) {
+    if (label === undefined && secretaryId === undefined && egressNodeId === undefined) return;
     await this.store.update(this.accountId, record => {
       if (!record) throw notFound("渠道账号不存在。", { accountId: this.accountId });
       const rebind = secretaryId !== undefined && record.secretaryId !== secretaryId;
       return {
         ...record, ...(label === undefined ? {} : { label: label || undefined }),
         ...(secretaryId === undefined ? {} : { secretaryId }),
+        ...(egressNodeId === undefined ? {} : { egressNodeId }),
         config: rebind ? { ...record.config, bindings: clearBindingOwners(record.config.bindings) } : record.config,
       };
     });
     this.changed(this.accountId);
+  }
+
+  async saveSettings(settings: AccountSettings, saveConfig: () => void | Promise<void>) {
+    const { egressNodeId } = settings;
+    const routeChanged = egressNodeId !== undefined && egressNodeId !== (this.record.egressNodeId ?? null);
+    let finishEgressSave: (() => void) | undefined;
+    // Startup from saveConfig can begin while the account settings are still being written.
+    if (routeChanged) this.egressSave = new Promise(resolve => { finishEgressSave = resolve; });
+    try {
+      await saveConfig();
+      await this.updateSettings(settings);
+      return routeChanged;
+    } finally {
+      this.egressSave = undefined;
+      finishEgressSave?.();
+    }
   }
 }

@@ -1,3 +1,4 @@
+import type { Agent } from "node:https";
 import type { ChannelConnectionState } from "./types.js";
 
 export interface LarkInboundMessage {
@@ -16,6 +17,8 @@ export interface LarkConnectionOptions {
   baseUrl: string;
   appId: string;
   appSecret: string;
+  signal: AbortSignal;
+  agent?: Agent;
   onState(state: ChannelConnectionState, reason?: string): void;
   onMessage(message: LarkInboundMessage): void;
 }

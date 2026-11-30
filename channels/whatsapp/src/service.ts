@@ -63,6 +63,13 @@ export class WhatsAppService {
     void this.withConfig(() => undefined).catch(() => undefined);
   }
 
+  egressChanged(): Promise<void> {
+    return this.withConfig(async () => {
+      await this.connection.stop();
+      this.connection.resume();
+    });
+  }
+
   async dispose(): Promise<void> {
     this.disposed = true;
     await this.connection.dispose();

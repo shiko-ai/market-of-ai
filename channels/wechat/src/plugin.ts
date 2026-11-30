@@ -17,7 +17,7 @@ export function createWeChatPlugin({ transport }: { transport?: WeChatTransport 
       name: "wechat", displayName: "微信（WeChat）", config: DEFAULT_CONFIG, schema: configSchema,
       credentials: [BOT_TOKEN_SECRET_KEY, AUTH_KEY_SECRET_KEY],
       legacyState: ["state.enc.json"],
-      create: account => new WeChatService(context, kit.events, account, transport ?? new HttpWeChatTransport()),
+      create: account => new WeChatService(context, kit.events, account, transport ?? new HttpWeChatTransport(account.fetch)),
     });
     return {
       methods: kit.rpc({
