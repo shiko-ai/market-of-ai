@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@larksuiteoapi/node-sdk@1.77.0':
+    hash: f0ec6d869f524d140d1ff9808a0fb27758ff1d58ef3d9d631e025e2920ab7e99
+    path: channels/lark/patches/@larksuiteoapi__node-sdk@1.77.0.patch
+
 importers:
 
   .: {}
@@ -31,7 +36,7 @@ importers:
     dependencies:
       '@larksuiteoapi/node-sdk':
         specifier: 1.77.0
-        version: 1.77.0
+        version: 1.77.0(patch_hash=f0ec6d869f524d140d1ff9808a0fb27758ff1d58ef3d9d631e025e2920ab7e99)
       '@shiko-ai/channel-shared':
         specifier: workspace:*
         version: link:../_shared
@@ -1260,7 +1265,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@larksuiteoapi/node-sdk@1.77.0':
+  '@larksuiteoapi/node-sdk@1.77.0(patch_hash=f0ec6d869f524d140d1ff9808a0fb27758ff1d58ef3d9d631e025e2920ab7e99)':
     dependencies:
       axios: 1.21.1
       lodash.identity: 3.0.0
