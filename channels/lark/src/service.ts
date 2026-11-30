@@ -1,4 +1,4 @@
-import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument, isVortexError, notFound,
@@ -18,7 +18,6 @@ import type {
 
 const NODE_ID = "local";
 const PAIRING_TTL_MS = 10 * 60_000;
-const PERMANENT_BRIDGE_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "FORBIDDEN", "FAILED_PRECONDITION"]);
 const PAIR_COMMAND = /^\/pair(?:\s+(.*))?$/s;
 
 function remember(ids: Set<string>, id: string): void {

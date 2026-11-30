@@ -1,5 +1,6 @@
-import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
   type PluginContext,
@@ -17,7 +18,6 @@ import { startWebhook, webhookUrl, type LineMessage } from "./webhook-server.js"
 
 const NODE_ID = "local";
 const PAIRING_TTL_MS = 10 * 60_000;
-const PERMANENT_BRIDGE_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "FORBIDDEN", "FAILED_PRECONDITION"]);
 
 function trimRecent(entries: Set<string> | Map<string, unknown>): void {
   if (entries.size > 500) entries.delete(entries.keys().next().value!);
@@ -44,6 +44,7 @@ export class LineService {
   private credentials?: LineCredentials;
   private activity = new AbortController();
   private server?: ReturnType<typeof startWebhook>;
+  private listenBlocked = false;
   private disposed = false;
   private state: ChannelConnectionState = "stopped";
   private lastError?: string;
@@ -262,15 +263,27 @@ export class LineService {
     });
   }
 
-  private listen(): void {
-    if (this.disposed || this.server || !this.config.enabled || !this.credentials?.accessToken || !this.credentials.channelSecret) return;
+  private listen(retries = 0): void {
+    if (this.disposed || this.server || this.listenBlocked || !this.config.enabled
+      || !this.credentials?.accessToken || !this.credentials.channelSecret) return;
     const { port, path } = this.config.webhook;
     const signal = this.activity.signal;
     this.setState("connecting");
     const server = startWebhook({
       port: this.webhookPort ?? port, path, secret: this.credentials.channelSecret,
-      onState: (state, reason) => {
+      onState: (state, reason, code) => {
         if (signal.aborted) return;
+        if (code === "EADDRINUSE") {
+          this.server = undefined;
+          this.listenBlocked = true;
+          if (retries < 10) {
+            void delay(1_000, undefined, { signal, ref: false }).then(() => {
+              if (signal.aborted) return;
+              this.listenBlocked = false;
+              this.listen(retries + 1);
+            }, () => {});
+          }
+        }
         if (state === "connected" && this.webhookPort === undefined && port === 0) {
           const assignedPort = server.port;
           void this.configChanges.run(async () => {
@@ -303,6 +316,7 @@ export class LineService {
     this.activity = new AbortController();
     await this.server?.close();
     this.server = undefined;
+    this.listenBlocked = false;
     this.setState("stopped");
   }
 

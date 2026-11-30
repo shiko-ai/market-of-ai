@@ -100,11 +100,11 @@ export class OpenCodeHttpSession implements HarnessSession {
     signal?.addEventListener("abort", onExternalAbort, { once: true });
 
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const timer = timeoutMs === 0 ? undefined : setTimeout(() => {
       timedOut = true;
       controller.abort();
     }, timeoutMs);
-    timer.unref?.();
+    timer?.unref();
 
     try {
       const headers: Record<string, string> = {
@@ -230,7 +230,7 @@ export class OpenCodeHttpSession implements HarnessSession {
           `/session/${encodeURIComponent(this.nativeSessionId)}/message`,
           this.buildPromptBody(trimmed),
           options.signal,
-          Math.max(this.requestTimeoutMs, 900_000),
+          0,
         ),
       );
       const parts = mapOpenCodeParts(response?.parts);

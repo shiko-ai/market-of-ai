@@ -157,9 +157,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         await this.host.callBridge("conversation.send", { conversationId, text: payload });
       }
 
-      const startedAt = Date.now();
-      const deadline = startedAt + 900_000;
-      let confirmBy = startedAt + 15_000;
+      let confirmBy = Date.now() + 15_000;
       let sawRunning = false;
       let confirmed = false;
       let latestReply: HarnessMessage | undefined;
@@ -185,7 +183,7 @@ export class AntigravityDesktopSession implements HarnessSession {
           }
         }
       };
-      while (!this.closed && Date.now() < deadline) {
+      while (!this.closed) {
         options.signal?.throwIfAborted();
         await delay(this.pollIntervalMs);
         if (this.closed) break;

@@ -1,4 +1,5 @@
-import { shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
+import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
   ChannelConnectionState, ChannelDeliverInput, ChannelDeliverResponse, ChannelStatusResponse,
@@ -60,17 +61,10 @@ export const lineWebhookConfigSchema = z.object({
 });
 export type LineWebhookConfig = z.infer<typeof lineWebhookConfigSchema>;
 
-export const channelRouteTargetSchema = z.object({
-  kind: z.literal("secretary"),
-  secretaryId: shikoIdSchema.optional(),
-});
-
-export const channelBindingSchema = z.object({
-  externalChatId: lineChatIdSchema,
-  label: z.string().trim().max(120).optional(),
-  target: channelRouteTargetSchema,
-});
+export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
+  channelBindingSchemas(lineChatIdSchema, "LINE chat IDs must be unique.");
 export type ChannelBinding = z.output<typeof channelBindingSchema>;
+export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: lineChatIdSchema,
@@ -138,28 +132,8 @@ export const authActionInputSchema = z.discriminatedUnion("action", [
 ]);
 export type ConfigSaveInput = z.output<typeof configSaveInputSchema>;
 
-const senderIdSchema = allowedSenderSchema.shape.userId;
-export const pairingManageInputSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("start") }),
-  z.object({ action: z.literal("addSender"), senderId: senderIdSchema, label: allowedSenderSchema.shape.displayName }),
-  z.object({ action: z.literal("revoke"), senderId: senderIdSchema }),
-]);
-
-export const bindingsSetInputSchema = z.object({
-  bindings: z.array(channelBindingSchema).max(200).refine(
-    (bindings) => new Set(bindings.map(({ externalChatId }) => externalChatId)).size === bindings.length,
-    "LINE chat IDs must be unique.",
-  ),
-});
-
-export const bindingUpsertInputSchema = z.object({
-  previousExternalChatId: lineChatIdSchema.optional(),
-  binding: channelBindingSchema,
-});
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
-
-export const bindingRemoveInputSchema = z.object({
-  externalChatId: lineChatIdSchema,
+export const pairingManageInputSchema = channelPairingInputSchema({
+  senderId: allowedSenderSchema.shape.userId, label: allowedSenderSchema.shape.displayName,
 });
 
 export const sendTestInputSchema = z.object({

@@ -54,11 +54,10 @@ export async function readQueuedTurn(
   await queueCodexMessage(launch, nativeSessionId, trimmed, signal);
   onQueued();
 
-  const deadline = Date.now() + 900_000;
   const streamed = new Map<string, string>();
   const tools = new Map<string, string>();
   let hasText = false;
-  while (!isClosed() && !peer.isClosed && Date.now() < deadline) {
+  while (!isClosed() && !peer.isClosed) {
     signal?.throwIfAborted();
     await delay(pollIntervalMs);
     if (isClosed() || peer.isClosed) break;

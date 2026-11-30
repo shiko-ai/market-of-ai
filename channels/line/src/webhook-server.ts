@@ -30,7 +30,7 @@ interface WebhookOptions {
   port: number;
   path: string;
   secret: string;
-  onState(state: "connected" | "error", reason?: string): void;
+  onState(state: "connected" | "error", reason?: string, code?: string): void;
   onMessage(event: LineMessage): void;
 }
 
@@ -102,7 +102,7 @@ export function startWebhook({ port, path, secret, onState, onMessage }: Webhook
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
   server.on("error", (error: NodeJS.ErrnoException) => {
-    onState("error", error.code === "EADDRINUSE" ? `LINE Webhook 端口 ${port} 已被占用。` : error.message);
+    onState("error", error.code === "EADDRINUSE" ? `LINE Webhook 端口 ${port} 已被占用。` : error.message, error.code);
   });
   server.listen(port, WEBHOOK_HOST, () => onState("connected"));
   return {
