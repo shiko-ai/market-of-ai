@@ -23,5 +23,15 @@
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
+  },
+  "egress": {
+    "categoryId": "anthropic",
+    "label": "Anthropic / Claude",
+    "domains": [
+      "api.anthropic.com",
+      "claude.ai",
+      "console.anthropic.com",
+      "statsig.anthropic.com"
+    ]
   }
 }

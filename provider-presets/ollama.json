@@ -22,5 +22,14 @@
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
+  },
+  "egress": {
+    "categoryId": "ollama",
+    "label": "Ollama（本地）",
+    "domains": [
+      "127.0.0.1",
+      "localhost"
+    ],
+    "defaultRoute": "direct"
   }
 }

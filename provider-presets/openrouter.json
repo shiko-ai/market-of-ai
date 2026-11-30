@@ -21,5 +21,12 @@
     "listModels": true,
     "queryQuota": true,
     "classifyError": true
+  },
+  "egress": {
+    "categoryId": "openrouter",
+    "label": "OpenRouter",
+    "domains": [
+      "openrouter.ai"
+    ]
   }
 }

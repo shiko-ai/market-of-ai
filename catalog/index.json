@@ -27,7 +27,14 @@
       "tags": [
         "Telegram",
         "私聊"
-      ]
+      ],
+      "egress": {
+        "categoryId": "channel-telegram",
+        "label": "Telegram 渠道",
+        "domains": [
+          "api.telegram.org"
+        ]
+      }
     },
     {
       "id": "shiko.channel-whatsapp",
@@ -40,7 +47,16 @@
       "tags": [
         "WhatsApp",
         "私聊"
-      ]
+      ],
+      "egress": {
+        "categoryId": "channel-whatsapp",
+        "label": "WhatsApp 渠道",
+        "domains": [
+          "web.whatsapp.com",
+          "*.whatsapp.net",
+          "*.whatsapp.com"
+        ]
+      }
     },
     {
       "id": "shiko.channel-line",
@@ -53,7 +69,15 @@
       "tags": [
         "LINE",
         "私聊"
-      ]
+      ],
+      "egress": {
+        "categoryId": "channel-line",
+        "label": "LINE 渠道",
+        "domains": [
+          "api.line.me",
+          "api-data.line.me"
+        ]
+      }
     },
     {
       "id": "shiko.channel-lark",
@@ -66,7 +90,17 @@
       "tags": [
         "Lark",
         "私聊"
-      ]
+      ],
+      "egress": {
+        "categoryId": "channel-lark",
+        "label": "Lark / 飞书渠道",
+        "domains": [
+          "open.feishu.cn",
+          "open.larksuite.com",
+          "*.feishu.cn",
+          "*.larksuite.com"
+        ]
+      }
     },
     {
       "id": "shiko.channel-wechat",
@@ -79,7 +113,15 @@
       "tags": [
         "微信",
         "私聊"
-      ]
+      ],
+      "egress": {
+        "categoryId": "channel-wechat",
+        "label": "微信渠道",
+        "domains": [
+          "ilinkai.weixin.qq.com",
+          "*.weixin.qq.com"
+        ]
+      }
     }
   ],
   "groupTemplates": [
@@ -87,7 +129,7 @@
       "id": "multi-line-fe-be-delivery-team",
       "path": "group-templates/multi-line-fe-be-delivery-team.json",
       "name": "多线前后端分离研发组（17 席实战精编版）",
-      "description": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。",
+      "description": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。按阶段汇总交付物，安排打包和验收。",
       "categories": [
         "研发",
         "架构",
@@ -106,7 +148,7 @@
       "id": "six-line-large-scale-dev-team",
       "path": "group-templates/six-line-large-scale-dev-team.json",
       "name": "六线大规模并行研发组（28 席全编版）",
-      "description": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线 + 6 席独立漏洞盲审池 + 8 席双路常识减法池。",
+      "description": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。按阶段汇总交付物，安排打包和验收。",
       "categories": [
         "研发",
         "架构",
@@ -522,6 +564,35 @@
         "Ollama",
         "本地模型",
         "离线"
+      ]
+    },
+    {
+      "id": "deepseek",
+      "path": "provider-presets/deepseek.json",
+      "name": "DeepSeek",
+      "description": "DeepSeek 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "DeepSeek",
+        "官方API"
+      ]
+    },
+    {
+      "id": "google-gemini",
+      "path": "provider-presets/google-gemini.json",
+      "name": "Google Gemini",
+      "description": "Google Gemini 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Google",
+        "Gemini",
+        "官方API"
       ]
     }
   ]

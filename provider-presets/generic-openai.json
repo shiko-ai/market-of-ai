@@ -21,5 +21,10 @@
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
+  },
+  "egress": {
+    "categoryId": "generic-openai",
+    "label": "OpenAI 兼容（通用）",
+    "domains": []
   }
 }

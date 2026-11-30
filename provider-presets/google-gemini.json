@@ -1,0 +1,34 @@
+{
+  "specVersion": "1",
+  "id": "google-gemini",
+  "name": "Google Gemini",
+  "description": "Google Gemini 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "Google",
+    "Gemini",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "google-gemini",
+    "label": "Google Gemini",
+    "domains": [
+      "generativelanguage.googleapis.com",
+      "aiplatform.googleapis.com",
+      "aistudio.google.com"
+    ]
+  }
+}

@@ -21,5 +21,14 @@
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
+  },
+  "egress": {
+    "categoryId": "openai",
+    "label": "OpenAI",
+    "domains": [
+      "api.openai.com",
+      "auth.openai.com",
+      "chatgpt.com"
+    ]
   }
 }

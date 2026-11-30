@@ -1,0 +1,32 @@
+{
+  "specVersion": "1",
+  "id": "deepseek",
+  "name": "DeepSeek",
+  "description": "DeepSeek 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "DeepSeek",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.deepseek.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "deepseek",
+    "label": "DeepSeek",
+    "domains": [
+      "api.deepseek.com",
+      "platform.deepseek.com"
+    ]
+  }
+}
