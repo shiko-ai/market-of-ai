@@ -24,6 +24,7 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
     await rm(root, { recursive: true, force: true });
   });
   assert.equal(adapter.capabilities.mcp, false);
+  assert.equal(adapter.capabilities.openDesktopDirectory, false);
   await assert.rejects(adapter.openSession({ entryPath: root, cwd: root, action: "new",
     mcpServers: [{ name: "custom", transport: "stdio", command: process.execPath }],
   }), { code: "NOT_SUPPORTED", details: { code: "ADAPTER_MCP_UNSUPPORTED", targetId: adapter.targetId, tools: ["custom"] } });
