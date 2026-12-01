@@ -16,11 +16,11 @@ export const ANTIGRAVITY_TARGET_ID = "antigravity-desktop" as const;
 export const ANTIGRAVITY_BUNDLE_ID = "com.google.antigravity" as const;
 
 export function defaultAntigravityConfigDir(): string {
-  return join(homedir(), ".gemini", "config");
+  return process.env.ANTIGRAVITY_CONFIG_DIR || join(homedir(), ".gemini", "config");
 }
 
 export function defaultAntigravityDataDir(): string {
-  return join(homedir(), ".gemini", "antigravity");
+  return process.env.ANTIGRAVITY_APP_DATA_DIR || join(homedir(), ".gemini", "antigravity");
 }
 
 export async function discoverAntigravityAppPaths(): Promise<string[]> {

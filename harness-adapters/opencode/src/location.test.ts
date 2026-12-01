@@ -14,17 +14,31 @@ test("OpenCode redirects XDG paths and shares only the native credential file", 
   t.after(() => rm(root, { recursive: true, force: true }));
   const nativeDir = join(root, "native"), harnessDir = join(root, "member"), adapter = new OpenCodeAdapter();
   const native = await adapter.resolveLocation({ installation });
-  assert.deepEqual(native, { nativeDir: join(homedir(), ".local", "share", "opencode"), environment: { env: { HOME: homedir() } } });
+  assert.equal(native.nativeDir, join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode"));
+  assert.equal(native.environment.env?.XDG_CONFIG_HOME, process.env.XDG_CONFIG_HOME || undefined);
   const member = await adapter.resolveLocation({ installation, harnessDir });
   assert.deepEqual(member.environment.env, { HOME: homedir(), XDG_CONFIG_HOME: join(harnessDir, "config"),
     XDG_DATA_HOME: join(harnessDir, "data"), XDG_STATE_HOME: join(harnessDir, "state"),
     XDG_CACHE_HOME: join(harnessDir, "cache"), TMPDIR: join(harnessDir, "tmp") });
   await assert.rejects(adapter.resolveLocation({ installation, harnessDir: "relative" }));
   await mkdir(nativeDir); await writeFile(join(nativeDir, "auth.json"), "native-login", { mode: 0o600 });
+  const previous = process.env.XDG_CONFIG_HOME, xdg = join(root, "xdg"), config = join(xdg, "opencode"), file = join(config, "opencode.json");
+  process.env.XDG_CONFIG_HOME = xdg;
+  t.after(() => { if (previous === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = previous; });
+  await mkdir(config, { recursive: true });
+  const contents = JSON.stringify({ mcp: { local: { type: "local", command: ["echo", "a"] }, remote: { type: "remote", url: "https://example.invalid" } } });
+  await writeFile(file, contents);
+  const { mcps } = await adapter.discoverNativeAssets();
+  assert.deepEqual(mcps.map(({ config }) => [config.type, config.command, config.args]), [["stdio", "echo", ["a"]], ["http", undefined, undefined]]);
   assert.equal(adapter.loginSharing, "link");
   await adapter.shareLogin({ nativeDir, harnessDir });
   const auth = join(harnessDir, "data", "opencode", "auth.json");
   assert.equal((await lstat(auth)).isSymbolicLink(), true);
+  const extension = join(harnessDir, "config", "opencode", "opencode.json");
+  assert.ok((await lstat(extension)).isSymbolicLink());
+  await adapter.shareLogin({ nativeDir, harnessDir, nativeExtensions: false });
+  await assert.rejects(lstat(extension), { code: "ENOENT" });
+  assert.equal(await readFile(file, "utf8"), contents);
   await writeFile(join(nativeDir, "auth.json"), "refreshed-login");
   assert.equal(await readFile(auth, "utf8"), "refreshed-login");
   await adapter.shareLogin({ nativeDir, harnessDir });

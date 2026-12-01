@@ -1,3 +1,4 @@
+import { discoverAntigravityNativeAssets } from "./native.js";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -90,6 +91,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   readonly capabilities = ANTIGRAVITY_CAPABILITIES;
   readonly loginSharing = "link" as const;
   resolveLocation = antigravityLocation;
+  discoverNativeAssets = () => discoverAntigravityNativeAssets(this.configDir);
   shareLogin = shareAntigravityLogin;
 
   readonly bridge: AntigravityBridgeHost;

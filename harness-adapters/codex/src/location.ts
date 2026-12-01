@@ -1,20 +1,22 @@
 import { homedir } from "node:os";
-import { lstat, open } from "node:fs/promises";
+import { lstat, open, symlink } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { codexConfigDir } from "./native.js";
 
 export const CODEX_TARGET_ID = "codex-cli" as const;
 
-export async function codexLocation({ installation, harnessDir, isolatedConfig, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
+export async function codexLocation({ installation, harnessDir, isolatedConfig, identityProfileDir, nativeExtensions }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== CODEX_TARGET_ID) throw invalidArgument("Expected a Codex installation.");
-  const home = homedir(), nativeDir = join(home, ".codex");
+  const home = homedir(), nativeDir = codexConfigDir();
+  const nativeEnv = { HOME: home, ...(process.env.CODEX_HOME && { CODEX_HOME: nativeDir }) };
   harnessDir ??= identityProfileDir;
-  if (harnessDir === undefined) return { nativeDir, environment: { env: { HOME: home } } };
+  if (harnessDir === undefined) return { nativeDir, environment: { env: nativeEnv } };
   if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) throw invalidArgument("harnessDir must be absolute.");
-  if (isolatedConfig || identityProfileDir) {
+  if (isolatedConfig || identityProfileDir || nativeExtensions === false) {
     return {
       nativeDir,
       environment: {
@@ -29,7 +31,7 @@ export async function codexLocation({ installation, harnessDir, isolatedConfig, 
     nativeDir,
     environment: {
       tempDir: join(harnessDir, "tmp"),
-      env: { HOME: home, TMPDIR: join(harnessDir, "tmp") },
+      env: { ...nativeEnv, TMPDIR: join(harnessDir, "tmp") },
     },
   };
 }
@@ -61,8 +63,10 @@ export async function shareCodexLogin({ nativeDir, harnessDir, identityProfileDi
   if (!(await present(native))) return;
   // Share the CLI's refresh-commit lock as well as the credential document.
   const lock = join(nativeDir, "auth.lock");
-  await (await open(lock, "a", 0o600)).close();
-  await linkLoginFile(lock, join(harnessDir, "auth.lock"));
+  if (await present(lock)) await linkLoginFile(lock, join(harnessDir, "auth.lock"));
+  else await symlink(lock, join(harnessDir, "auth.lock"), "file").catch(error => {
+    if (error.code !== "EEXIST") throw error;
+  });
 }
 export async function codexLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") throw invalidArgument("Expected a login environment.");

@@ -29,7 +29,7 @@ test("Claude uses separate config locations and preserves a member's own login",
   const installation: HarnessInstallation = { targetId: "claude-code-cli", displayName: "Claude", kind: "cli",
     entryPath: join(root, "claude"), available: true, version: "2.1.330" };
   const native = await adapter.resolveLocation({ installation });
-  assert.equal(native.nativeDir, join(homedir(), ".claude"));
+  assert.equal(native.nativeDir, process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"));
   const nativeDir = join(root, "native"), harnessDir = join(root, "member");
   const member = await adapter.resolveLocation({ installation, harnessDir });
   assert.equal(member.environment.env?.CLAUDE_CONFIG_DIR, harnessDir);
@@ -41,6 +41,23 @@ test("Claude uses separate config locations and preserves a member's own login",
   await writeFile(join(harnessDir, "settings.json"), '{"independent":true}');
   await adapter.shareLogin({ nativeDir, harnessDir });
   assert.equal(await readFile(join(harnessDir, "settings.json"), "utf8"), '{"independent":true}');
+  const previous = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = nativeDir;
+  t.after(() => { if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = previous; });
+  const command = join(nativeDir, "commands"), skill = join(nativeDir, "plugins", "fixture", "skills", "one");
+  for (const folder of [command, skill]) await mkdir(folder, { recursive: true });
+  await writeFile(join(skill, "SKILL.md"), "fixture");
+  await writeFile(join(nativeDir, ".credentials.json"), "fixture-login");
+  const settings = JSON.stringify({ mcpServers: { local: { command: "fixture" }, "shiko-group-chat": { command: "fixture" } } });
+  await writeFile(join(nativeDir, "settings.json"), settings);
+  const assets = await adapter.discoverNativeAssets();
+  assert.deepEqual([assets.skills.map(item => item.origin), assets.mcps.map(item => item.name)], [["plugin"], ["local"]]);
+  await adapter.shareLogin({ nativeDir, harnessDir: sharedDir });
+  assert.ok((await lstat(join(sharedDir, "commands"))).isSymbolicLink());
+  await adapter.shareLogin({ nativeDir, harnessDir: sharedDir, nativeExtensions: false });
+  for (const name of ["settings.json", "commands", "plugins"]) await assert.rejects(lstat(join(sharedDir, name)), { code: "ENOENT" });
+  assert.deepEqual(await Promise.all([readFile(join(sharedDir, ".credentials.json"), "utf8"),
+    readFile(join(nativeDir, "settings.json"), "utf8")]), ["fixture-login", settings]);
 });
 
 test("Claude keeps MCP credentials isolated while streaming and reading the same session offline", { timeout: 8_000 }, async (t) => {

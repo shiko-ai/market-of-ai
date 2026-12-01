@@ -21,8 +21,8 @@ test("Codex isolates member paths and preserves the selected login", async (t) =
   const member = await adapter.resolveLocation({ installation, harnessDir });
   assert.deepEqual([member.nativeDir, member.environment.configDir], [native.nativeDir, undefined]);
   assert.deepEqual(member.environment.env, { HOME: homedir(), TMPDIR: join(harnessDir, "tmp") });
-  const isolated = await adapter.resolveLocation({ installation, harnessDir, isolatedConfig: true });
-  assert.equal(isolated.environment.configDir, harnessDir);
+  const isolated = await adapter.resolveLocation({ installation, harnessDir, nativeExtensions: false });
+  assert.deepEqual([isolated.environment.configDir, isolated.environment.env?.CODEX_HOME], [harnessDir, harnessDir]);
   const nativeDir = join(root, "native"), independent = join(root, "independent");
   const ownLogin = join(independent, "auth.json"), auth = join(harnessDir, "auth.json"), lock = join(harnessDir, "auth.lock");
   await mkdir(independent);
@@ -31,11 +31,21 @@ test("Codex isolates member paths and preserves the selected login", async (t) =
   await assert.rejects(lstat(nativeDir), { code: "ENOENT" });
   await mkdir(nativeDir);
   await writeFile(join(nativeDir, "auth.json"), "native-login");
+  const previous = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = nativeDir;
+  t.after(() => { if (previous === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previous; });
+  const skill = join(nativeDir, "skills", "fixture");
+  await mkdir(skill, { recursive: true }); await writeFile(join(skill, "SKILL.md"), "fixture");
+  await writeFile(join(nativeDir, "config.toml"), '[mcp_servers."fixture"]\ncommand = "echo"\nargs = [\n "one", # comment\n "two"\n]\n[mcp_servers.fixture.env]\nAPI_KEY = "fixture"\n[mcp_servers.shiko-group-chat]\ncommand = "echo"\n');
+  const assets = await adapter.discoverNativeAssets();
+  assert.deepEqual([assets.skills[0].name, assets.mcps.map(item => [item.name, item.config])],
+    ["fixture", [["fixture", { command: "echo", args: ["one", "two"], env: { API_KEY: "fixture" } }]]]);
   await adapter.shareLogin({ nativeDir, harnessDir: independent });
   assert.equal(await readFile(ownLogin, "utf8"), "member-login");
   const share = () => adapter.shareLogin({ nativeDir, harnessDir });
   await share();
   for (const file of [auth, lock]) assert.ok((await lstat(file)).isSymbolicLink());
+  await assert.rejects(lstat(join(nativeDir, "auth.lock")), { code: "ENOENT" });
   const refreshed = join(nativeDir, "next.json");
   await writeFile(refreshed, "refreshed-login");
   await rename(refreshed, join(nativeDir, "auth.json"));

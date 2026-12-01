@@ -1,3 +1,4 @@
+import { discoverClaudeNativeAssets } from "./native.js";
 import { ClaudeAuth } from "./auth.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -71,6 +72,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly capabilities = CLAUDE_CAPABILITIES;
   readonly loginSharing = "link" as const;
   resolveLocation = claudeLocation;
+  discoverNativeAssets = discoverClaudeNativeAssets;
   shareLogin = shareClaudeLogin;
   loginStatus = claudeLoginStatus;
   private readonly auth = new ClaudeAuth();

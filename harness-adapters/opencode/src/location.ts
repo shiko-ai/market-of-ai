@@ -3,15 +3,18 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core";
+import { openCodeConfigDir } from "./native.js";
 
 export const OPENCODE_TARGET_ID = "opencode-cli" as const;
 
 export async function openCodeLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== OPENCODE_TARGET_ID) throw invalidArgument("Expected an OpenCode installation.");
-  const home = homedir(), nativeDir = join(home, ".local", "share", "opencode");
+  const home = homedir(), nativeDir = join(process.env.XDG_DATA_HOME || join(home, ".local", "share"), "opencode");
   harnessDir ??= identityProfileDir;
-  if (harnessDir === undefined) return { nativeDir, environment: { env: { HOME: home } } };
+  if (harnessDir === undefined) return { nativeDir, environment: { env: { HOME: home,
+    ...(process.env.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }),
+    ...(process.env.XDG_DATA_HOME && { XDG_DATA_HOME: process.env.XDG_DATA_HOME }) } } };
   if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) throw invalidArgument("harnessDir must be absolute.");
   const configDir = join(harnessDir, "config"), dataDir = join(harnessDir, "data"), stateDir = join(harnessDir, "state"),
     cacheDir = join(harnessDir, "cache"), tempDir = join(harnessDir, "tmp");
@@ -19,7 +22,7 @@ export async function openCodeLocation({ installation, harnessDir, identityProfi
     env: { HOME: home, XDG_CONFIG_HOME: configDir, XDG_DATA_HOME: dataDir,
       XDG_STATE_HOME: stateDir, XDG_CACHE_HOME: cacheDir, TMPDIR: tempDir } } };
 }
-export async function shareOpenCodeLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
+export async function shareOpenCodeLogin({ nativeDir, harnessDir, identityProfileDir, nativeExtensions }: HarnessLoginShareOptions): Promise<void> {
   if (typeof nativeDir !== "string" || typeof harnessDir !== "string") throw invalidArgument("Expected login directories.");
   const target = join(harnessDir, "data", "opencode", "auth.json");
   if (identityProfileDir) {
@@ -33,6 +36,8 @@ export async function shareOpenCodeLogin({ nativeDir, harnessDir, identityProfil
     if (source !== target) await linkLoginFile(source, target);
     return;
   }
+  await syncNativeExtensionLinks(openCodeConfigDir(), harnessDir, ["opencode.json", "plugins", "agents", "commands", "skills"],
+    nativeExtensions !== false, ["config", "opencode"]);
   await linkLoginFile(join(nativeDir, "auth.json"), target);
 }
 export async function openCodeLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {

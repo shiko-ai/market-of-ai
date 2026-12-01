@@ -1,3 +1,4 @@
+import { discoverCodexNativeAssets } from "./native.js";
 import { CodexAuth } from "./auth.js";
 import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core";
 import { codexHistoryHome, listCodexRollouts, readCodexRollout } from "./history.js";
@@ -136,6 +137,7 @@ export class CodexAdapter implements HarnessAdapter {
   readonly subscriptionProfile = CODEX_SUBSCRIPTION_PROFILE;
   readonly loginSharing = "link" as const;
   resolveLocation = codexLocation;
+  discoverNativeAssets = discoverCodexNativeAssets;
   shareLogin = shareCodexLogin;
   loginStatus = codexLoginStatus;
   private readonly auth = new CodexAuth();

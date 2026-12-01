@@ -50,6 +50,15 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   for (const dir of [configDir, dirname(file)]) await mkdir(dir, { recursive: true });
   const mcpConfig = join(configDir, "mcp_config.json"), userMcp = { command: process.execPath, args: [join(root, "user-mcp.mjs")], env: { USER_FLAG: "keep" } };
   await writeFile(mcpConfig, JSON.stringify({ mcpServers: { user: userMcp } }), { mode: 0o600 });
+  const prevData = process.env.ANTIGRAVITY_APP_DATA_DIR;
+  process.env.ANTIGRAVITY_APP_DATA_DIR = dataDir;
+  t.after(() => { if (prevData === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR; else process.env.ANTIGRAVITY_APP_DATA_DIR = prevData; });
+  const pluginSkill = join(configDir, "plugins", "fixture", "skills", "one");
+  await mkdir(pluginSkill, { recursive: true }); await writeFile(join(pluginSkill, "SKILL.md"), "fixture");
+  await writeFile(join(dataDir, "mcp_config.json"), JSON.stringify({ mcpServers: { user: { command: "other" }, "shiko-secretary": userMcp } }));
+  const assets = await adapter.discoverNativeAssets();
+  assert.deepEqual([assets.skills[0].origin, assets.mcps.map(({ name, config }) => [name, config]), adapter.capabilities.isolatedProfile],
+    ["plugin", [["user", userMcp]], false]);
 
   const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
   let running = false;

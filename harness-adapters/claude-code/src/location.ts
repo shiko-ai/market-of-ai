@@ -1,5 +1,7 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { claudeConfigDir } from "./native.js";
+import { syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core";
 import { isAbsolute, join, resolve } from "node:path";
 import {
   failedPrecondition,
@@ -71,7 +73,7 @@ export async function claudeLocation({ installation, harnessDir, identityProfile
     throw invalidArgument("Expected a Claude Code installation.");
   }
   const home = homedir();
-  const nativeDir = join(home, ".claude");
+  const nativeDir = claudeConfigDir();
   if (identityProfileDir) {
     if (!isAbsolute(identityProfileDir) || (harnessDir !== undefined && !isAbsolute(harnessDir)))
       throw invalidArgument("Profile directories must be absolute.");
@@ -80,7 +82,7 @@ export async function claudeLocation({ installation, harnessDir, identityProfile
       env: { HOME: home, CLAUDE_CONFIG_DIR: identityProfileDir, TMPDIR: tempDir } } };
   }
   if (harnessDir === undefined) {
-    return { nativeDir, environment: { env: { HOME: home } } };
+    return { nativeDir, environment: { env: { HOME: home, ...(process.env.CLAUDE_CONFIG_DIR && { CLAUDE_CONFIG_DIR: nativeDir }) } } };
   }
   if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) {
     throw invalidArgument("harnessDir must be absolute.");
@@ -108,27 +110,17 @@ async function pathExists(filePath: string): Promise<boolean> {
   );
 }
 
-/** Share native Claude login/config files (`.credentials.json` / `settings.json`) idempotently. */
-export async function shareClaudeLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
+const nativeExtensionsFiles = ["settings.json", "plugins", "commands", "agents", "hooks", "CLAUDE.md"];
+
+export async function shareClaudeLogin({ nativeDir, harnessDir, identityProfileDir, nativeExtensions }: HarnessLoginShareOptions): Promise<void> {
   if (typeof nativeDir !== "string" || typeof harnessDir !== "string") {
     throw invalidArgument("Expected login directories.");
   }
   if (identityProfileDir) return;
-  const files = [".credentials.json", "settings.json"];
-  let sharedOrPresent = false;
-  for (const name of files) {
-    const target = join(harnessDir, name);
-    if (await pathExists(target)) {
-      sharedOrPresent = true;
-      continue;
-    }
-    const source = join(nativeDir, name);
-    if (await pathExists(source)) {
-      await linkLoginFile(source, target);
-      sharedOrPresent = true;
-    }
-  }
-  if (!sharedOrPresent) {
+  await syncNativeExtensionLinks(nativeDir, harnessDir, nativeExtensionsFiles, nativeExtensions !== false);
+  const source = join(nativeDir, ".credentials.json"), credentials = join(harnessDir, ".credentials.json");
+  if (await pathExists(source)) await linkLoginFile(source, credentials);
+  if (!await pathExists(credentials) && !(nativeExtensions !== false && await pathExists(join(harnessDir, "settings.json")))) {
     throw failedPrecondition("Log in with Claude before sharing credentials.", { code: "LOGIN_REQUIRED" });
   }
 }

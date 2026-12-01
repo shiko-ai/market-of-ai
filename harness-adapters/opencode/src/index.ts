@@ -1,3 +1,4 @@
+import { discoverOpenCodeNativeAssets } from "./native.js";
 import { logoutOpenCode, startOpenCodeAuth } from "./auth.js";
 import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, asString, mapOpenCodeMessages } from "./transcript.js";
@@ -92,6 +93,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   readonly capabilities = OPENCODE_CAPABILITIES;
   readonly loginSharing = "link" as const;
   resolveLocation = openCodeLocation;
+  discoverNativeAssets = discoverOpenCodeNativeAssets;
   shareLogin = shareOpenCodeLogin;
   loginStatus = openCodeLoginStatus;
   authStart = startOpenCodeAuth;
