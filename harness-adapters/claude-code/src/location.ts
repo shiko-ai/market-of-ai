@@ -1,10 +1,8 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { claudeConfigDir } from "./native.js";
-import { syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core";
 import { isAbsolute, join, resolve } from "node:path";
 import {
-  failedPrecondition,
   invalidArgument,
   type HarnessLocation,
   type HarnessLocationOptions,
@@ -18,6 +16,7 @@ import {
   isExecutableFile,
   linkLoginFile,
   runProcess,
+  syncNativeExtensionLinks,
 } from "@vortex-of-ai/ai-tide-core";
 
 export const CLAUDE_TARGET_ID = "claude-code-cli" as const;
@@ -118,11 +117,8 @@ export async function shareClaudeLogin({ nativeDir, harnessDir, identityProfileD
   }
   if (identityProfileDir) return;
   await syncNativeExtensionLinks(nativeDir, harnessDir, nativeExtensionsFiles, nativeExtensions !== false);
-  const source = join(nativeDir, ".credentials.json"), credentials = join(harnessDir, ".credentials.json");
-  if (await pathExists(source)) await linkLoginFile(source, credentials);
-  if (!await pathExists(credentials) && !(nativeExtensions !== false && await pathExists(join(harnessDir, "settings.json")))) {
-    throw failedPrecondition("Log in with Claude before sharing credentials.", { code: "LOGIN_REQUIRED" });
-  }
+  const source = join(nativeDir, ".credentials.json");
+  if (await pathExists(source)) await linkLoginFile(source, join(harnessDir, ".credentials.json"));
 }
 
 function parseJsonObject(output: string): Record<string, unknown> | null {

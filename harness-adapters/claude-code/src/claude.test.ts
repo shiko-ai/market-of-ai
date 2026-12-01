@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -41,6 +41,10 @@ test("Claude uses separate config locations and preserves a member's own login",
   await writeFile(join(harnessDir, "settings.json"), '{"independent":true}');
   await adapter.shareLogin({ nativeDir, harnessDir });
   assert.equal(await readFile(join(harnessDir, "settings.json"), "utf8"), '{"independent":true}');
+  await mkdir(join(root, "team-commands"));
+  await symlink("../team-commands", join(harnessDir, "commands"));
+  await adapter.shareLogin({ nativeDir, harnessDir, nativeExtensions: false });
+  assert.equal(await readlink(join(harnessDir, "commands")), "../team-commands");
   const previous = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = nativeDir;
   t.after(() => { if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = previous; });

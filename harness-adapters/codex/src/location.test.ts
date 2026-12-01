@@ -36,10 +36,14 @@ test("Codex isolates member paths and preserves the selected login", async (t) =
   t.after(() => { if (previous === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previous; });
   const skill = join(nativeDir, "skills", "fixture");
   await mkdir(skill, { recursive: true }); await writeFile(join(skill, "SKILL.md"), "fixture");
-  await writeFile(join(nativeDir, "config.toml"), '[mcp_servers."fixture"]\ncommand = "echo"\nargs = [\n "one", # comment\n "two"\n]\n[mcp_servers.fixture.env]\nAPI_KEY = "fixture"\n[mcp_servers.shiko-group-chat]\ncommand = "echo"\n');
+  await writeFile(join(nativeDir, "config.toml"),
+    '[mcp_servers."fixture"]\ncommand = "echo"\nargs = [\n "one", # comment\n "two"\n]\n[mcp_servers.fixture.env]\nAPI_KEY = "fixture"\n' +
+    '[mcp_servers.shiko-group-chat]\ncommand = "echo"\n[mcp_servers.remote]\nurl = "https://example.invalid/mcp"\n' +
+    '[mcp_servers.remote.env_http_headers]\n"X-Auth" = "FIXTURE_TOKEN"\n');
   const assets = await adapter.discoverNativeAssets();
   assert.deepEqual([assets.skills[0].name, assets.mcps.map(item => [item.name, item.config])],
-    ["fixture", [["fixture", { command: "echo", args: ["one", "two"], env: { API_KEY: "fixture" } }]]]);
+    ["fixture", [["fixture", { command: "echo", args: ["one", "two"], env: { API_KEY: "fixture" } }],
+      ["remote", { url: "https://example.invalid/mcp", env_http_headers: { "X-Auth": "FIXTURE_TOKEN" } }]]]);
   await adapter.shareLogin({ nativeDir, harnessDir: independent });
   assert.equal(await readFile(ownLogin, "utf8"), "member-login");
   const share = () => adapter.shareLogin({ nativeDir, harnessDir });

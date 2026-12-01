@@ -8,7 +8,7 @@ export const codexConfigDir = () => process.env.CODEX_HOME || join(homedir(), ".
 
 const quoted = /"(?:[^"\\]|\\.)*"|'[^']*'/.source;
 const key = "(?:" + quoted + "|[A-Za-z0-9_-]+)";
-const section = new RegExp("^mcp_servers\\.(" + key + ")(?:\\.(env|http_headers|headers))?$");
+const section = new RegExp("^mcp_servers\\.(" + key + ")(?:\\.(env|http_headers|headers|env_http_headers))?$");
 const assignments = new RegExp("^\\s*(" + key + ")\\s*=\\s*(" + quoted + "|\\[[^\\]]*\\]|\\{[^}]*\\}|true|false)\\s*$", "gm");
 const inlineBindings = new RegExp("(" + key + ")\\s*=\\s*(" + quoted + ")", "g");
 const unquote = (value: string): string => value.startsWith("'") ? value.slice(1, -1) : value.startsWith('"') ? JSON.parse(value) : value;
