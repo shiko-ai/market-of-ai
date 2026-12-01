@@ -26,5 +26,6 @@
     "categoryId": "generic-openai",
     "label": "OpenAI 兼容（通用）",
     "domains": []
-  }
+  },
+  "adapter": "generic-openai"
 }

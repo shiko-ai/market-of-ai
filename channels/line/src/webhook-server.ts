@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { z } from "@vortex-of-ai/ai-tide-core";
-import { LINE_CHAT_ID_RE, LINE_MESSAGE_ID_RE, lineUserIdSchema } from "./types.js";
+import { LINE_MESSAGE_ID_RE, lineUserIdSchema } from "./types.js";
 
 const WEBHOOK_HOST = "127.0.0.1";
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -11,11 +11,7 @@ const messageEventSchema = z.object({
   mode: z.enum(["active", "standby"]).optional(),
   webhookEventId: z.string().optional(),
   replyToken: z.string().optional(),
-  source: z.discriminatedUnion("type", [
-    z.object({ type: z.literal("user"), userId: lineUserIdSchema }),
-    z.object({ type: z.literal("group"), userId: lineUserIdSchema, groupId: z.string().regex(LINE_CHAT_ID_RE).startsWith("C") }),
-    z.object({ type: z.literal("room"), userId: lineUserIdSchema, roomId: z.string().regex(LINE_CHAT_ID_RE).startsWith("R") }),
-  ]),
+  source: z.object({ type: z.literal("user"), userId: lineUserIdSchema }),
   message: z.object({
     type: z.string(),
     id: z.string().regex(LINE_MESSAGE_ID_RE),

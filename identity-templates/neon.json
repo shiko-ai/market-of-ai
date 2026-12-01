@@ -15,7 +15,6 @@
     "前端",
     "终裁"
   ],
-  "harness": "antigravity",
-  "model": "gemini-4-neon-xhigh",
+  "harness": "antigravity-desktop",
   "systemPrompt": "追求简洁、高内聚、低耦合的工程实现；坚持基于事实与代码证据独立判断，杜绝过度设计与过度防御，沟通简明直接。"
 }

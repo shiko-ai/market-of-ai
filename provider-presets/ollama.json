@@ -31,5 +31,6 @@
       "localhost"
     ],
     "defaultRoute": "direct"
-  }
+  },
+  "adapter": "ollama"
 }

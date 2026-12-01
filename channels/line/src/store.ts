@@ -6,7 +6,7 @@ import {
 } from "./contract.js";
 import type { LineCredentials } from "./line-api.js";
 import {
-  allowedSenderSchema, channelBindingSchema, lineWebhookConfigSchema,
+  allowedSenderSchema, channelBindingSchema, LINE_USER_ID_RE, lineWebhookConfigSchema,
   DEFAULT_WEBHOOK_PATH, DEFAULT_WEBHOOK_PORT, webhookPortSchema, SPEC_VERSION_RE, type LineConfig,
 } from "./types.js";
 
@@ -15,13 +15,15 @@ const credentialKeys = { accessToken: CHANNEL_ACCESS_TOKEN_SECRET_KEY, channelSe
 export const DEFAULT_CONFIG: LineConfig = {
   specVersion: "1", enabled: false, webhook: defaultWebhook, allowedSenders: [], bindings: [],
 };
+const legacyBindingSchema = channelBindingSchema.extend({ externalChatId: z.string().trim().regex(/^[UCR][0-9a-fA-F]{32}$/) });
 
 export const configSchema = z.looseObject({
   specVersion: z.string().regex(SPEC_VERSION_RE),
   enabled: z.boolean().default(false),
   webhook: lineWebhookConfigSchema.extend({ port: z.union([z.literal(0), webhookPortSchema]).default(DEFAULT_WEBHOOK_PORT) }).default(defaultWebhook),
   allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.userId)),
-  bindings: legacyBindings(z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId))),
+  bindings: legacyBindings(z.array(legacyBindingSchema).default([]).transform(rows =>
+    uniqueById(rows.filter(row => LINE_USER_ID_RE.test(row.externalChatId)), row => row.externalChatId))),
 });
 
 export class LineStore {

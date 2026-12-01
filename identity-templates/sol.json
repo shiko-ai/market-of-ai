@@ -12,8 +12,7 @@
     "契约",
     "联调测试"
   ],
-  "harness": "codex",
-  "model": "gpt-6.2-sol",
+  "harness": "codex-cli",
   "reasoningEffort": "max",
   "systemPrompt": "严格按既定契约与最小改动原则实现代码，保持结构清晰、杜绝过度防御与冗余，交付前确保真实构建与必要验证通过。"
 }

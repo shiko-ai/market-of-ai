@@ -131,8 +131,8 @@
     {
       "id": "multi-line-fe-be-delivery-team",
       "path": "group-templates/multi-line-fe-be-delivery-team.json",
-      "name": "多线前后端分离研发组（17 席实战精编版）",
-      "description": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。按阶段汇总交付物，安排打包和验收。",
+      "name": "多线软件交付团队（4 条研发线）",
+      "description": "由协调负责人、架构师、4 条前后端研发线及独立审查和验收人员组成，适用于并行交付的软件项目。",
       "categories": [
         "研发",
         "架构",
@@ -147,13 +147,13 @@
         "17席实战版"
       ],
       "version": "1.0.0",
-      "fingerprint": "e8b535642fe1ab762a5383cb4e18745f90630b6f45adf4eacdc41354dc56131e"
+      "fingerprint": "56f31db66199b87e772132119b8c17506127a6597578a84c946c18dce008db16"
     },
     {
       "id": "six-line-large-scale-dev-team",
       "path": "group-templates/six-line-large-scale-dev-team.json",
-      "name": "六线大规模并行研发组（28 席全编版）",
-      "description": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。按阶段汇总交付物，安排打包和验收。",
+      "name": "多线软件交付团队（6 条研发线）",
+      "description": "由协调负责人、架构师、6 条前后端研发线及独立审查和验收人员组成，适用于并行交付的软件项目。",
       "categories": [
         "研发",
         "架构",
@@ -168,7 +168,7 @@
         "28席全编版"
       ],
       "version": "1.0.0",
-      "fingerprint": "71fdc9416aba558ccea69b8376781a5abee4d3b26ee7bf036e34008b837ee47d"
+      "fingerprint": "64af18cfb02119acede1be244a5c8bff6dc3865ec670c65a59e4b3886daa0ab1"
     },
     {
       "id": "software-delivery-team",
@@ -256,7 +256,7 @@
         "终裁"
       ],
       "version": "1.0.0",
-      "fingerprint": "0a350fa73f5bb724747d837fb8153a5d370f0fae39e4f3b4c8282bfa7a2b9f7b"
+      "fingerprint": "9a81baaf775de1bb058a031e1ee8680ab8959665219724b6336ef7d3433cc261"
     },
     {
       "id": "sol",
@@ -273,7 +273,7 @@
         "联调测试"
       ],
       "version": "1.0.0",
-      "fingerprint": "8dc85e9da71082d1f57a37d15e27a8eeccd477af7b4342176a84cb4f5a0b1a3e"
+      "fingerprint": "dc65fa863ba77ac61ae487836e8f7129e7c20535c12b0673911b813094be0748"
     },
     {
       "id": "astra",
@@ -290,7 +290,7 @@
         "安全底线"
       ],
       "version": "1.0.0",
-      "fingerprint": "8c7db3620e3331b2fb7a15074e140d16de11be525eac669c13a65300f16e512a"
+      "fingerprint": "04c608aceb1b7c78e816499f6a2e24142ddd7f61d64445f417db1648edd3dfa8"
     },
     {
       "id": "deepseek-flash",
@@ -308,7 +308,7 @@
         "快速响应"
       ],
       "version": "1.0.0",
-      "fingerprint": "fe73d83b2407ee11efc43c6fcfea0dc605f28c5cfe4b15344ae29f459c08f946"
+      "fingerprint": "cbe6727a300312c9ec5a0a6d5e0ee02c60d21734ed6f62693dbae8e094349037"
     },
     {
       "id": "chief-secretary",
@@ -324,7 +324,7 @@
         "交接"
       ],
       "version": "1.0.0",
-      "fingerprint": "d5ae709396ac0260b9332450c69fab7717a176cff678b0f2f763efe09a96cec5"
+      "fingerprint": "a1a0e7595bd2d34fa126cf0ed721708d1c4dab995d8b8c13b0dc0239341982af"
     },
     {
       "id": "project-historian",
@@ -340,7 +340,7 @@
         "交接"
       ],
       "version": "1.0.0",
-      "fingerprint": "4be793a2a52f36524095d93c0f02126981ce3cfe138c5c9b1feb420b856148af"
+      "fingerprint": "b8df7cff370290abf7c0b3fcfdff61a4e810cd331e5af5ecf93298a8b726a133"
     },
     {
       "id": "architect-lead",
@@ -356,7 +356,7 @@
         "契约"
       ],
       "version": "1.0.0",
-      "fingerprint": "b42ad58a999d020cd591d4e0ff3fe1a6ea2d5c800add260f106b47cc5589b3db"
+      "fingerprint": "b4e39cd04d93503d3c1e7ccd1c43d38001a8d5a3341fbf010efcc751dfbdcbbd"
     },
     {
       "id": "fullstack-engineer",
@@ -372,7 +372,7 @@
         "验证"
       ],
       "version": "1.0.0",
-      "fingerprint": "15625336e7ba331e55ba907a42eb37e3d20da59fdf29862ff31780cbd98556b8"
+      "fingerprint": "79282c95d0bc17febfce7b40f855abe09608c3f5f07ab43dea21ed46e1db015e"
     },
     {
       "id": "product-designer",
@@ -388,7 +388,7 @@
         "视觉"
       ],
       "version": "1.0.0",
-      "fingerprint": "6176ba40c72e9563ffbededaf51ece32dba2f1f992ef4429d34ac0f140c593f8"
+      "fingerprint": "5f003707344f74d1fba2f6e44871e5a8206da839c9cf6632e6683ed2336f765f"
     },
     {
       "id": "code-reviewer",
@@ -404,7 +404,7 @@
         "回归"
       ],
       "version": "1.0.0",
-      "fingerprint": "7c8333891648ee6fd2a2b191c6827ec8ff9345c55bbef266ad45a99ff2928859"
+      "fingerprint": "93d0bd8970dd45a05b35960cd0c700f699510a2f4bc6fada44b6698c9bb5cf28"
     }
   ],
   "secretaryTemplates": [
@@ -550,7 +550,7 @@
         "通用"
       ],
       "version": "1.0.0",
-      "fingerprint": "860a400005f541ec0555ddd96a37279d0c655750ed4cf867a236b4f04c4b4699"
+      "fingerprint": "21d321f2a2ed02bab637fac088db8de3db9aed7bcb43f823781c77e92d79f137"
     },
     {
       "id": "openai",
@@ -566,7 +566,7 @@
         "官方API"
       ],
       "version": "1.0.0",
-      "fingerprint": "5c896d6fb1798ce3d968fdf10782d26b121961e2c6d42f63c1e76b401f8b03d5"
+      "fingerprint": "4aa1552b52b7c3f9fe28367f9a0a4fcdaa0407c8b3c5095964e6834e56e996ae"
     },
     {
       "id": "anthropic",
@@ -583,7 +583,7 @@
         "官方API"
       ],
       "version": "1.0.0",
-      "fingerprint": "fe14fa2f37e21fbf0bc8ced2996934517aa85ee8e66377825bdd750385cabbfb"
+      "fingerprint": "827874e82343ec9fa84e0197b72e4a464194ef2eb79a89dab557de938335cff8"
     },
     {
       "id": "openrouter",
@@ -600,7 +600,7 @@
         "额度查询"
       ],
       "version": "1.0.0",
-      "fingerprint": "d609bd31d55212a3934e30cbc25078dd43ee2d383749a5219817c501a98b12b0"
+      "fingerprint": "2e962ad29b17f688a63400256baf792d5a2154166684a708826afe613d0aa44b"
     },
     {
       "id": "ollama",
@@ -617,7 +617,7 @@
         "离线"
       ],
       "version": "1.0.0",
-      "fingerprint": "cec0a24e9dd8b92a2e40460f368e69e75dc3747889a7c76e974f8f6de586fa99"
+      "fingerprint": "79ea69923ef0bd33abcd6b47247cb2739549f060ce0049c762b29466a8692f4b"
     },
     {
       "id": "deepseek",
@@ -633,7 +633,7 @@
         "官方API"
       ],
       "version": "1.0.0",
-      "fingerprint": "f080bc6664597286fca271290f4ee1968d1105a14d209138a88272756f75e0b6"
+      "fingerprint": "74a71165d023100e1776538709b14ca4a9dfe9fb31abcdfa868caafe684b59df"
     },
     {
       "id": "google-gemini",
@@ -650,7 +650,7 @@
         "官方API"
       ],
       "version": "1.0.0",
-      "fingerprint": "4cd166454daf7ff22589795510f63b432eaa95ecf4c777fbc5001b1b78370a7b"
+      "fingerprint": "7dfd689fcde6adda271bce7b1b652b922eda1b33a47368f6c629aee71ff29a37"
     }
   ],
   "skills": [
@@ -670,20 +670,7 @@
       ]
     }
   ],
-  "mcps": [
-    {
-      "id": "local-tool-server",
-      "path": "mcps/local-tool-server.json",
-      "name": "本地 MCP 连接示例",
-      "description": "连接本机 HTTP MCP 服务。使用前填入自己的服务地址。",
-      "categories": [
-        "工程",
-        "通用"
-      ],
-      "version": "1.0.0",
-      "fingerprint": "00beb013fa1df24c54c665e677bb2056abdf158bf3981e540e40cbdbec19fc1e"
-    }
-  ],
+  "mcps": [],
   "combinations": [
     {
       "id": "release-handoff",

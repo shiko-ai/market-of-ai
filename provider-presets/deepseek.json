@@ -28,5 +28,6 @@
       "api.deepseek.com",
       "platform.deepseek.com"
     ]
-  }
+  },
+  "adapter": "deepseek"
 }

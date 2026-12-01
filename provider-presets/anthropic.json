@@ -33,5 +33,6 @@
       "console.anthropic.com",
       "statsig.anthropic.com"
     ]
-  }
+  },
+  "adapter": "anthropic"
 }

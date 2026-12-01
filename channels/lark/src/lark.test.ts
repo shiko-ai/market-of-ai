@@ -97,7 +97,7 @@ test("S-8, S-9 and long-connection rotation on domain and Secret changes", async
   assert.deepEqual([f.secret(), (await f.snapshot()).state], [undefined, "stopped"]);
 });
 
-test("non-blocking ingress, private pairing, group allowlist, deduplication and revocation", async (t) => {
+test("non-blocking private ingress, group rejection, deduplication and revocation", async (t) => {
   const f = await fixture(t);
   t.mock.timers.enable({ apis: ["Date"] });
   const pair = () => f.call<PairingSessionState>("channel.pairing.manage", { action: "start" });
@@ -111,17 +111,20 @@ test("non-blocking ingress, private pairing, group allowlist, deduplication and 
   f.emit(message("paired", "/pair " + (await pair()).code));
   await until(() => f.sent.length === 1);
   assert.equal((await f.snapshot()).pairing?.allowlist[0]?.privateChatId, privateChat);
-  await f.call("channel.bindings.upsert", { binding: { externalChatId: group, target: { kind: "secretary" } } });
+  await assert.rejects(f.call("channel.bindings.upsert", { binding: { externalChatId: group, target: { kind: "secretary" } } }), { code: "INVALID_ARGUMENT" });
+  await assert.rejects(f.call("channel.sendTest", { externalChatId: group }), { code: "FAILED_PRECONDITION" });
+  await assert.rejects(f.call("channel.deliver", { externalChatId: group, text: "group" }, main), { code: "FAILED_PRECONDITION" });
   f.emit(message("blocked", "stranger", group, outsider));
-  assert.equal(f.emit({ ...message("exists", "@_user_1 @_user_10 hello", group), mentions: [{ key: "@_user_1", openId: botId }] }), undefined);
+  f.emit(message("group_post", "group", group));
+  assert.equal(f.emit(message("exists", "hello")), undefined);
   await until(() => f.inbound.length === 1);
-  f.emit({ ...message("another", "retry", group), eventId: "event-exists" });
-  f.emit(message("duplicate", "duplicate", group));
+  f.emit({ ...message("another", "retry"), eventId: "event-exists" });
+  f.emit(message("duplicate", "duplicate"));
   f.releaseBridge();
   await until(() => f.inbound.length >= 2);
-  assert.deepEqual(f.inbound.map(({ externalMessageId, text }) => [externalMessageId, text]), [["om_exists", "@_user_10 hello"], ["om_duplicate", "duplicate"]]);
+  assert.deepEqual(f.inbound.map(({ externalMessageId, text }) => [externalMessageId, text]), [["om_exists", "hello"], ["om_duplicate", "duplicate"]]);
   await f.call("channel.pairing.manage", { action: "revoke", senderId: sender });
-  assert.deepEqual((await f.snapshot()).bindings.map((entry) => entry.externalChatId), [group]);
+  assert.deepEqual((await f.snapshot()).bindings, []);
   await assert.rejects(f.call("channel.deliver", { externalChatId: privateChat, text: "revoked" }, main), { code: "FAILED_PRECONDITION" });
 });
 
@@ -138,7 +141,7 @@ test("token refresh preserves send IDs and UTF-16 partial delivery uses reply th
   });
   const first = "a".repeat(3999), rest = "😀tail", baseUrl = "http://127.0.0.1";
   await assert.rejects(new LarkApi().sendText({ baseUrl, appId, appSecret, signal: new AbortController().signal },
-    { externalChatId: group, text: first + rest, replyToExternalId: "om_existing" }),
+    { externalChatId: privateChat, text: first + rest, replyToExternalId: "om_existing" }),
   { details: { status: 503, apiCode: 1, deliveredExternalMessageIds: ["first-id"] } });
   assert.deepEqual([grants, sent[0].uuid], [2, sent[1].uuid]);
   assert.deepEqual(sent.map(({ url, text }) => [url.split("/messages")[1], text]),

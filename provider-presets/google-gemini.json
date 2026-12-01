@@ -30,5 +30,6 @@
       "aiplatform.googleapis.com",
       "aistudio.google.com"
     ]
-  }
+  },
+  "adapter": "google-gemini"
 }

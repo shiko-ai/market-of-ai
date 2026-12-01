@@ -28,5 +28,6 @@
     "domains": [
       "openrouter.ai"
     ]
-  }
+  },
+  "adapter": "openrouter"
 }

@@ -13,8 +13,7 @@
     "常识减法",
     "快速响应"
   ],
-  "harness": "claude",
-  "model": "deepseek-v4.1-flash",
+  "harness": "claude-code-cli",
   "reasoningEffort": "max",
   "systemPrompt": "反应迅速、条理清晰、直指核心；坚持基于事实与产品目标做判断，杜绝过度设计与流程冗余，沟通简明直接。"
 }

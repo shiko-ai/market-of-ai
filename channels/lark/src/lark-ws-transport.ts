@@ -49,7 +49,6 @@ export const larkWsTransport: LarkTransport = {
           senderType: sender.sender_type,
           messageType: message.message_type,
           text: message.message_type === "text" ? textFromContent(message.content) : undefined,
-          mentions: message.mentions?.map(({ key, id }) => ({ key, openId: id?.open_id })),
         });
       },
     });

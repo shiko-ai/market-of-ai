@@ -99,8 +99,7 @@ export class TelegramService {
     const chatId = input.externalChatId;
     const beforeSend = () => {
       if (signal.aborted) throw failedPrecondition("Telegram delivery was cancelled.");
-      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(chatId)
-        || (!chatId.startsWith("-") && !this.isAllowed(chatId)))) {
+      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(chatId) || !this.isAllowed(chatId))) {
         throw failedPrecondition("Telegram delivery requires an enabled channel and an authorized binding.");
       }
     };
@@ -347,12 +346,13 @@ export class TelegramService {
   private async handleUpdate(token: string, update: TelegramUpdate, signal: AbortSignal): Promise<void> {
     const message = update.message;
     const sender = message?.from;
-    if (!message || !sender || !Number.isSafeInteger(sender.id) || sender.id <= 0) return;
+    if (!message || !sender || message.chat.type !== "private" || message.chat.id !== sender.id
+      || !Number.isSafeInteger(sender.id) || sender.id <= 0) return;
     const chatId = String(message.chat.id);
     const text = message.text?.trim();
     if (text && /^\/pair(?:\s|$)/.test(text)) {
       const code = text.slice("/pair".length).trim();
-      if (message.chat.type === "private" && code && await this.acceptPairing(code, sender, chatId, signal)) {
+      if (code && await this.acceptPairing(code, sender, chatId, signal)) {
         await this.notify(token, chatId, "配对成功，可以发送消息了。", signal);
       }
       return;

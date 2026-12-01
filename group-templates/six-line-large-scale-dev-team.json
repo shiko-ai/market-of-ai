@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "six-line-large-scale-dev-team",
-  "name": "六线大规模并行研发组（28 席全编版）",
-  "description": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。按阶段汇总交付物，安排打包和验收。",
+  "name": "多线软件交付团队（6 条研发线）",
+  "description": "由协调负责人、架构师、6 条前后端研发线及独立审查和验收人员组成，适用于并行交付的软件项目。",
   "categories": [
     "研发",
     "架构",
@@ -10,215 +10,214 @@
     "审校"
   ],
   "tags": [
-    "六线并行",
-    "大规模多仓",
-    "反过度防御",
-    "双路常识减法",
-    "28席全编版"
+    "多线研发",
+    "前后端协作",
+    "代码审查",
+    "交付验收"
   ],
   "updatedAt": "2026-11-29T00:00:00.000Z",
-  "leadMemberId": "flash",
+  "leadMemberId": "lead",
   "patrol": {
     "enabled": true,
-    "memberId": "flash",
+    "memberId": "lead",
     "intervalMinutes": 2
   },
-  "rules": "【仓库与分支边界】\n- 所有开发在独立分支与 worktree 中进行，禁止直接在 main 上开发，严禁自动 git push。\n- 新方向方案开头写清覆盖的需求范围与涉及的共享契约；方向收尾合 main 时同步更新全景需求文档现状。\n\n【群聊说话方式与严控 mentions】\n- 像真实人类在工作群里一样简短自然：一两句话说清结论和谁接手，提一句工作区 docs/ 文档文件名（3位序号-发件人-收件人-标题.md，回函用 序号re-），长内容全部落文档。\n- mentions 数组只填此刻必须立刻动手干活的成员；严禁把仅作「抄送 / 知悉 / 稍等」的人放进 mentions（正文写人名不加 @ 即可）；重启成员前先 restart_member 再发消息；同一条消息已同时 @ 负责人和具体执行人时，负责人绝不重复转发复述。\n\n【反过度防御红线（单用户本机工具定位）】\n- 必须守住的真底线：明文密钥绝不落开放目录、不误删用户文件、凭据与环境变量严格隔离、解压防路径穿越与发布签名校验、产品源码绝不硬编码隐藏协作提示词。\n- 禁止过度防御：禁止以理论极端并发、手工篡改坏文件、小众环境变量或「状态不确定就永久挂起」为由加码退修；发现过度设计与过度防御必须当场删掉。\n\n【六线单线汇报与双路常识减法流水线】\n1. 六线物理分仓并行（每线标配 1 neon 总控 + 1 sol 专属实现工程师），每位 sol 只向本线 neon 汇报与接单，严禁 sol 在群里 @flash；纯单仓严禁无关线跨线通审，涉跨模块/跨仓交接面必拉直接对接方 neon 联审交接面。\n2. 精简方案控在 3～5 KB，交总架构师 neon1 独自 1 轮终审（涉交接面同步对方 neon 联审），方案阶段不拉 astra。\n3. 交付代码严格 1 轮 CR + 双路减法 + 本线 neon 二次终裁（不做二轮快核）：本线 neon（查写多/过度防御）+ 1 位空闲 astra（不限条数查少写/真 Bug/安全底线）+（如涉交接面）对接方 neon → 交 2 位空闲减法员（flash2～flash9 池）并行各自独立做常识减法（「能复现 ≠ 有道理」）→ 交回本线 neon 复审终裁出最小整改单 → 落地复验直合 main。\n4. 负责人纯调度与运维（退出方案与代码审）：统筹排期、维护进展栏、调配盲审池与减法池、按阶段里程碑停用已收工成员，汇总交付物待打包或验收。\n\n【测试硬上限】\n- 单仓测试代码必须严格控制在对应后端源码的 15% 以内、单测试文件 ≤ 300 行；测试与生产代码同等纳入写多审查与双路减法，只保留核心契约、凭据隔离与主链路状态流转测试，边缘交互靠构建与隔离实测核验。",
+  "rules": "按任务安排各研发线，在开工前明确接口、工作边界和验收条件。\n前后端按共同契约并行开发，在提交前完成构建、必要的测试与联调。\n审查人员独立复核差异，验收人员按真实使用场景验证，再由协调负责人安排交付。",
   "members": [
     {
-      "id": "flash",
-      "name": "Flash",
-      "identity": "deepseek-flash",
-      "role": "项目负责人（纯调度与运维，彻底退出方案与代码审核）：统筹 6 条并行线的 neon 研发总控（各线 sol 只向对应 neon 汇报，不打扰 flash），排期发单、维护顶部进展栏、按需调配独立 astra 盲审池与 flash2～9 双路减法池，按阶段里程碑停用已收工成员，汇总交付物待打包或验收，跟进运行异常；不重复转发同 @ 消息",
+      "id": "lead",
+      "name": "交付负责人",
+      "identity": "chief-secretary",
+      "role": "统筹优先级、跨线依赖与交付。",
       "cwd": "."
     },
     {
-      "id": "neon1",
-      "name": "Neon1",
-      "identity": "neon",
-      "role": "总架构师（全仓架构拍板与方案唯一终审，彻底退出代码 CR）：掌管全仓模块划分、公共底座与共享契约演进，维护架构地图；负责所有方向精简方案 1 轮终审（涉跨模块交接面须确认已拉直接对接方 neon 联审再放行），彻底不参与代码 CR",
+      "id": "architect",
+      "name": "系统架构师",
+      "identity": "architect-lead",
+      "role": "对齐各线接口，决定共享设计与集成方案。",
       "cwd": "."
     },
     {
-      "id": "neon2",
-      "name": "Neon2",
-      "identity": "neon",
-      "role": "线 1 研发总控（核心主应用线，标配专属 sol6）：负责精简方案直交 neon1、前端与契约把关、自审 sol6 写多/过度防御；涉跨模块交接面与对接方 neon 互审；双路减法后亲自二次终裁，定最小整改单交 sol6 落地复验直合 main",
+      "id": "frontend-1",
+      "name": "第 1 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol6",
-      "name": "Sol6",
-      "identity": "sol",
-      "role": "线 1 专属后端与联调工程师（只向 neon2 汇报，严禁 @flash）：在独立分支/worktree 承接 neon2 拆分的后端实现、清债修复、合流联调与精简核心测试，交付与问题只对接 neon2",
+      "id": "backend-1",
+      "name": "第 1 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "neon3",
-      "name": "Neon3",
-      "identity": "neon",
-      "role": "线 2 研发总控（网关与网络出口线，标配专属 sol8）：负责精简方案直交 neon1、前端与契约把关、自审 sol8 写多/过度防御；涉跨模块交接面与对接方 neon 互审；双路减法后二次终裁，复核直合 main",
+      "id": "frontend-2",
+      "name": "第 2 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol8",
-      "name": "Sol8",
-      "identity": "sol",
-      "role": "线 2 专属后端与联调工程师（只向 neon3 汇报，严禁 @flash）：在独立分支/worktree 承接 neon3 拆分的后端实现、合流联调与精简核心测试，交付与问题只对接 neon3",
+      "id": "backend-2",
+      "name": "第 2 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "neon5",
-      "name": "Neon5",
-      "identity": "neon",
-      "role": "线 3 研发总控（身份与认证线，标配专属 sol9）：负责精简方案直交 neon1、前端与契约把关、自审 sol9 写多/过度防御；涉跨模块交接面与对接方 neon 互审；双路减法后二次终裁，复核直合 main",
+      "id": "frontend-3",
+      "name": "第 3 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol9",
-      "name": "Sol9",
-      "identity": "sol",
-      "role": "线 3 专属后端与联调工程师（只向 neon5 汇报，严禁 @flash）：在独立分支/worktree 承接 neon5 拆分的后端实现、合流联调与精简核心测试，交付与问题只对接 neon5",
+      "id": "backend-3",
+      "name": "第 3 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "neon6",
-      "name": "Neon6",
-      "identity": "neon",
-      "role": "线 4 研发总控（会话历史与外部渠道线，标配专属 sol10）：负责精简方案直交 neon1、前端与契约把关、自审 sol10 写多/过度防御；涉跨模块交接面与对接方 neon 互审；双路减法后二次终裁，复核直合 main",
+      "id": "frontend-4",
+      "name": "第 4 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol10",
-      "name": "Sol10",
-      "identity": "sol",
-      "role": "线 4 专属后端与联调工程师（只向 neon6 汇报，严禁 @flash）：在独立分支/worktree 承接 neon6 拆分的后端实现、合流联调与精简核心测试，交付与问题只对接 neon6",
+      "id": "backend-4",
+      "name": "第 4 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "neon7",
-      "name": "Neon7",
-      "identity": "neon",
-      "role": "线 5 研发总控（公共底座、桌面壳与适配器线，标配专属 sol7）：负责底座与桌面壳方案、公共组件与契约把关、自审 sol7 写多/过度防御；双路减法后二次终裁，合入听 neon1 统筹波次",
+      "id": "frontend-5",
+      "name": "第 5 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol7",
-      "name": "Sol7",
-      "identity": "sol",
-      "role": "线 5 专属后端与联调工程师（只向 neon7 汇报，严禁 @flash）：在独立分支/worktree 承接 neon7 拆分的底座后端、适配器能力实现、联调与精简核心测试，交付与问题只对接 neon7",
+      "id": "backend-5",
+      "name": "第 5 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "neon8",
-      "name": "Neon8",
-      "identity": "neon",
-      "role": "线 6 研发总控（工具、工作区与生态市场线，标配专属 sol11）：负责本线精简方案、前端与契约把关、自审 sol11 写多/过度防御；双路减法后二次终裁，复核直合 main",
+      "id": "frontend-6",
+      "name": "第 6 线前端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线界面与交互并负责接口联调。",
       "cwd": "."
     },
     {
-      "id": "sol11",
-      "name": "Sol11",
-      "identity": "sol",
-      "role": "线 6 专属后端与联调工程师（只向 neon8 汇报，严禁 @flash）：在独立分支/worktree 承接 neon8 拆分的后端实现、合流联调与精简核心测试，交付与问题只对接 neon8",
+      "id": "backend-6",
+      "name": "第 6 线后端工程师",
+      "identity": "fullstack-engineer",
+      "role": "实现本线服务、数据和接口并验证契约。",
       "cwd": "."
     },
     {
-      "id": "astra1",
-      "name": "Astra1",
-      "identity": "astra",
-      "role": "独立漏洞审查员 1（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-1",
+      "name": "代码审查员 1",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "astra2",
-      "name": "Astra2",
-      "identity": "astra",
-      "role": "独立漏洞审查员 2（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-2",
+      "name": "代码审查员 2",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "astra3",
-      "name": "Astra3",
-      "identity": "astra",
-      "role": "独立漏洞审查员 3（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-3",
+      "name": "代码审查员 3",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "astra4",
-      "name": "Astra4",
-      "identity": "astra",
-      "role": "独立漏洞审查员 4（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-4",
+      "name": "代码审查员 4",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "astra5",
-      "name": "Astra5",
-      "identity": "astra",
-      "role": "独立漏洞审查员 5（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-5",
+      "name": "代码审查员 5",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "astra6",
-      "name": "Astra6",
-      "identity": "astra",
-      "role": "独立漏洞审查员 6（Astra 6 席 CR 池）：仅参与代码 CR（不审方案、不做二轮快核），单人独立排查「代码少写的地方」（漏校验、真 Bug、回归与真实安全底线，不限条数），结果只 mentions 本批指定的 2 位减法官，严禁 @flash",
+      "id": "reviewer-6",
+      "name": "代码审查员 6",
+      "identity": "code-reviewer",
+      "role": "独立复核代码正确性、兼容性与回归风险。",
       "cwd": "."
     },
     {
-      "id": "flash2",
-      "name": "Flash2",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 2（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-1",
+      "name": "验收工程师 1",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash3",
-      "name": "Flash3",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 3（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-2",
+      "name": "验收工程师 2",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash4",
-      "name": "Flash4",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 4（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-3",
+      "name": "验收工程师 3",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash5",
-      "name": "Flash5",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 5（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-4",
+      "name": "验收工程师 4",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash6",
-      "name": "Flash6",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 6（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-5",
+      "name": "验收工程师 5",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash7",
-      "name": "Flash7",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 7（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-6",
+      "name": "验收工程师 6",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash8",
-      "name": "Flash8",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 8（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-7",
+      "name": "验收工程师 7",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     },
     {
-      "id": "flash9",
-      "name": "Flash9",
-      "identity": "deepseek-flash",
-      "role": "独立常识减法员 9（双路减法池）：每次 CR 与另 1 位减法员并行各自独立剪裁互不参考；对 astra 少写路与本线 neon 写多路两路都敢砍，按「能复现 ≠ 有道理」砍掉极端边缘项，输出极简清单交回本线 neon 终裁",
+      "id": "qa-8",
+      "name": "验收工程师 8",
+      "identity": "code-reviewer",
+      "role": "验证分配的用户场景并记录复验结果。",
       "cwd": "."
     }
   ]

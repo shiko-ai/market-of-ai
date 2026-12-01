@@ -225,8 +225,7 @@ export class LineService {
     const signal = this.activity.signal;
     const { externalChatId, text, replyToExternalId } = input;
     const prepare = () => this.withConfig(() => {
-      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(externalChatId)
-        || (externalChatId.startsWith("U") && !this.findSender(externalChatId)))) {
+      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(externalChatId) || !this.findSender(externalChatId))) {
         throw failedPrecondition("发送需要已启用的 LINE 渠道及已授权的路由绑定。");
       }
       return this.authorize(signal);
@@ -387,14 +386,13 @@ export class LineService {
     const command = text?.match(/^\/pair(?:\s+(.*))?$/s);
     if (command) {
       const code = command[1];
-      if (source.type === "user" && code && /^\d{6}$/.test(code)) await this.pair(event, code, signal);
+      if (code && /^\d{6}$/.test(code)) await this.pair(event, code, signal);
       return;
     }
 
-    const { userId } = source;
-    const chatId = source.type === "group" ? source.groupId : source.type === "room" ? source.roomId : userId;
+    const { userId: chatId } = source;
     const route = await this.withConfig(() => {
-      const sender = this.findSender(userId);
+      const sender = this.findSender(chatId);
       if (signal.aborted || !sender) return;
       return { sender, binding: this.findBinding(chatId) };
     });
@@ -409,7 +407,7 @@ export class LineService {
     if (!this.hasBridge()) return this.notify(event, chatId, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
       await this.callBridge("channelBridge.inbound", {
-          accountId: this.account.accountId, externalChatId: chatId, externalMessageId: message.id, senderId: userId, senderName: route.sender.displayName,
+        accountId: this.account.accountId, externalChatId: chatId, externalMessageId: message.id, senderId: chatId, senderName: route.sender.displayName,
         text, target: route.binding.target,
       });
     } catch (error) {

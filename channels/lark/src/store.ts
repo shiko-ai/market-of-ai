@@ -19,7 +19,10 @@ export const configSchema = z.looseObject({
   appId: larkAppIdSchema.optional(),
   allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.openId)),
   bindings: legacyBindings(z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId))),
-});
+}).transform(config => ({
+  ...config,
+  bindings: config.bindings.filter(binding => config.allowedSenders.some(sender => sender.privateChatId === binding.externalChatId)),
+}));
 
 export class LarkStore {
   constructor(private readonly vault: ChannelVault) {}

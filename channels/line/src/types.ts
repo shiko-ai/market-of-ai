@@ -7,7 +7,6 @@ export type {
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 export const LINE_USER_ID_RE = /^U[0-9a-fA-F]{32}$/;
-export const LINE_CHAT_ID_RE = /^[UCR][0-9a-fA-F]{32}$/;
 export const LINE_MESSAGE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 export const DEFAULT_WEBHOOK_PORT = 18791;
@@ -17,11 +16,6 @@ export const lineUserIdSchema = z
   .string()
   .trim()
   .regex(LINE_USER_ID_RE, "LINE User ID must start with U followed by 32 hex characters.");
-
-export const lineChatIdSchema = z
-  .string()
-  .trim()
-  .regex(LINE_CHAT_ID_RE, "LINE Chat ID must start with U (user), C (group), or R (room) followed by 32 hex characters.");
 
 export const webhookPortSchema = z
   .number()
@@ -62,12 +56,12 @@ export const lineWebhookConfigSchema = z.object({
 export type LineWebhookConfig = z.infer<typeof lineWebhookConfigSchema>;
 
 export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(lineChatIdSchema, "LINE chat IDs must be unique.");
+  channelBindingSchemas(lineUserIdSchema, "LINE chat IDs must be unique.");
 export type ChannelBinding = z.output<typeof channelBindingSchema>;
 export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
 
 export const channelDeliverInputSchema = z.object({
-  externalChatId: lineChatIdSchema,
+  externalChatId: lineUserIdSchema,
   text: z.string().trim().min(1, "Message text is required.").max(64_000),
   replyToExternalId: z.string().trim().regex(LINE_MESSAGE_ID_RE, "Invalid LINE message ID.").optional(),
 });
@@ -137,6 +131,6 @@ export const pairingManageInputSchema = channelPairingInputSchema({
 });
 
 export const sendTestInputSchema = z.object({
-  externalChatId: lineChatIdSchema,
+  externalChatId: lineUserIdSchema,
   text: z.string().trim().min(1).max(2000).optional(),
 });

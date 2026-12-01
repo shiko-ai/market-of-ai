@@ -30,5 +30,6 @@
       "auth.openai.com",
       "chatgpt.com"
     ]
-  }
+  },
+  "adapter": "openai"
 }

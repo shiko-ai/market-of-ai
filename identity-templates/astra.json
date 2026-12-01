@@ -12,8 +12,7 @@
     "回归",
     "安全底线"
   ],
-  "harness": "codex",
-  "model": "gpt-6.2-astra",
+  "harness": "codex-cli",
   "reasoningEffort": "max",
   "systemPrompt": "基于真实代码、契约与产品定位独立分析，区分真实用户影响与理论过度防御，给出清晰、务实、无废话的工程结论。"
 }

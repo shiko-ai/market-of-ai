@@ -99,7 +99,7 @@ test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
   assert.equal((await f.snapshot()).state, "stopped");
 });
 
-test("signed Webhook acknowledges, enforces pairing and group allowlist, and deduplicates", async (t) => {
+test("signed Webhook enforces private pairing, rejects groups and deduplicates", async (t) => {
   const f = await fixture(t);
   await until(async () => (await f.snapshot()).state === "connected");
   assert.deepEqual(await (await f.webhook([])).json(), {});
@@ -117,9 +117,11 @@ test("signed Webhook acknowledges, enforces pairing and group allowlist, and ded
   await f.webhook([message("pair", "/pair " + (await pair()).code)]);
   await until(() => f.replies.includes("pair"));
   assert.equal((await f.snapshot()).bindings[0]?.target.kind, "secretary");
-  await f.call("channel.bindings.upsert", { binding: { externalChatId: groupId, target: { kind: "secretary" } } });
-  await f.webhook([message("blocked", "group", true, stranger), message("exists", "group", true),
-    message("exists", "repeat", true), message("duplicate", "group", true), message("last", "group", true)]);
+  await assert.rejects(f.call("channel.bindings.upsert", { binding: { externalChatId: groupId, target: { kind: "secretary" } } }), { code: "INVALID_ARGUMENT" });
+  await assert.rejects(f.call("channel.sendTest", { externalChatId: groupId }), { code: "INVALID_ARGUMENT" });
+  await assert.rejects(f.call("channel.deliver", { externalChatId: groupId, text: "group" }, main), { code: "INVALID_ARGUMENT" });
+  await f.webhook([message("blocked", "group", true), message("stranger", "private", false, stranger), message("exists", "private"),
+    message("exists", "repeat"), message("duplicate", "private"), message("last", "private")]);
   await until(() => f.inbound.includes("last"));
   assert.deepEqual(f.inbound, ["exists", "duplicate", "last"]);
   await assert.rejects(f.call("channel.auth.action", { action: "webhookSync" }), { code: "FAILED_PRECONDITION" });

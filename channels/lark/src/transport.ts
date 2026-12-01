@@ -10,7 +10,6 @@ export interface LarkInboundMessage {
   senderType: string;
   messageType: string;
   text?: string;
-  mentions?: Array<{ key: string; openId?: string }>;
 }
 
 export interface LarkConnectionOptions {
