@@ -1,0 +1,11 @@
+{
+  "specVersion": "1",
+  "id": "balanced-coding-group",
+  "name": "编程模型组",
+  "description": "按优先级在两个已配置的供应商网关之间切换。",
+  "categories": ["模型网关", "研发"],
+  "entryKind": "group",
+  "protocol": "openai-chat",
+  "strategy": "priority",
+  "routes": [{ "gatewayId": "openai" }, { "gatewayId": "openrouter" }]
+}

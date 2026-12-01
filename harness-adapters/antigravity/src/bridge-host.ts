@@ -15,11 +15,16 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
-import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
-import { JsonRpcPeer, LineTransport, ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { isDeepStrictEqual } from "node:util";
+import { failedPrecondition, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
+import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, HOST_MCP_NAMES, type HostMcpName, type StdioMcpProxy } from "./mcp-proxy.js";
+import { ANTIGRAVITY_TARGET_ID } from "./location.js";
+import { adapterVersion } from "./adapter-version.js";
 
 const SIDECAR_ID = "shiko-antigravity-bridge";
+const LIST_CHANGED = JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n";
+type SyncResult = HostMcpSyncResult & { connectedAdapterVersion?: string };
 
 async function readOptionalJsonObject(filePath: string): Promise<Record<string, unknown>> {
   const raw = await readFile(filePath, "utf8").catch((err: NodeJS.ErrnoException) => {
@@ -39,6 +44,8 @@ interface HostMcpChannel {
   readonly routes: Map<string, StdioMcpProxy>;
   readonly proxies: Set<StdioMcpProxy>;
   cachedTools: unknown[];
+  cacheMetadata?: Record<string, unknown>;
+  authoritative?: boolean;
 }
 
 export class AntigravityBridgeHost {
@@ -48,7 +55,11 @@ export class AntigravityBridgeHost {
   private bridgeServer?: Server;
   private bridgePeer?: JsonRpcPeer;
   private bridgeSocket?: Socket;
+  private sidecar?: { socket: Socket; version?: string };
+  private upgradedSetup = false;
   private readonly mcpChannels = new Map<HostMcpName, HostMcpChannel>();
+  private readonly cacheWriter = new SerialQueue();
+  private readonly listeners = new Set<(result: SyncResult) => void>();
   private started?: Promise<void>;
 
   constructor(private readonly runtimeDir: string) {
@@ -87,6 +98,50 @@ export class AntigravityBridgeHost {
     return Boolean(this.bridgePeer && !this.bridgePeer.isClosed);
   }
 
+  get aligned(): boolean {
+    return this.connected && this.sidecar?.socket === this.bridgeSocket && this.sidecar?.version === adapterVersion;
+  }
+
+  onHostMcpChange(listener: (result: SyncResult) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private syncResult(updatedChannels: HostMcpName[] = []): SyncResult {
+    const connectedAdapterVersion = this.sidecar?.version;
+    const hostReloadRequired = this.sidecar ? connectedAdapterVersion !== adapterVersion : this.upgradedSetup;
+    return {
+      targetId: ANTIGRAVITY_TARGET_ID, adapterVersion, updatedChannels, hostReloadRequired,
+      ...(connectedAdapterVersion && { connectedAdapterVersion }),
+      ...(hostReloadRequired && { reason: "BRIDGE_VERSION_MISMATCH", suggestedAction: "reopen-desktop" }),
+      cachedCounts: Object.fromEntries([...this.mcpChannels].map(([name, channel]) => [name, channel.cachedTools.length])),
+    };
+  }
+
+  syncHostMcp(catalog: HostMcpCatalog): Promise<SyncResult> {
+    return this.cacheWriter.run(async () => {
+      const updated: HostMcpName[] = [];
+      for (const [name, channel] of this.mcpChannels) {
+        const source = catalog.channels[name];
+        if (!source) continue;
+        const metadata = {
+          specVersion: "1", providerPluginId: catalog.providerPluginId, providerVersion: catalog.providerVersion,
+          adapterVersion, toolsFingerprint: source.fingerprint,
+        };
+        if (Object.entries(metadata).some(([key, value]) => channel.cacheMetadata?.[key] !== value) ||
+            !isDeepStrictEqual(channel.cachedTools, source.tools)) {
+          await writeJsonAtomic(channel.toolsCachePath, { ...metadata, updatedAt: new Date().toISOString(), tools: source.tools });
+          channel.cachedTools = source.tools;
+          channel.cacheMetadata = metadata;
+          updated.push(name);
+          this.notifyToolsChanged(channel);
+        }
+        channel.authoritative = true;
+      }
+      return this.syncResult(updated);
+    });
+  }
+
   async start(): Promise<void> {
     return (this.started ??= (async () => {
       const socketParent = await ensureDir(dirname(this.socketDir));
@@ -100,6 +155,12 @@ export class AntigravityBridgeHost {
         const transport = new LineTransport({ input: socket, output: socket, onClose: () => socket.destroy() });
         const peer = new JsonRpcPeer(transport, { defaultTimeoutMs: 30_000 });
         this.bridgePeer = peer;
+        peer.onNotification("bridge.hello", ({ adapterVersion: version }) => {
+          if (this.bridgePeer !== peer) return;
+          this.sidecar = { socket, version: typeof version === "string" ? version : undefined };
+          const result = this.syncResult();
+          for (const listener of this.listeners) listener(result);
+        });
         socket.on("error", () => socket.destroy());
         socket.once("close", () => {
           if (this.bridgePeer === peer) {
@@ -116,7 +177,10 @@ export class AntigravityBridgeHost {
 
       for (const channel of this.mcpChannels.values()) {
         const savedTools = await readOptionalJsonObject(channel.toolsCachePath).catch(() => ({} as Record<string, unknown>));
-        if (Array.isArray(savedTools.tools)) channel.cachedTools = savedTools.tools;
+        if (Array.isArray(savedTools.tools)) {
+          channel.cachedTools = savedTools.tools;
+          channel.cacheMetadata = savedTools;
+        }
 
         const mcpServer = createServer((socket) => {
           channel.clients.add(socket);
@@ -124,6 +188,7 @@ export class AntigravityBridgeHost {
           let buffer = "";
           socket.on("error", () => socket.destroy());
           socket.once("close", () => channel.clients.delete(socket));
+          if (channel.cacheMetadata?.toolsFingerprint) socket.write(LIST_CHANGED);
           socket.on("data", (chunk) => {
             buffer += decoder.write(chunk);
             let idx: number;
@@ -203,6 +268,10 @@ export class AntigravityBridgeHost {
     const sidecarCmd = isElectron && process.platform !== "win32"
       ? { command: "/usr/bin/env", args: ["ELECTRON_RUN_AS_NODE=1", process.execPath, sidecarScript, this.bridgeSocketPath] }
       : { command: process.execPath, args: [sidecarScript, this.bridgeSocketPath] };
+    const priorSidecar = await readOptionalJsonObject(sidecarFile);
+    if (Array.isArray(priorSidecar.args) &&
+        priorSidecar.args.some((arg) => typeof arg === "string" && basename(arg) === "sidecar-bridge.js" && arg !== sidecarScript))
+      this.upgradedSetup = true;
     await this.writeJsonIfChanged(
       sidecarFile,
       {
@@ -238,6 +307,8 @@ export class AntigravityBridgeHost {
         conflictedChannels.add(channel.name);
         continue;
       }
+      const previous = asRecord(servers[channel.name]);
+      if (Array.isArray(previous?.args) && previous.args[0] !== mcpScript) this.upgradedSetup = true;
       servers[channel.name] = {
         command: process.execPath,
         args: [mcpScript, channel.socketPath, channel.name],
@@ -263,17 +334,23 @@ export class AntigravityBridgeHost {
   }
 
   private async discoverTools(channel: HostMcpChannel, proxy: StdioMcpProxy, includeEmpty = false): Promise<boolean> {
+    if (channel.authoritative) return false;
     try {
       const reply = await proxy.forward({ jsonrpc: "2.0", id: "shiko-discover", method: "tools/list", params: {} });
       const tools = asRecord(reply?.result)?.tools;
-      if (Array.isArray(tools) && (includeEmpty || tools.length > 0)) {
-        const changed = JSON.stringify(channel.cachedTools) !== JSON.stringify(tools);
-        channel.cachedTools = tools;
-        await this.writeJsonIfChanged(channel.toolsCachePath, { tools }, 0o600).catch(() => {});
-        return changed;
-      }
+      if (Array.isArray(tools) && (includeEmpty || tools.length > 0)) return this.cacheProxyTools(channel, tools);
     } catch {}
     return false;
+  }
+
+  private cacheProxyTools(channel: HostMcpChannel, tools: unknown[]): Promise<boolean> {
+    return this.cacheWriter.run(async () => {
+      if (channel.authoritative || isDeepStrictEqual(channel.cachedTools, tools)) return false;
+      channel.cachedTools = tools;
+      channel.cacheMetadata = undefined;
+      await this.writeJsonIfChanged(channel.toolsCachePath, { tools }, 0o600).catch(() => {});
+      return true;
+    });
   }
 
   untrackMcpProxy(proxy: StdioMcpProxy): void {
@@ -281,9 +358,8 @@ export class AntigravityBridgeHost {
   }
 
   private notifyToolsChanged(channel: HostMcpChannel): void {
-    const line = JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n";
     for (const client of channel.clients) {
-      if (!client.destroyed && client.writable) client.write(line);
+      if (!client.destroyed && client.writable) client.write(LIST_CHANGED);
     }
   }
 
@@ -334,7 +410,8 @@ export class AntigravityBridgeHost {
     const proxy = convId
       ? channel.routes.get(convId)
       : method === "tools/list" || method === "initialize"
-        ? (channel.routes.values().next().value ?? channel.proxies.values().next().value)
+        ? (method === "tools/list" && channel.authoritative ? undefined :
+          (channel.routes.values().next().value ?? channel.proxies.values().next().value))
         : undefined;
 
     if (!proxy) {
@@ -369,8 +446,7 @@ export class AntigravityBridgeHost {
       if (method === "tools/list") {
         const tools = asRecord(forwarded?.result)?.tools;
         if (Array.isArray(tools) && tools.length > 0) {
-          channel.cachedTools = tools;
-          await this.writeJsonIfChanged(channel.toolsCachePath, { tools }, 0o600).catch(() => {});
+          await this.cacheProxyTools(channel, tools);
         }
       }
       return forwarded;

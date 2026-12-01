@@ -1,0 +1,9 @@
+{
+  "specVersion": "1",
+  "id": "local-tool-server",
+  "name": "本地 MCP 连接示例",
+  "description": "连接本机 HTTP MCP 服务。使用前填入自己的服务地址。",
+  "categories": ["工程", "通用"],
+  "type": "http",
+  "url": "http://127.0.0.1:8080/mcp"
+}

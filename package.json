@@ -8,6 +8,6 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "check:boundaries": "pnpm -r --if-present check:boundaries"
+    "check:boundaries": "node scripts/sync-catalog.mjs && pnpm -r --if-present check:boundaries"
   }
 }

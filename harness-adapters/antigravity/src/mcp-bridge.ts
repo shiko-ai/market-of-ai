@@ -12,7 +12,7 @@ if (!socketPath) {
 let activeSocket: Socket | undefined;
 let connecting: Promise<Socket | undefined> | undefined;
 let stdinClosed = false;
-let returnedEmptyTools = false;
+let needsListChanged = false;
 
 function openSocket(): Promise<Socket | undefined> {
   if (activeSocket && !activeSocket.destroyed && activeSocket.writable) return Promise.resolve(activeSocket);
@@ -34,8 +34,8 @@ function openSocket(): Promise<Socket | undefined> {
     socket.once("connect", () => {
       clearTimeout(timer);
       activeSocket = socket;
-      if (returnedEmptyTools) {
-        returnedEmptyTools = false;
+      if (needsListChanged) {
+        needsListChanged = false;
         process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n");
       }
       settle(socket);
@@ -51,7 +51,10 @@ function openSocket(): Promise<Socket | undefined> {
     });
     const onDown = () => {
       clearTimeout(timer);
-      if (activeSocket === socket) activeSocket = undefined;
+      if (activeSocket === socket) {
+        activeSocket = undefined;
+        needsListChanged = true;
+      }
       settle(undefined);
     };
     socket.once("error", onDown);
@@ -74,7 +77,7 @@ function fallbackResponse(rpc: Record<string, unknown>): Record<string, unknown>
     };
   }
   if (rpc.method === "tools/list") {
-    returnedEmptyTools = true;
+    needsListChanged = true;
     return { jsonrpc: "2.0", id, result: { tools: [] } };
   }
   if (rpc.method === "ping") {

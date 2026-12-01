@@ -11,9 +11,12 @@
     "设计",
     "产品",
     "审校",
+    "运维",
+    "测试",
+    "模型网关",
     "外部渠道",
     "Harness 适配器",
-    "模型网关"
+    "通用"
   ],
   "channels": [
     {
@@ -142,7 +145,9 @@
         "实截图验收",
         "双路常识减法",
         "17席实战版"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "e8b535642fe1ab762a5383cb4e18745f90630b6f45adf4eacdc41354dc56131e"
     },
     {
       "id": "six-line-large-scale-dev-team",
@@ -161,7 +166,9 @@
         "反过度防御",
         "双路常识减法",
         "28席全编版"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "71fdc9416aba558ccea69b8376781a5abee4d3b26ee7bf036e34008b837ee47d"
     },
     {
       "id": "software-delivery-team",
@@ -175,7 +182,9 @@
       "tags": [
         "软件交付",
         "代码审查"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "a78cefeccb50ed5e6a3b83f1bc370aa4f2d6c80be43639169a3bccbf0509ff7b"
     },
     {
       "id": "research-editorial-team",
@@ -190,7 +199,9 @@
       "tags": [
         "调研",
         "编辑"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "0b32c35ea0f6e6d1cd75fda013d7ce7d675fd4fcdf14b9f8e83e215bd14a1bf3"
     },
     {
       "id": "product-design-trio",
@@ -205,7 +216,9 @@
       "tags": [
         "产品设计",
         "交互"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "f510f1fa4aa8663737b4ca72909e7dbd34114d834c454c3543e520977da3c857"
     },
     {
       "id": "solo-assistant-studio",
@@ -219,7 +232,9 @@
       "tags": [
         "个人工作室",
         "任务管理"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "6f44a5e03118ab8d13eb7620f888286ad0d88f0f2ea6cdaa0a7792a393f3345b"
     }
   ],
   "identityTemplates": [
@@ -239,7 +254,9 @@
         "架构",
         "前端",
         "终裁"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "0a350fa73f5bb724747d837fb8153a5d370f0fae39e4f3b4c8282bfa7a2b9f7b"
     },
     {
       "id": "sol",
@@ -254,7 +271,9 @@
         "后端",
         "契约",
         "联调测试"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "8dc85e9da71082d1f57a37d15e27a8eeccd477af7b4342176a84cb4f5a0b1a3e"
     },
     {
       "id": "astra",
@@ -269,7 +288,9 @@
         "代码盲审",
         "回归",
         "安全底线"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "8c7db3620e3331b2fb7a15074e140d16de11be525eac669c13a65300f16e512a"
     },
     {
       "id": "deepseek-flash",
@@ -285,7 +306,9 @@
         "排期调度",
         "常识减法",
         "快速响应"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "fe73d83b2407ee11efc43c6fcfea0dc605f28c5cfe4b15344ae29f459c08f946"
     },
     {
       "id": "chief-secretary",
@@ -299,7 +322,9 @@
       "tags": [
         "委托",
         "交接"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "d5ae709396ac0260b9332450c69fab7717a176cff678b0f2f763efe09a96cec5"
     },
     {
       "id": "project-historian",
@@ -313,7 +338,9 @@
       "tags": [
         "决策记录",
         "交接"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "4be793a2a52f36524095d93c0f02126981ce3cfe138c5c9b1feb420b856148af"
     },
     {
       "id": "architect-lead",
@@ -327,7 +354,9 @@
       "tags": [
         "技术方案",
         "契约"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "b42ad58a999d020cd591d4e0ff3fe1a6ea2d5c800add260f106b47cc5589b3db"
     },
     {
       "id": "fullstack-engineer",
@@ -341,7 +370,9 @@
       "tags": [
         "实现",
         "验证"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "15625336e7ba331e55ba907a42eb37e3d20da59fdf29862ff31780cbd98556b8"
     },
     {
       "id": "product-designer",
@@ -355,7 +386,9 @@
       "tags": [
         "交互",
         "视觉"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "6176ba40c72e9563ffbededaf51ece32dba2f1f992ef4429d34ac0f140c593f8"
     },
     {
       "id": "code-reviewer",
@@ -369,7 +402,9 @@
       "tags": [
         "代码审查",
         "回归"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "7c8333891648ee6fd2a2b191c6827ec8ff9345c55bbef266ad45a99ff2928859"
     }
   ],
   "secretaryTemplates": [
@@ -385,7 +420,9 @@
       "tags": [
         "任务管理",
         "交接"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "03f2d5fcf8c9a8778e24a7e958549b6c33441c07475d7eee80a7f0ada078d9ef"
     },
     {
       "id": "research-curator",
@@ -399,7 +436,9 @@
       "tags": [
         "调研",
         "来源"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "2191a6a8d22cd7d0d684b005f24560990ef7716659030f70f7613ed0bd8d2634"
     },
     {
       "id": "warm-companion",
@@ -412,7 +451,9 @@
       "tags": [
         "日常记录",
         "个人计划"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "88942a7ae920cff269d5371e236ddd25b07c1d660d6a4c728ad077b7b57d976a"
     },
     {
       "id": "ops-sentinel",
@@ -426,7 +467,9 @@
       "tags": [
         "运行值守",
         "事件管理"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "d87f003244644d711f1b7716776d5e6b598a490b8603d45155aba056701b60bc"
     }
   ],
   "harnessAdapters": [
@@ -505,7 +548,9 @@
         "OpenAI兼容",
         "中转站",
         "通用"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "860a400005f541ec0555ddd96a37279d0c655750ed4cf867a236b4f04c4b4699"
     },
     {
       "id": "openai",
@@ -519,7 +564,9 @@
       "tags": [
         "OpenAI",
         "官方API"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "5c896d6fb1798ce3d968fdf10782d26b121961e2c6d42f63c1e76b401f8b03d5"
     },
     {
       "id": "anthropic",
@@ -534,7 +581,9 @@
         "Anthropic",
         "Claude",
         "官方API"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "fe14fa2f37e21fbf0bc8ced2996934517aa85ee8e66377825bdd750385cabbfb"
     },
     {
       "id": "openrouter",
@@ -549,7 +598,9 @@
         "OpenRouter",
         "聚合路由",
         "额度查询"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "d609bd31d55212a3934e30cbc25078dd43ee2d383749a5219817c501a98b12b0"
     },
     {
       "id": "ollama",
@@ -564,7 +615,9 @@
         "Ollama",
         "本地模型",
         "离线"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "cec0a24e9dd8b92a2e40460f368e69e75dc3747889a7c76e974f8f6de586fa99"
     },
     {
       "id": "deepseek",
@@ -578,7 +631,9 @@
       "tags": [
         "DeepSeek",
         "官方API"
-      ]
+      ],
+      "version": "1.0.0",
+      "fingerprint": "f080bc6664597286fca271290f4ee1968d1105a14d209138a88272756f75e0b6"
     },
     {
       "id": "google-gemini",
@@ -593,7 +648,68 @@
         "Google",
         "Gemini",
         "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "4cd166454daf7ff22589795510f63b432eaa95ecf4c777fbc5001b1b78370a7b"
+    }
+  ],
+  "skills": [
+    {
+      "id": "release-handoff",
+      "path": "skills/release-handoff",
+      "name": "发布交接",
+      "description": "整理发布交接中的版本、验证记录和待办。",
+      "categories": [
+        "工程",
+        "协作管理"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "4a816d0bc6e8567ca7ac4c70607fbbca79a6f73c93bc4c083eb2e483bece6eab",
+      "files": [
+        "SKILL.md"
       ]
+    }
+  ],
+  "mcps": [
+    {
+      "id": "local-tool-server",
+      "path": "mcps/local-tool-server.json",
+      "name": "本地 MCP 连接示例",
+      "description": "连接本机 HTTP MCP 服务。使用前填入自己的服务地址。",
+      "categories": [
+        "工程",
+        "通用"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "00beb013fa1df24c54c665e677bb2056abdf158bf3981e540e40cbdbec19fc1e"
+    }
+  ],
+  "combinations": [
+    {
+      "id": "release-handoff",
+      "path": "combinations/release-handoff.json",
+      "name": "发布交接组合",
+      "description": "使用发布交接 Skill 整理发布材料。",
+      "categories": [
+        "工程",
+        "协作管理"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "3e145f2c0ebcc7e6e2e18d4b921c899f3c34fc51acb13f1e7d465b30726931b9"
+    }
+  ],
+  "gatewayGroups": [
+    {
+      "id": "balanced-coding-group",
+      "path": "gateway-groups/balanced-coding-group.json",
+      "name": "编程模型组",
+      "description": "按优先级在两个已配置的供应商网关之间切换。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "3a102d25eefcb793459c7c20e5afee324931b497af24f50b959c4b69650cddc5"
     }
   ]
 }

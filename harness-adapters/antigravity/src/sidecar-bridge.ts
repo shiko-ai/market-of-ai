@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
 
 import { readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { adapterVersion } from "./adapter-version.js";
 
 const socketPath = process.argv[2];
 if (!socketPath) {
@@ -54,6 +55,7 @@ async function resolveAgentApi(): Promise<string> {
 function bindHandlers(peer: JsonRpcPeer): void {
   peer.onRequest("bridge.ping", () => ({
     ok: true,
+    adapterVersion,
     hasServer: Boolean(process.env.ANTIGRAVITY_LS_ADDRESS),
     antigravityEnvKeys: Object.keys(process.env).filter((k) => k.startsWith("ANTIGRAVITY_")).sort(),
   }));
@@ -126,7 +128,7 @@ while (!stopped) {
       const transport = new LineTransport({ input: socket, output: socket, onClose: finish });
       const peer = new JsonRpcPeer(transport);
       bindHandlers(peer);
-      peer.notify("bridge.hello", { pid: process.pid });
+      peer.notify("bridge.hello", { pid: process.pid, adapterVersion });
     });
     socket.once("error", finish);
     socket.once("close", finish);

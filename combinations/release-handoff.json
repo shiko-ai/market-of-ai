@@ -1,0 +1,8 @@
+{
+  "specVersion": "1",
+  "id": "release-handoff",
+  "name": "发布交接组合",
+  "description": "使用发布交接 Skill 整理发布材料。",
+  "categories": ["工程", "协作管理"],
+  "items": [{ "kind": "skill", "id": "release-handoff" }]
+}
