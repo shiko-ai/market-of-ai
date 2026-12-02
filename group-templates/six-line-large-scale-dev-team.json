@@ -28,6 +28,7 @@
       "id": "lead",
       "name": "交付负责人",
       "identity": "chief-secretary",
+      "tools": [{ "kind": "skill", "id": "shiko-group-lead" }],
       "role": "统筹优先级、跨线依赖与交付。",
       "cwd": "."
     },

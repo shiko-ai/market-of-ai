@@ -19,7 +19,8 @@
       "id": "architect",
       "name": "架构负责人",
       "role": "定义边界与可验证的验收标准",
-      "identity": "architect-lead"
+      "identity": "architect-lead",
+      "tools": [{ "kind": "skill", "id": "shiko-group-lead" }]
     },
     {
       "id": "engineer",

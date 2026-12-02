@@ -20,7 +20,8 @@
       "id": "editor",
       "name": "执行编辑",
       "role": "确定研究范围，审定并组织最终交付",
-      "identity": "chief-secretary"
+      "identity": "chief-secretary",
+      "tools": [{ "kind": "skill", "id": "shiko-group-lead" }]
     },
     {
       "id": "historian",

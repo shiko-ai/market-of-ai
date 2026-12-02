@@ -20,7 +20,8 @@
       "id": "designer",
       "name": "设计负责人",
       "role": "定义交互、状态与视觉验收",
-      "identity": "product-designer"
+      "identity": "product-designer",
+      "tools": [{ "kind": "skill", "id": "shiko-group-lead" }]
     },
     {
       "id": "engineer",

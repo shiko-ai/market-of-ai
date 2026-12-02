@@ -147,7 +147,7 @@
         "17席实战版"
       ],
       "version": "1.0.0",
-      "fingerprint": "56f31db66199b87e772132119b8c17506127a6597578a84c946c18dce008db16"
+      "fingerprint": "21b212b38fdfc46a569261f977029c6b24decd24865031d753fba23099c0d17e"
     },
     {
       "id": "six-line-large-scale-dev-team",
@@ -168,7 +168,7 @@
         "28席全编版"
       ],
       "version": "1.0.0",
-      "fingerprint": "64af18cfb02119acede1be244a5c8bff6dc3865ec670c65a59e4b3886daa0ab1"
+      "fingerprint": "7086dafdccb92c571da37e59bbe59e91208761f7f5ef1124631ff2ed73d6c5dd"
     },
     {
       "id": "software-delivery-team",
@@ -184,7 +184,7 @@
         "代码审查"
       ],
       "version": "1.0.0",
-      "fingerprint": "a78cefeccb50ed5e6a3b83f1bc370aa4f2d6c80be43639169a3bccbf0509ff7b"
+      "fingerprint": "440613a43ec39469216edc0ce0439db5ff8cf5d4a534284e904c994f0ff347b6"
     },
     {
       "id": "research-editorial-team",
@@ -201,7 +201,7 @@
         "编辑"
       ],
       "version": "1.0.0",
-      "fingerprint": "0b32c35ea0f6e6d1cd75fda013d7ce7d675fd4fcdf14b9f8e83e215bd14a1bf3"
+      "fingerprint": "5d2fa68fc56f7418abffcbabb62a622e212745879eec7defbf08a0c96fa0c8cb"
     },
     {
       "id": "product-design-trio",
@@ -218,7 +218,7 @@
         "交互"
       ],
       "version": "1.0.0",
-      "fingerprint": "f510f1fa4aa8663737b4ca72909e7dbd34114d834c454c3543e520977da3c857"
+      "fingerprint": "262ffd1b2ffa3b4ddde1476403863a4c1dd881e5ddadda9c2924f679bdc0af8f"
     },
     {
       "id": "solo-assistant-studio",
@@ -665,6 +665,21 @@
       ],
       "version": "1.0.0",
       "fingerprint": "4a816d0bc6e8567ca7ac4c70607fbbca79a6f73c93bc4c083eb2e483bece6eab",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "id": "shiko-group-lead",
+      "path": "skills/shiko-group-lead",
+      "name": "项目组负责人",
+      "description": "跟进项目组空闲提醒、并行泳道、组队批复和交付收口。",
+      "categories": [
+        "协作管理",
+        "运维"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "ad1579ac09b99a2e17370bdb8b8f6aad92a2d2cd9dd5fa96f0dda76229a2a3d8",
       "files": [
         "SKILL.md"
       ]
