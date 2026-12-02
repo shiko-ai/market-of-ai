@@ -85,7 +85,7 @@ function mountedSkills(skills: HarnessSessionOptions["skills"], action: HarnessS
   }
   for (const skill of skills) {
     const name = singleLine(skill.name);
-    const path = singleLine(resolve(skill.entryFile || join(skill.dirPath, "SKILL.md")));
+    const path = resolve(skill.entryFile || join(skill.dirPath, "SKILL.md")).replace(/[\r\n\0\u0085\u2028\u2029]+/g, " ").trim();
     const description = action === "new" && skill.description
       ? Array.from(singleLine(skill.description)).slice(0, 160).join("")
       : "";

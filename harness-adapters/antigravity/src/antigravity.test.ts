@@ -19,18 +19,15 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
   const nativeId = "conv-chat", file = transcriptFile(nativeId, dataDir);
   const adapter = new AntigravityDesktopAdapter({ configDir, runtimeDir: join(root, "runtime"), pollIntervalMs: 20, quitDesktopApp: async () => false });
-  t.after(async () => {
-    await adapter.dispose();
-    await rm(root, { recursive: true, force: true });
-  });
-  assert.equal(adapter.capabilities.mcp, false);
-  assert.equal(adapter.capabilities.skills, true);
-  assert.equal(adapter.capabilities.openDesktopDirectory, false);
+  t.after(() => adapter.dispose().then(() => rm(root, { recursive: true, force: true })));
+  assert.deepEqual([adapter.capabilities.mcp, adapter.capabilities.skills, adapter.capabilities.openDesktopDirectory], [false, true, false]);
   await assert.rejects(adapter.openSession({ entryPath: root, cwd: root, action: "new",
     mcpServers: [{ name: "custom", transport: "stdio", command: process.execPath }],
   }), { code: "NOT_SUPPORTED", details: { code: "ADAPTER_MCP_UNSUPPORTED", targetId: adapter.targetId, tools: ["custom"] } });
   const workspace = join(root, "workspace"), rangeFile = transcriptFile("conv", dataDir);
-  await mkdir(dirname(rangeFile), { recursive: true });
+  const other = transcriptFile("other", dataDir);
+  for (const dir of [configDir, dirname(file), dirname(rangeFile), dirname(other), join(dataDir, "brain", "notes..backup")])
+    await mkdir(dir, { recursive: true });
   const first = Buffer.from(JSON.stringify({ id: "first", role: "user", text: "hello", cwd: join(workspace, "repo") }) + "\n");
   const second = Buffer.from(JSON.stringify({ id: "second", role: "assistant", text: "中" }) + "\n"), split = second.indexOf(Buffer.from("中")) + 1;
   await writeFile(rangeFile, Buffer.concat([first, second.subarray(0, split)]));
@@ -41,14 +38,9 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   const historyOptions = { entryPath: root, environment: { env: { ANTIGRAVITY_APP_DATA_DIR: dataDir } }, nativeSessionId: "conv", limit: 1 };
   const latest = await adapter.readHistory(historyOptions);
   assert.deepEqual([latest.oldestId, (await adapter.readHistory({ ...historyOptions, beforeId: latest.oldestId })).oldestId], ["second", "first"]);
-  const other = transcriptFile("other", dataDir);
-  for (const dir of [join(dataDir, "brain", "notes..backup"), dirname(other)]) await mkdir(dir, { recursive: true });
   await writeFile(other, JSON.stringify({ cwd: join(root, "workspace-other") }) + "\n");
   await utimes(other, new Date(2_100_000_000_000), new Date(2_100_000_000_000));
-  const list = await adapter.listNativeSessions({ ...historyOptions, cwd: workspace });
-  assert.deepEqual(list.map(({ nativeSessionId, cwd }) => [nativeSessionId, cwd]), [["conv", join(workspace, "repo")]]);
-
-  for (const dir of [configDir, dirname(file)]) await mkdir(dir, { recursive: true });
+  assert.deepEqual((await adapter.listNativeSessions({ ...historyOptions, cwd: workspace })).map(({ nativeSessionId, cwd }) => [nativeSessionId, cwd]), [["conv", join(workspace, "repo")]]);
   const mcpConfig = join(configDir, "mcp_config.json"), userMcp = { command: process.execPath, args: [join(root, "user-mcp.mjs")], env: { USER_FLAG: "keep" } };
   await writeFile(mcpConfig, JSON.stringify({ mcpServers: { user: userMcp } }), { mode: 0o600 });
   const prevData = process.env.ANTIGRAVITY_APP_DATA_DIR;
@@ -96,8 +88,7 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
 fs.appendFileSync(${JSON.stringify(file)}, [{ type: "USER_INPUT", content: args[3] },
-  { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
-`, { mode: 0o755 });
+  { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");`, { mode: 0o755 });
   await adapter.bridge.start();
   const sidecar = spawn(process.execPath, [fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url)), adapter.bridge.bridgeSocketPath], {
     env: { ...process.env, SHIKO_AGENTAPI_PATH: agentApi,
@@ -107,18 +98,14 @@ fs.appendFileSync(${JSON.stringify(file)}, [{ type: "USER_INPUT", content: args[
   t.after(() => { sidecar.kill("SIGKILL"); });
   for (let i = 0; i < 40 && !adapter.bridge.connected; i++) await delay(25);
   assert.ok(adapter.bridge.connected);
-
-  const mcp = `
-import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
+  const mcp = `import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
 const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
 peer.onRequest("initialize", () => ({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }));
 peer.onRequest("tools/list", () => ({ tools: [{ name: "fixture" }] }));
-peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.argv[1] }] }));
-`;
+peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.argv[1] }] }));`;
   const options = { entryPath: root, cwd: root, environment: { env: { ANTIGRAVITY_APP_DATA_DIR: dataDir } } };
-  function server(name: "shiko-group-chat" | "shiko-secretary") {
-    return { name, transport: "stdio" as const, command: process.execPath, args: ["--input-type=module", "--eval", mcp, name] };
-  }
+  const server = (name: "shiko-group-chat" | "shiko-secretary") =>
+    ({ name, transport: "stdio" as const, command: process.execPath, args: ["--input-type=module", "--eval", mcp, name] });
   function client(name: "shiko-group-chat" | "shiko-secretary") {
     const socket = connect(adapter.bridge.mcpSocketPathFor(name));
     const peer = new JsonRpcPeer(new LineTransport({ input: socket, output: socket, onClose: () => socket.destroy() }));
@@ -132,8 +119,7 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const events: HarnessTurnEvent[] = [], bindings: Array<{ id: string; eventCount: number }> = [];
   session.onNativeSession!((id) => bindings.push({ id, eventCount: events.length }));
   session.onEvent((event) => events.push(event));
-  assert.equal(session.nativeSessionId, null);
-  assert.equal((await session.send("hello")).text, "pong");
+  assert.deepEqual([session.nativeSessionId, (await session.send("hello")).text], [null, "pong"]);
   assert.ok(createdPrompt.startsWith("[System Instructions]\n[Mounted Skills]\n"));
   assert.ok(createdPrompt.includes(`- read guide (${resolve("relative skills", "SKILL.md")}) — note ${"🧪".repeat(155)}\n\nhello`));
   assert.deepEqual(bindings, [{ id: nativeId, eventCount: 0 }]);
@@ -153,7 +139,6 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.ok(parts.some(part => part.type === "tool" && part.name === "Inspect" && part.input === '{"path":"src"}' && part.output === "inspected"));
   assert.ok(parts.some(part => part.type === "tool" && part.callId === "patch" && part.status === "error" && part.input?.includes("已截断")));
   assert.ok(parts.some((part) => part.type === "tool" && part.output?.includes("已截断") && Buffer.byteLength(part.output) <= 16 * 1024));
-
   running = true;
   assert.deepEqual(await session.steer!("keep going"), { accepted: true, mode: "native" });
   const secretarySession = await adapter.openSession({ ...options, action: "resume", nativeSessionId: secretaryId, mcpServers: [server(secretary)] });
@@ -177,7 +162,6 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const reopen = adapter.capabilities.openDesktop;
   if (reopen) await assert.rejects(adapter.recover({ ...reload, action: "reopen-desktop" }),
     { code: "FAILED_PRECONDITION", details: { code: "DESKTOP_QUIT_TIMEOUT" } });
-
   running = false;
   const originalPrompt = "Original system instructions", refreshed = join(root, "refreshed", "SKILL.md");
   const resumed = await adapter.openSession({ ...options, action: "resume", nativeSessionId: nativeId,
@@ -192,9 +176,7 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   t.after(() => withPrompt.close());
   assert.equal((await withPrompt.send("new with instructions")).text, "pong");
   assert.ok(createdPrompt.startsWith(`[System Instructions]\n${originalPrompt}\n\n[Mounted Skills]\n`));
-
-  const total = 600;
-  const rows = Array.from({ length: total }, (_, i) => ({ type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000) }));
+  const rows = Array.from({ length: 600 }, (_, i) => ({ type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000) }));
   await appendFile(file, jsonl(rows));
   const paged: string[] = [];
   let page = await session.history!({ limit: 200 });
@@ -202,14 +184,12 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
     paged.unshift(...page.messages.flatMap(({ parts }) => parts.flatMap((part) =>
       part.type === "text" ? /^page \d+/.exec(part.text)?.[0] ?? [] : [])));
     if (!page.truncated) break;
-    assert.ok(page.oldestId && page.messages.length && paged.length <= total);
+    assert.ok(page.oldestId && page.messages.length && paged.length <= rows.length);
     page = await session.history!({ limit: 200, beforeId: page.oldestId });
   }
   assert.deepEqual(paged, rows.map((_, i) => "page " + i));
-
-  const exited = once(sidecar, "exit");
   sidecar.kill("SIGKILL");
-  await exited;
+  await once(sidecar, "exit");
   for (let i = 0; i < 40 && adapter.bridge.connected; i++) await delay(25);
   assert.deepEqual(await adapter.recover(reload), { recovered: false, action: reload.action, reason: "BRIDGE_DISCONNECTED",
     ...(reopen ? { suggestedAction: "reopen-desktop" } : {}) });

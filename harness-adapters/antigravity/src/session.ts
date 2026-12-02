@@ -23,6 +23,10 @@ import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type
 import type { AntigravityBridgeHost } from "./bridge-host.js";
 import type { StdioMcpProxy } from "./mcp-proxy.js";
 
+function composePayload(trimmed: string, pending?: string): string {
+  return pending ? `[System Instructions]\n${pending}\n\n${trimmed}` : trimmed;
+}
+
 function matchesTranscriptPayload(extracted: string, payload: string): boolean {
   if (extracted === payload) return true;
   const parts = extracted.split(/\r?\n<truncated \d+ bytes>\r?\n/);
@@ -109,36 +113,11 @@ export class AntigravityDesktopSession implements HarnessSession {
 
     const messageId = options.messageId ?? randomUUID();
     this.activeTurn = true;
-    const savedSystemPrompt = this.pendingSystemPrompt;
-    const payload = savedSystemPrompt
-      ? `[System Instructions]\n${savedSystemPrompt}\n\n${trimmed}`
-      : trimmed;
 
     try {
       let beforeOffset = 0;
       let conversationId = this._nativeSessionId;
-      if (!conversationId) {
-        if (!this.host.connected) {
-          throw unavailable(
-            "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
-            { code: "NOT_SENT" },
-          );
-        }
-        this.pendingSystemPrompt = undefined;
-        const created = await this.host.callBridge<{ conversationId: string }>("conversation.create", {
-          ...(this.createSpec?.projectId ? { projectId: this.createSpec.projectId } : {}),
-          ...(this.createSpec?.title ? { title: this.createSpec.title } : {}),
-          ...(this.createSpec?.model ? { model: this.createSpec.model } : {}),
-          tags: ["shiko"],
-          prompt: payload,
-        });
-        conversationId = created.conversationId;
-        this._nativeSessionId = conversationId;
-        for (const listener of this.nativeListeners) {
-          try { listener(conversationId); } catch {}
-        }
-        if (this.mcpProxy) this.host.registerMcp(conversationId, this.mcpProxy);
-      } else {
+      if (conversationId) {
         try {
           beforeOffset = await this.transcriptOffset(conversationId);
         } catch (error) {
@@ -146,14 +125,40 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         options.signal?.throwIfAborted();
         if (this.closed) throw unavailable("Antigravity Desktop session is closed.", { code: "NOT_SENT" });
-        if (!this.host.connected) {
-          throw unavailable(
-            "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
-            { code: "NOT_SENT" },
-          );
+      }
+      if (!this.host.connected) {
+        throw unavailable(
+          "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
+          { code: "NOT_SENT" },
+        );
+      }
+      const pendingPrompt = this.pendingSystemPrompt;
+      this.pendingSystemPrompt = undefined;
+      const payload = composePayload(trimmed, pendingPrompt);
+      try {
+        if (conversationId) {
+          const result = await this.host.callBridge<{ submitted?: boolean } | null>("conversation.send", { conversationId, text: payload });
+          if (result?.submitted === false) throw unavailable("Antigravity Desktop did not submit the message.", { code: "NOT_SENT" });
+        } else {
+          const created = await this.host.callBridge<{ conversationId: string }>("conversation.create", {
+            ...(this.createSpec?.projectId ? { projectId: this.createSpec.projectId } : {}),
+            ...(this.createSpec?.title ? { title: this.createSpec.title } : {}),
+            ...(this.createSpec?.model ? { model: this.createSpec.model } : {}),
+            tags: ["shiko"],
+            prompt: payload,
+          });
+          conversationId = created.conversationId;
         }
-        this.pendingSystemPrompt = undefined;
-        await this.host.callBridge("conversation.send", { conversationId, text: payload });
+      } catch (error) {
+        this.pendingSystemPrompt ??= pendingPrompt;
+        throw error;
+      }
+      if (!this._nativeSessionId) {
+        this._nativeSessionId = conversationId;
+        for (const listener of this.nativeListeners) {
+          try { listener(conversationId); } catch {}
+        }
+        if (this.mcpProxy) this.host.registerMcp(conversationId, this.mcpProxy);
       }
 
       let confirmBy = Date.now() + 15_000;
@@ -255,8 +260,8 @@ export class AntigravityDesktopSession implements HarnessSession {
 
   async steer(text: string, options: HarnessSteerOptions = {}): Promise<HarnessSteerResult> {
     options.signal?.throwIfAborted();
-    const payload = text.trim();
-    if (!payload) throw invalidArgument("Message text must not be empty.");
+    const trimmed = text.trim();
+    if (!trimmed) throw invalidArgument("Message text must not be empty.");
     const ended = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.TURN_ENDED } as const;
     const unknown = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.STATE_UNKNOWN } as const;
     const conversationId = this._nativeSessionId;
@@ -279,11 +284,18 @@ export class AntigravityDesktopSession implements HarnessSession {
     if (this.closed) return ended;
     if (!this.host.connected) return unknown;
     options.signal?.throwIfAborted();
+    const pending = this.pendingSystemPrompt;
+    this.pendingSystemPrompt = undefined;
+    const payload = composePayload(trimmed, pending);
     const result = await this.host.callBridge<{ submitted?: boolean } | null>("conversation.send", {
       conversationId,
       text: payload,
+    }).catch((error) => {
+      this.pendingSystemPrompt ??= pending;
+      throw error;
     });
     if (result?.submitted !== true) {
+      this.pendingSystemPrompt ??= pending;
       return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.BRIDGE_UNCONFIRMED };
     }
 
