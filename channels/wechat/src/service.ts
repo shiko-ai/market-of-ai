@@ -251,11 +251,18 @@ export class WeChatService {
     return this.changes.run(async () => {
       signal.throwIfAborted();
       await this.sessions.saveLogin(login, signal);
+      signal.throwIfAborted();
       this.polling.reset();
       const { ownerUserId } = login;
+      const binding = ownerUserId && this.config.selfChatEnabled && !this.findBinding(ownerUserId)
+        ? defaultBinding(ownerUserId) : undefined;
       try {
-        if (ownerUserId && this.config.selfChatEnabled && !this.findBinding(ownerUserId)) {
-          await this.saveBindings([...this.config.bindings, defaultBinding(ownerUserId)]);
+        if (!this.config.enabled || binding) {
+          await this.saveConfig({
+            enabled: true,
+            ...(binding ? { bindings: [...this.config.bindings, binding] } : {}),
+          });
+          this.changed(Boolean(binding));
         }
       } finally {
         this.resume();

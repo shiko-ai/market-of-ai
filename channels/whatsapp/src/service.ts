@@ -54,6 +54,7 @@ export class WhatsAppService {
     this.connection = new WhatsAppConnection(transport, this.auth, {
       enabled: () => this.config.enabled && this.pendingStops === 0,
       changed: () => this.changed(),
+      linked: (jid, signal) => this.confirmLink(jid, signal),
       message: (message, signal) => this.inbound(message, signal),
     });
   }
@@ -137,6 +138,20 @@ export class WhatsAppService {
       return { linking: this.connection.link(request) };
     });
     await linking;
+  }
+
+  private confirmLink(jid: string, signal: AbortSignal): Promise<void> {
+    return this.configChanges.run(async () => {
+      if (this.disposed || signal.aborted) return;
+      const addBinding = this.config.selfChatEnabled && !this.findBinding(jid);
+      if (this.config.enabled && !addBinding) return;
+      await this.saveConfig({
+        enabled: true,
+        ...(addBinding ? { bindings: [...this.config.bindings, defaultBinding(jid)] } : {}),
+      });
+      if (this.disposed) return;
+      this.changed(addBinding);
+    });
   }
 
   logout(): Promise<void> {

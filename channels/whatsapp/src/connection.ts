@@ -8,6 +8,7 @@ type LinkRequest = { kind: "qr" } | { kind: "code"; phoneNumber: string };
 interface ConnectionHooks {
   enabled(): boolean;
   changed(): void;
+  linked(jid: string, signal: AbortSignal): Promise<void>;
   message(message: WhatsAppMessage, signal: AbortSignal): Promise<void>;
 }
 
@@ -56,7 +57,7 @@ export class WhatsAppConnection {
       const session = await abortable(attempt.session, signal);
       if (request.kind === "code") {
         const pairingCode = await abortable(session.requestPairingCode(request.phoneNumber), signal);
-        if (this.state === "connected") return;
+        if (this.state === "connected" || this.accountJid) return;
         this.linkChallenge = { ...request, pairingCode, updatedAt: new Date().toISOString() };
         this.hooks.changed();
       }
@@ -131,6 +132,24 @@ export class WhatsAppConnection {
           this.retryMs = INITIAL_RETRY_MS;
           if (temporary) {
             ready();
+            return;
+          }
+          if (attempt.linking) {
+            attempt.linking = false;
+            void this.hooks.linked(jid, signal).then(() => {
+              if (signal.aborted || this.attempt !== attempt) return;
+              if (!this.hooks.enabled()) {
+                void this.stop();
+                return;
+              }
+              this.update("connected");
+              ready();
+            }).catch(() => {
+              if (signal.aborted || this.attempt !== attempt) return;
+              this.detach();
+              void this.close(attempt);
+              this.update("error", "WhatsApp 设备关联已完成，但保存启用状态失败。");
+            });
             return;
           }
           this.update("connected");

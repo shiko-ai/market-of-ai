@@ -68,24 +68,26 @@ async function fixture(t: TestContext) {
       },
     },
   };
-  const instance = await createWeChatPlugin({ transport }).activate(context);
+  let instance = await createWeChatPlugin({ transport }).activate(context);
   t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
+  const reload = async () => {
+    await instance.dispose?.();
+    instance = await createWeChatPlugin({ transport }).activate(context);
+  };
   const rpc = async <T>(method: string, params = {}, caller = MAIN) => await instance.methods![method](params, caller) as T;
   await rpc("channel.accounts.create", { accountId: "default" });
   const account = { dataDir: join(dataDir, "accounts", "default"), vault: new ChannelVault(context, "default") };
   const get = () => rpc<ChannelConfigGetResponse>("channel.config.get");
   const login = async () => {
     await rpc("channel.auth.action", { action: "startQr" });
-    await until(async () => (await get()).actions?.includes("logout"));
-    await rpc("channel.config.save", { enabled: true });
-    await until(() => cursors.length);
+    await until(async () => cursors.length && (await get()).actions?.includes("logout"));
   };
   const feed = async (update: WeChatUpdates) => {
     const nextPoll = cursors.length + 1;
     updates.push(update);
     await until(() => cursors.length >= nextPoll);
   };
-  return { rpc, get, login, feed, qr, account, vault, sent, calls, cursors, updates,
+  return { rpc, get, login, reload, feed, qr, account, vault, sent, calls, cursors, updates,
     configFile: join(home, "channels", "wechat.json"), sessionFile: join(account.dataDir, "state.enc.json") };
 }
 
@@ -97,6 +99,21 @@ test("S-9 scopes every provider method to host and main app", async (t) => {
   for (const caller of [MAIN, { callerKind: "host", callerId: "host" }] as const) {
     assert.equal((await rpc<{ nodeId: string }>("channel.status", {}, caller)).nodeId, "local");
   }
+});
+
+test("QR login starts polling and reload respects a manual stop", async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.get()).enabled, false);
+  await f.login();
+  assert.equal((await f.get()).enabled, true);
+  assert.deepEqual((await f.get()).bindings, [{ externalChatId: OWNER, target: { kind: "secretary" } }]);
+  assert.equal(JSON.parse(await readFile(f.configFile, "utf8")).accounts[0].config.enabled, true);
+  await f.rpc("channel.config.save", { enabled: false });
+  const polls = f.cursors.length;
+  await f.reload();
+  const { actions, enabled, state } = await f.get();
+  assert.deepEqual({ actions, enabled, state }, { actions: ["logout"], enabled: false, state: "stopped" });
+  assert.equal(f.cursors.length, polls);
 });
 
 test("credentials stay in Vault and ciphertext, empty updates do not write, and -14 stops polling", async (t) => {

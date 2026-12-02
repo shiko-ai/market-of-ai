@@ -20,7 +20,7 @@ const OTHER = "15550100003@s.whatsapp.net";
 const MARKER = "fixture-auth-buffer";
 const creds = () => ({ registered: true, me: { id: SELF }, material: new Uint8Array(Buffer.from(MARKER)) });
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => events.onConnected(SELF)) {
   const home = await mkdtemp(join(tmpdir(), "shiko-wa-"));
   const dataDir = join(home, "private"), accountDir = join(dataDir, "accounts", "default"), authDir = join(accountDir, "auth");
   const sent: Array<{ jid: string; text: string; replyTo?: string }> = [];
@@ -35,7 +35,7 @@ async function fixture(t: TestContext) {
       const state = await store.loadState(creds, signal);
       await state.saveCreds();
       await state.setKeys({ session: { "test/session": Buffer.from(MARKER) } });
-      hooks.onConnected(SELF);
+      opened(hooks);
       return {
         async requestPairingCode() { return "ABCDEFGH"; },
         async sendText(jid, text, replyTo, options) {
@@ -85,16 +85,15 @@ async function fixture(t: TestContext) {
   await call("channel.accounts.create", { accountId: "default" });
   const account = { dataDir: accountDir, vault: new ChannelVault(context, "default") };
   const get = () => call<ChannelConfigGetResponse>("channel.config.get");
-  const link = async () => {
-    const saveSelfChat = (selfChatEnabled: boolean) => call("channel.config.save", { enabled: true, fields: { selfChatEnabled } });
-    await saveSelfChat(false);
-    await call("channel.auth.action", { action: "startQr" });
-    for (let i = 0; i < 100 && (await get()).state !== "connected"; i += 1) await delay(5);
-    assert.equal((await get()).state, "connected");
-    await saveSelfChat(true);
+  const assertConnected = async () => {
+    for (let i = 0; i < 500 && (await get()).state !== "connected"; i += 1) await delay(10);
+    const { enabled, state, bindings } = await get();
+    assert.deepEqual([enabled, state], [true, "connected"]);
+    assert.deepEqual(bindings, [{ externalChatId: SELF, target: { kind: "secretary" } }]);
   };
+  const link = () => call("channel.auth.action", { action: "startQr" }).then(assertConnected);
   return {
-    call, get, link, account, authDir, sent, inbound, warnings, emitted,
+    call, get, link, assertConnected, account, authDir, sent, inbound, warnings, emitted,
     configFile: join(home, "channels", "whatsapp.json"),
     get vaultKey() { return vault.get(`plugins/${PLUGIN_ID}/default:${AUTH_KEY_SECRET_NAME}`); },
     receive: (jid: string, messageId: string, text: string, fromMe = false) => hooks.onMessage({ chatJid: jid, senderJid: jid, messageId, text, fromMe }),
@@ -114,6 +113,25 @@ test("provider RPCs allow the host and main app", async (t) => {
     ["startQr", "startCode"]);
 });
 
+test("pairing code survives restart and a temporary connection respects manual stop", async (t) => {
+  let first!: WhatsAppEvents;
+  const f = await fixture(t, (events) => {
+    if (first) events.onConnected(SELF);
+    else first = events;
+  });
+  await f.call("channel.auth.action", { action: "startCode", params: { phoneNumber: "15550100001" } });
+  assert.equal((await f.get()).authFlow?.pairingCode, "ABCDEFGH");
+  first.onDisconnected("restart");
+  first.onConnected(SELF);
+  assert.equal((await f.get()).enabled, false);
+  await f.assertConnected();
+  assert.equal((await f.get()).authFlow?.pairingCode, undefined);
+  await f.call("channel.config.save", { enabled: false });
+  await f.call("channel.sendTest", { externalChatId: SELF });
+  const { enabled, state } = await f.get();
+  assert.deepEqual([enabled, state], [false, "stopped"]);
+});
+
 test("Vault wraps credentials and Signal keys in private ciphertext cleared by logout", async (t) => {
   const f = await fixture(t);
   await f.link();
@@ -126,6 +144,7 @@ test("Vault wraps credentials and Signal keys in private ciphertext cleared by l
     assert.ok(!raw.includes(MARKER) && !raw.includes(key));
   }
   const config = await readFile(f.configFile, "utf8");
+  assert.equal(JSON.parse(config).accounts[0].config.enabled, true);
   assert.ok(!config.includes(MARKER) && !config.includes(key));
   const restored = await new WhatsAppAuthStore(f.account).loadState(creds, new AbortController().signal);
   assert.equal(Buffer.from(restored.creds.material).toString(), MARKER);
