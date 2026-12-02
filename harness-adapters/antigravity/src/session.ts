@@ -76,7 +76,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   }
 
   private readTranscript(conversationId: string, offset: number, timeoutMs?: number) {
-    return this.host.callBridge<{ content?: string; size?: number; start?: number }>(
+    return this.host.callBridge<{ content?: string; size?: number; start?: number; truncated?: boolean }>(
       "conversation.transcript",
       { conversationId, dataDir: this.transcriptDir, offset },
       timeoutMs,
@@ -158,16 +158,18 @@ export class AntigravityDesktopSession implements HarnessSession {
 
       let confirmBy = Date.now() + 15_000;
       let sawRunning = false;
+      let idleSince: number | undefined;
       let confirmed = false;
       let latestReply: HarnessMessage | undefined;
       let streamOffset = beforeOffset;
       const streamed = new Map<string, string>();
       const pending: PendingToolCall[] = [];
       const finishedTools = new Set<string>();
-      const stream = (messages: HarnessMessage[]) => {
+      const stream = (messages: HarnessMessage[], skipTools = false) => {
         for (const { id, role, parts } of messages) {
           if (role !== "assistant") continue;
           for (const [index, part] of parts.entries()) {
+            if (skipTools && part.type === "tool") continue;
             const key = `${id}:${index}:${part.type}`;
             const previous = streamed.get(key);
             if (part.type === "text" || part.type === "reasoning") {
@@ -197,14 +199,16 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const rs = await this.runState(conversationId);
         const live = await this.readTranscript(conversationId, streamOffset).catch(() => undefined);
-        stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset));
+        stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset), Boolean(live?.truncated));
         if (live?.size !== undefined) streamOffset = live.size;
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
           sawRunning = true;
+          idleSince = undefined;
           confirmBy = Date.now() + 15_000;
           continue;
         }
         if (rs === "RUN_STATE_IDLE") {
+          idleSince ??= Date.now();
           const appended = await this.readTranscript(conversationId, beforeOffset).catch(() => undefined);
           if (appended?.content) {
             const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
@@ -212,9 +216,9 @@ export class AntigravityDesktopSession implements HarnessSession {
               && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)));
             if (inputIndex !== -1) {
               const responses = messages.slice(inputIndex + 1);
-              stream(responses);
+              stream(responses, Boolean(appended.truncated));
               latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
-              if (latestReply || sawRunning || Date.now() >= confirmBy) {
+              if (latestReply || Date.now() >= confirmBy || (sawRunning && idleSince !== undefined && Date.now() - idleSince >= 1_500)) {
                 confirmed = true;
                 break;
               }

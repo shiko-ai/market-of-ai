@@ -33,6 +33,7 @@ function transcriptMessage(row: Record<string, unknown>, id: string, pending?: P
   let part: HarnessMessagePart;
   const parts: HarnessMessagePart[] = [];
   if (type === "USER_INPUT" || type === "SYSTEM_MESSAGE") {
+    if (type === "USER_INPUT" && pending) pending.length = 0;
     role = "user";
     const text = type === "USER_INPUT" ? /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content
       : /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1];
@@ -53,8 +54,16 @@ function transcriptMessage(row: Record<string, unknown>, id: string, pending?: P
     }
     part = { type: "text", text: content.trim() };
   } else if (type === "GENERIC") {
-    const call = pending?.shift() ?? {
-      callId: string(row.tool_call_id) ?? string(row.call_id) ?? id,
+    const explicitId = string(row.tool_call_id) ?? string(row.call_id);
+    let matched: PendingToolCall | undefined;
+    if (explicitId === undefined) {
+      matched = pending?.shift();
+    } else if (pending) {
+      const index = pending.findIndex(call => call.callId === explicitId);
+      if (index >= 0) [matched] = pending.splice(index, 1);
+    }
+    const call = matched ?? {
+      callId: explicitId ?? id,
       name: string(row.tool_name) ?? string(row.name) ?? "tool",
     };
     const status = row.status === "ERROR" || Boolean(row.error) ? "error" : "completed";
@@ -110,8 +119,9 @@ function compactTranscriptText(raw: string, keepHead: boolean, start: number): {
     const part = message.parts[0];
     if (part.type === "tool" && row.type !== "PLANNER_RESPONSE") {
       const status = row.type === "GENERIC" ? (part.status === "error" ? "ERROR" : "DONE") : part.status;
+      const callId = row.type === "GENERIC" ? string(row.tool_call_id) ?? string(row.call_id) : part.callId;
       kept.push(JSON.stringify({ type: row.type, id: message.id, created_at: message.createdAt, model: message.modelId,
-        tool_name: part.name, tool_call_id: part.callId, status, input: part.input, output: part.output }));
+        tool_name: part.name, tool_call_id: callId, status, input: part.input, output: part.output }));
       continue;
     }
     const slim: Record<string, unknown> = {};
