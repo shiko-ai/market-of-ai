@@ -11,7 +11,7 @@ export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigra
 const MAX_TRANSCRIPT_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_TRANSCRIPT_READ_BYTES = 32 * 1024 * 1024;
 const KEEP_HEAD_BYTES = 512 * 1024;
-const VISIBLE_FIELDS = ["step_index", "id", "created_at", "model", "type", "role", "text", "content", "reasoning", "error"] as const;
+const VISIBLE_FIELDS = ["step_index", "id", "created_at", "model", "type", "role", "text", "content", "reasoning", "thinking", "tool_calls", "status", "error"] as const;
 
 function parseRow(line: string): Record<string, unknown> | undefined {
   try {
@@ -23,17 +23,43 @@ function parseRow(line: string): Record<string, unknown> | undefined {
 function string(value: unknown): string | undefined { return typeof value === "string" ? value : undefined; }
 function display(value: unknown) { return string(value) ?? JSON.stringify(value); }
 
-function transcriptMessage(row: Record<string, unknown>, id: string): HarnessMessage | undefined {
+export type PendingToolCall = Pick<Extract<HarnessMessagePart, { type: "tool" }>, "callId" | "name" | "input">;
+
+function transcriptMessage(row: Record<string, unknown>, id: string, pending?: PendingToolCall[]): HarnessMessage | undefined {
   const createdAt = string(row.created_at), modelId = string(row.model);
   const type = row.type;
   const content = string(row.content) ?? string(row.text) ?? "";
   let role: HarnessMessage["role"] = row.role === "user" ? "user" : "assistant";
   let part: HarnessMessagePart;
+  const parts: HarnessMessagePart[] = [];
   if (type === "USER_INPUT" || type === "SYSTEM_MESSAGE") {
     role = "user";
     const text = type === "USER_INPUT" ? /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content
       : /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1];
     part = { type: "text", text: text?.trim() ?? "" };
+  } else if (type === "PLANNER_RESPONSE") {
+    const thinking = string(row.thinking)?.trim();
+    if (thinking) parts.push({ type: "reasoning", text: thinking });
+    const calls: unknown[] = Array.isArray(row.tool_calls) ? row.tool_calls : [];
+    for (const [index, value] of calls.entries()) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const call = value as Record<string, unknown>;
+      const tool = limitToolFields({ type: "tool", status: "running",
+        callId: string(call.id) ?? string(call.call_id) ?? `${id}:tool:${index}`,
+        name: string(call.name) ?? "tool", input: display(call.args) });
+      const { callId, name, input } = tool;
+      pending?.push({ callId, name, input });
+      parts.push(tool);
+    }
+    part = { type: "text", text: content.trim() };
+  } else if (type === "GENERIC") {
+    const call = pending?.shift() ?? {
+      callId: string(row.tool_call_id) ?? string(row.call_id) ?? id,
+      name: string(row.tool_name) ?? string(row.name) ?? "tool",
+    };
+    const status = row.status === "ERROR" || Boolean(row.error) ? "error" : "completed";
+    part = limitToolFields({ type: "tool", ...call, status,
+      output: display(row.output ?? (row.error ? row.error : row.content ?? row.text)) });
   } else if (type === "TOOL_CALL" || type === "TOOL_INVOCATION" || type === "TOOL_OUTPUT" || type === "TOOL_ERROR") {
     const invocation = type === "TOOL_CALL" || type === "TOOL_INVOCATION";
     const nativeStatus = row.status;
@@ -48,44 +74,53 @@ function transcriptMessage(row: Record<string, unknown>, id: string): HarnessMes
     part = { type: "reasoning", text: (string(row.reasoning) ?? content).trim() };
   } else if (type === "ERROR" || type === "ERROR_MESSAGE" || type === "STEP_ERROR") {
     part = { type: "notice", level: "error", text: (display(row.error) ?? content).trim() };
-  } else if (type === "PLANNER_RESPONSE" || row.role === "user" || row.role === "assistant") {
+  } else if (row.role === "user" || row.role === "assistant") {
     part = { type: "text", text: content.trim() };
   } else return undefined;
-  if (part.type !== "tool" && !part.text) return undefined;
-  return { id, role, ...(createdAt ? { createdAt } : {}), ...(modelId ? { modelId } : {}), parts: [part] };
+  if (part.type === "tool" || part.text) parts.push(part);
+  return parts.length ? { id, role, ...(createdAt ? { createdAt } : {}), ...(modelId ? { modelId } : {}), parts } : undefined;
 }
 
-function streamId(row: Record<string, unknown>, index: number) {
-  return string(row.id) ?? (typeof row.step_index === "number" ? `step-${row.step_index}` : `line-${index}`);
-}
-
-export function parseAntigravityTranscript(raw: string): HarnessMessage[] {
-  return raw.split(/\r?\n/).flatMap((line, index) => {
+function* transcriptRows(raw: string, start: number) {
+  let offset = start;
+  for (const line of raw.split("\n")) {
     const row = line.trim() ? parseRow(line) : undefined;
-    return (row && transcriptMessage(row, streamId(row, index))) ?? [];
-  });
+    if (row) yield { row, id: string(row.id) ?? (typeof row.step_index === "number" ? `step-${row.step_index}` : `transcript-${offset}`) };
+    offset += Buffer.byteLength(line) + 1;
+  }
 }
 
-function compactTranscriptText(raw: string, keepHead: boolean): { content: string; truncated: boolean } {
+export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0): HarnessMessage[] {
+  const messages: HarnessMessage[] = [];
+  for (const { row, id } of transcriptRows(raw, start)) {
+    const message = transcriptMessage(row, id, pending);
+    if (message) messages.push(message);
+  }
+  return messages;
+}
+
+function compactTranscriptText(raw: string, keepHead: boolean, start: number): { content: string; truncated: boolean } {
   if (Buffer.byteLength(raw, "utf8") <= MAX_TRANSCRIPT_RESPONSE_BYTES) {
     return { content: raw, truncated: false };
   }
   const kept: string[] = [];
-  for (const [index, line] of raw.split(/\r?\n/).entries()) {
-    if (!line.trim()) continue;
-    const row = parseRow(line);
-    if (!row) continue;
-    const message = transcriptMessage(row, streamId(row, index));
+  for (const { row, id } of transcriptRows(raw, start)) {
+    const message = transcriptMessage(row, id);
     if (!message) continue;
     const part = message.parts[0];
-    if (part.type === "tool") {
+    if (part.type === "tool" && row.type !== "PLANNER_RESPONSE") {
+      const status = row.type === "GENERIC" ? (part.status === "error" ? "ERROR" : "DONE") : part.status;
       kept.push(JSON.stringify({ type: row.type, id: message.id, created_at: message.createdAt, model: message.modelId,
-        tool_name: part.name, tool_call_id: part.callId, status: part.status, input: part.input, output: part.output }));
+        tool_name: part.name, tool_call_id: part.callId, status, input: part.input, output: part.output }));
       continue;
     }
     const slim: Record<string, unknown> = {};
     for (const key of VISIBLE_FIELDS) {
       if (row[key] !== undefined) slim[key] = row[key];
+    }
+    slim.id = id;
+    if (row.type === "PLANNER_RESPONSE" && Array.isArray(row.tool_calls)) {
+      slim.tool_calls = message.parts.flatMap(part => part.type === "tool" ? [{ id: part.callId, name: part.name, args: part.input }] : []);
     }
     kept.push(JSON.stringify(slim));
   }
@@ -129,9 +164,10 @@ export async function readTranscriptHistory(file: string, { beforeId, limit }: H
     let cursorId = useOffset ? undefined : beforeId;
     for (let end = useOffset ? Math.min(size, offset) : size; end > 0;) {
       const { lines, previousEnd } = await readJsonlWindow(fd, end, MAX_TRANSCRIPT_READ_BYTES);
+      const pending: PendingToolCall[] = [];
       const messages = lines.flatMap(({ offset, text }) => {
         const row = parseRow(text);
-        return (row && transcriptMessage(row, string(row.id) ?? `transcript-${offset}`)) ?? [];
+        return (row && transcriptMessage(row, string(row.id) ?? `transcript-${offset}`, pending)) ?? [];
       });
       const cursor = cursorId === undefined ? messages.length : messages.findIndex(({ id }) => id === cursorId);
       if (cursor >= 0) {
@@ -160,7 +196,7 @@ export async function readTranscriptRange(
   file: string,
   offset?: number,
   statOnly = false,
-): Promise<{ content: string; size: number; truncated: boolean }> {
+): Promise<{ content: string; size: number; truncated: boolean; start?: number }> {
   let fh;
   try {
     fh = await open(file, "r");
@@ -197,8 +233,8 @@ export async function readTranscriptRange(
     const end = read.lastIndexOf(10) + 1;
     if (!end) return { content: "", size: requested, truncated: start > requested };
     const first = start > requested ? read.indexOf(10) + 1 : 0;
-    const compacted = compactTranscriptText(read.subarray(first, end).toString("utf8"), hasOffset);
-    return { content: compacted.content, size: start + end, truncated: start > requested || compacted.truncated };
+    const compacted = compactTranscriptText(read.subarray(first, end).toString("utf8"), hasOffset, start + first);
+    return { content: compacted.content, size: start + end, start: start + first, truncated: start > requested || compacted.truncated };
   } finally {
     await fh.close();
   }

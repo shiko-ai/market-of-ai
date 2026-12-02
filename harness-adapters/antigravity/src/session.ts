@@ -19,7 +19,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
-import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile } from "./transcript-file.js";
+import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
 import type { AntigravityBridgeHost } from "./bridge-host.js";
 import type { StdioMcpProxy } from "./mcp-proxy.js";
 
@@ -75,13 +75,12 @@ export class AntigravityDesktopSession implements HarnessSession {
     return typeof result.size === "number" ? result.size : Buffer.byteLength(result.content ?? "", "utf8");
   }
 
-  private async readTranscript(conversationId: string, offset?: number, timeoutMs?: number): Promise<string> {
-    const result = await this.host.callBridge<{ content?: string }>(
+  private readTranscript(conversationId: string, offset: number, timeoutMs?: number) {
+    return this.host.callBridge<{ content?: string; size?: number; start?: number }>(
       "conversation.transcript",
       { conversationId, dataDir: this.transcriptDir, offset },
       timeoutMs,
     );
-    return result.content ?? "";
   }
 
   async status(): Promise<HarnessSessionStatus> {
@@ -163,23 +162,32 @@ export class AntigravityDesktopSession implements HarnessSession {
       let latestReply: HarnessMessage | undefined;
       let streamOffset = beforeOffset;
       const streamed = new Map<string, string>();
+      const pending: PendingToolCall[] = [];
+      const finishedTools = new Set<string>();
       const stream = (messages: HarnessMessage[]) => {
         for (const { id, role, parts } of messages) {
           if (role !== "assistant") continue;
-          const part = parts[0];
-          const key = `${part.type}:${id}`;
-          const previous = streamed.get(key);
-          if (part.type === "text" || part.type === "reasoning") {
-            if (part.text === previous || (previous && !part.text.startsWith(previous))) continue;
-            streamed.set(key, part.text);
-            this.emit({ type: part.type === "text" ? "text-delta" : "reasoning-delta", messageId,
-              delta: part.text.slice(previous?.length ?? 0) });
-          } else if (part.type === "tool" || part.type === "notice") {
-            const revision = JSON.stringify(part);
-            if (revision === previous) continue;
-            streamed.set(key, revision);
-            if (part.type === "tool") this.emit({ ...part, type: "tool-update", status: part.status ?? "running", messageId });
-            else this.emit({ ...part, messageId });
+          for (const [index, part] of parts.entries()) {
+            const key = `${id}:${index}:${part.type}`;
+            const previous = streamed.get(key);
+            if (part.type === "text" || part.type === "reasoning") {
+              if (part.text === previous || (previous && !part.text.startsWith(previous))) continue;
+              streamed.set(key, part.text);
+              this.emit({ type: part.type === "text" ? "text-delta" : "reasoning-delta", messageId,
+                delta: part.text.slice(previous?.length ?? 0) });
+            } else if (part.type === "tool" || part.type === "notice") {
+              const revision = JSON.stringify(part);
+              if (revision === previous) continue;
+              streamed.set(key, revision);
+              if (part.type === "tool") {
+                const status = part.status ?? "running";
+                if (part.callId !== undefined) {
+                  if (status === "completed" || status === "error") finishedTools.add(part.callId);
+                  else if (finishedTools.has(part.callId)) continue;
+                }
+                this.emit({ ...part, type: "tool-update", status, messageId });
+              } else this.emit({ ...part, messageId });
+            }
           }
         }
       };
@@ -188,26 +196,24 @@ export class AntigravityDesktopSession implements HarnessSession {
         await delay(this.pollIntervalMs);
         if (this.closed) break;
         const rs = await this.runState(conversationId);
-        const live = await this.host.callBridge<{ content?: string; size?: number }>(
-          "conversation.transcript", { conversationId, dataDir: this.transcriptDir, offset: streamOffset },
-        ).catch(() => undefined);
+        const live = await this.readTranscript(conversationId, streamOffset).catch(() => undefined);
+        stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset));
         if (live?.size !== undefined) streamOffset = live.size;
-        stream(parseAntigravityTranscript(live?.content ?? ""));
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
           sawRunning = true;
           confirmBy = Date.now() + 15_000;
           continue;
         }
         if (rs === "RUN_STATE_IDLE") {
-          const appended = await this.readTranscript(conversationId, beforeOffset).catch(() => "");
-          if (appended) {
-            const messages = parseAntigravityTranscript(appended);
+          const appended = await this.readTranscript(conversationId, beforeOffset).catch(() => undefined);
+          if (appended?.content) {
+            const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
             const inputIndex = messages.findIndex((message) => message.role === "user"
               && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)));
             if (inputIndex !== -1) {
               const responses = messages.slice(inputIndex + 1);
               stream(responses);
-              latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts[0].type === "text").at(-1);
+              latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
               if (latestReply || sawRunning || Date.now() >= confirmBy) {
                 confirmed = true;
                 break;
@@ -282,9 +288,9 @@ export class AntigravityDesktopSession implements HarnessSession {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       options.signal?.throwIfAborted();
-      const appended = await this.readTranscript(conversationId, beforeOffset, remaining).catch(() => "");
-      if (appended) {
-        const messages = parseAntigravityTranscript(appended);
+      const appended = await this.readTranscript(conversationId, beforeOffset, remaining).catch(() => undefined);
+      if (appended?.content) {
+        const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
         if (messages.some((message) => message.role === "user"
           && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)))) {
           return { accepted: true, mode: "native" };

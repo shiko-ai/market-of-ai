@@ -107,7 +107,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       join(process.env.SHIKO_HOME ?? join(homedir(), ".shiko"), "runtime");
     this.bridge = new AntigravityBridgeHost(runtimeDir);
     this.configDir = options.configDir ?? defaultAntigravityConfigDir();
-    this.pollIntervalMs = options.pollIntervalMs ?? 400;
+    this.pollIntervalMs = options.pollIntervalMs ?? 250;
     this.quitDesktopApp = options.quitDesktopApp ?? (() => quitMacApp(ANTIGRAVITY_BUNDLE_ID));
     this.reconnectTimeoutMs = options.reconnectTimeoutMs ?? 5_000;
   }

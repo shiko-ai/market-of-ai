@@ -61,19 +61,27 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
     ["plugin", [["user", userMcp]], false]);
 
   const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
-  let running = false;
+  let running = false, polls = 0;
   const service = createServer(async (req, res) => {
     const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
-    const state = { runState: running ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
     const create = req.url?.endsWith("/CreateConversation");
+    if (!create) polls += 1;
+    const state = { runState: running || polls === 1 ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
     if (create) await writeFile(file, jsonl([
       { id: "prompt", type: "USER_INPUT", content: payload.prompt[0].text },
       { id: "thought", type: "PLANNER_THOUGHT", content: "checking files" },
       { id: "call", type: "TOOL_CALL", name: "Read", call_id: "read", input: "file" },
       { id: "output", type: "TOOL_OUTPUT", name: "Read", call_id: "read", content: "read done" },
       { id: "failure", type: "ERROR", content: "tool warning" },
-      ...Array.from({ length: 60 }, (_, i) => ({ id: "tool-" + i, type: "TOOL_OUTPUT", content: "t".repeat(40 * 1024) })),
-      { id: "reply", type: "PLANNER_RESPONSE", content: "pong" },
+      { id: "planner", type: "PLANNER_RESPONSE", thinking: "checking pair", tool_calls: [
+        { name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
+      ] },
+    ]));
+    else if (polls === 2) await appendFile(file, jsonl([
+      { id: "inspected", type: "GENERIC", status: "DONE", content: "inspected" },
+      { id: "patch-failed", type: "GENERIC", status: "ERROR", error: "patch failed" },
+      ...Array.from({ length: 60 }, (_, i) => ({ id: "tool-" + i, type: "GENERIC", content: "t".repeat(40 * 1024) })),
+      { id: "reply", type: "PLANNER_RESPONSE", thinking: "summarizing", content: "pong" },
     ]));
     res.end(JSON.stringify(create ? { conversation: { id: nativeId, state } } : { id: payload.conversationId, state }));
   });
@@ -123,12 +131,20 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.equal((await session.send("hello")).text, "pong");
   assert.deepEqual(bindings, [{ id: nativeId, eventCount: 0 }]);
   assert.deepEqual(events.filter((event) => event.type === "notice").map((event) => event.text), ["tool warning"]);
-  assert.ok(events.some((event) => event.type === "reasoning-delta" && event.delta === "checking files"));
+  assert.deepEqual(events.filter(event => event.type === "reasoning-delta").map(event => event.delta),
+    ["checking files", "checking pair", "summarizing"]);
   const tools = events.filter(event => event.type === "tool-update");
   assert.deepEqual(tools.filter(event => event.callId === "read").map(event => [event.status, event.output]),
     [["running", undefined], ["completed", "read done"]]);
+  assert.deepEqual(tools.filter(({ name, output }) => name === "Inspect" || name === "Patch" || output === "inspected" || output === "patch failed")
+    .map(({ callId, name, status, output }) => [callId, name, status, output]), [
+    ["planner:tool:0", "Inspect", "running", undefined], ["patch", "Patch", "running", undefined],
+    ["planner:tool:0", "Inspect", "completed", "inspected"], ["patch", "Patch", "error", "patch failed"],
+  ]);
   const parts = (await session.history!()).messages.flatMap(message => message.parts);
   assert.ok(parts.some((part) => part.type === "tool" && part.callId === "read" && part.output === "read done"));
+  assert.ok(parts.some(part => part.type === "tool" && part.name === "Inspect" && part.input === '{"path":"src"}' && part.output === "inspected"));
+  assert.ok(parts.some(part => part.type === "tool" && part.callId === "patch" && part.status === "error" && part.input?.includes("已截断")));
   assert.ok(parts.some((part) => part.type === "tool" && part.output?.includes("已截断") && Buffer.byteLength(part.output) <= 16 * 1024));
 
   running = true;
