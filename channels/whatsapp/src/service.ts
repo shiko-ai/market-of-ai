@@ -130,6 +130,7 @@ export class WhatsAppService {
 
   private async startLink(request: Parameters<WhatsAppConnection["link"]>[0]): Promise<void> {
     const { linking } = await this.withConfig(async () => {
+      if (this.pendingStops) throw failedPrecondition("渠道已停用，已取消获取关联信息。");
       if (this.connection.accountJid) throw failedPrecondition("请先登出当前设备，再重新关联。");
       void this.connection.stop();
       const signal = this.connection.signal;
@@ -151,6 +152,7 @@ export class WhatsAppService {
       });
       if (this.disposed) return;
       this.changed(addBinding);
+      this.connection.resume();
     });
   }
 
