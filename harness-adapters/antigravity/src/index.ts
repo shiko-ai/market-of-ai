@@ -15,6 +15,7 @@ import {
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessInstallation,
+  type HarnessLocationOptions,
   type HarnessMcpServer,
   type HarnessListNativeSessionsOptions,
   type HarnessReadHistoryOptions,
@@ -95,6 +96,7 @@ function mountedSkills(skills: HarnessSessionOptions["skills"], action: HarnessS
 }
 
 export interface AntigravityAdapterOptions {
+  homeDir?: string;
   runtimeDir?: string;
   configDir?: string;
   pollIntervalMs?: number;
@@ -109,11 +111,12 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   readonly kind = "desktop" as const;
   readonly capabilities = ANTIGRAVITY_CAPABILITIES;
   readonly loginSharing = "link" as const;
-  resolveLocation = antigravityLocation;
-  discoverNativeAssets = () => discoverAntigravityNativeAssets(this.configDir);
+  resolveLocation = (options: HarnessLocationOptions) => antigravityLocation(options, this.homeDir);
+  discoverNativeAssets = () => discoverAntigravityNativeAssets(this.configDir, this.homeDir);
   shareLogin = shareAntigravityLogin;
 
   readonly bridge: AntigravityBridgeHost;
+  private readonly homeDir?: string;
   private readonly configDir: string;
   private readonly pollIntervalMs: number;
   private readonly quitDesktopApp: () => Promise<boolean>;
@@ -121,11 +124,12 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   private readonly setup = new SerialQueue();
 
   constructor(options: AntigravityAdapterOptions = {}) {
+    this.homeDir = options.homeDir;
     const runtimeDir =
       options.runtimeDir ??
-      join(process.env.SHIKO_HOME ?? join(homedir(), ".shiko"), "runtime");
+      join(this.homeDir ?? (process.env.SHIKO_HOME?.trim() || join(homedir(), ".shiko")), "runtime");
     this.bridge = new AntigravityBridgeHost(runtimeDir);
-    this.configDir = options.configDir ?? defaultAntigravityConfigDir();
+    this.configDir = options.configDir ?? defaultAntigravityConfigDir(this.homeDir);
     this.pollIntervalMs = options.pollIntervalMs ?? 250;
     this.quitDesktopApp = options.quitDesktopApp ?? (() => quitMacApp(ANTIGRAVITY_BUNDLE_ID));
     this.reconnectTimeoutMs = options.reconnectTimeoutMs ?? 5_000;
@@ -137,7 +141,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   }
 
   probe(entryPath: string): Promise<HarnessInstallation> {
-    return probeAntigravityApp(entryPath);
+    return probeAntigravityApp(entryPath, this.homeDir);
   }
 
   prepare() {
@@ -197,19 +201,21 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   }
 
   async readHistory(options: HarnessReadHistoryOptions) {
-    return readTranscriptHistory(transcriptFile(options.nativeSessionId, options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR), options);
+    const dataDir = options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || defaultAntigravityDataDir(this.homeDir);
+    return readTranscriptHistory(transcriptFile(options.nativeSessionId, dataDir), options);
   }
 
   async listNativeSessions(options: HarnessListNativeSessionsOptions) {
-    const dataDir = options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || undefined;
-    const dirs = await readdir(join(dataDir || defaultAntigravityDataDir(), "brain"), { withFileTypes: true })
+    const explicitDataDir = options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || undefined;
+    const resolvedDataDir = explicitDataDir || defaultAntigravityDataDir(this.homeDir);
+    const dirs = await readdir(join(resolvedDataDir, "brain"), { withFileTypes: true })
       .catch((error: NodeJS.ErrnoException) => {
-        if (!dataDir && error.code === "ENOENT") return [];
+        if (!explicitDataDir && error.code === "ENOENT") return [];
         throw error;
       });
     const candidates = await Promise.all(dirs.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
       let file: string;
-      try { file = transcriptFile(name, dataDir); } catch { return undefined; }
+      try { file = transcriptFile(name, resolvedDataDir); } catch { return undefined; }
       const info = await lstat(file).catch(() => undefined);
       if (!info?.isFile()) return undefined;
       return { file, nativeSessionId: name, updatedAt: info.mtime.toISOString() };
@@ -286,7 +292,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       mcpProxy,
       this.pollIntervalMs,
       pendingSystemPrompt,
-      options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR,
+      options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || defaultAntigravityDataDir(this.homeDir),
     );
   }
 
@@ -318,6 +324,7 @@ export const antigravityAdapterPlugin: PluginModule = {
   },
   activate(context) {
     const adapter = createAntigravityAdapter({
+      homeDir: context.homeDir,
       runtimeDir: context.homeDir ? join(context.homeDir, "runtime") : undefined,
     });
     void adapter.prepare().catch((error) => context.logger.error("Could not prepare Antigravity Desktop.", { message: String(error) }));

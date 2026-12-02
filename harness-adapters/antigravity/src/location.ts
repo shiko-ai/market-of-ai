@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -15,12 +16,34 @@ import { isExecutableFile, isPathWithin, readJsonFile, runProcess } from "@vorte
 export const ANTIGRAVITY_TARGET_ID = "antigravity-desktop" as const;
 export const ANTIGRAVITY_BUNDLE_ID = "com.google.antigravity" as const;
 
-export function defaultAntigravityConfigDir(): string {
-  return process.env.ANTIGRAVITY_CONFIG_DIR || join(homedir(), ".gemini", "config");
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
 }
 
-export function defaultAntigravityDataDir(): string {
-  return process.env.ANTIGRAVITY_APP_DATA_DIR || join(homedir(), ".gemini", "antigravity");
+export function isolatedShikoHome(shikoHome = process.env.SHIKO_HOME): string | undefined {
+  const path = shikoHome?.trim();
+  if (!path) return undefined;
+  const canonical = canonicalPath(path);
+  return canonical === canonicalPath(join(homedir(), ".shiko")) ? undefined : canonical;
+}
+
+function defaultAntigravityDir(name: string, override: string | undefined, shikoHome?: string): string {
+  const explicit = override?.trim();
+  if (explicit) return explicit;
+  const isolated = isolatedShikoHome(shikoHome);
+  return isolated ? join(isolated, "antigravity-isolated", name) : join(homedir(), ".gemini", name);
+}
+
+export function defaultAntigravityConfigDir(shikoHome?: string): string {
+  return defaultAntigravityDir("config", process.env.ANTIGRAVITY_CONFIG_DIR, shikoHome);
+}
+
+export function defaultAntigravityDataDir(shikoHome?: string): string {
+  return defaultAntigravityDir("antigravity", process.env.ANTIGRAVITY_APP_DATA_DIR, shikoHome);
 }
 
 export async function discoverAntigravityAppPaths(): Promise<string[]> {
@@ -52,7 +75,7 @@ async function readPlistValue(plistPath: string, key: string): Promise<string | 
   return match?.[1]?.trim() ?? null;
 }
 
-export async function probeAntigravityApp(entryPath: string): Promise<HarnessInstallation> {
+export async function probeAntigravityApp(entryPath: string, shikoHome?: string): Promise<HarnessInstallation> {
   const target = resolve(entryPath);
   const plistPath = join(target, "Contents", "Info.plist");
   const bundleId = await readPlistValue(plistPath, "CFBundleIdentifier");
@@ -89,7 +112,7 @@ export async function probeAntigravityApp(entryPath: string): Promise<HarnessIns
     entryPath: target,
     version,
     available: Boolean(version),
-    configDir: defaultAntigravityConfigDir(),
+    configDir: defaultAntigravityConfigDir(shikoHome),
     ...(!version ? { reason: "VERSION_NOT_RECOGNIZED" } : {}),
   };
 }
@@ -98,7 +121,7 @@ export async function antigravityLocation({
   installation,
   harnessDir,
   identityProfileDir,
-}: HarnessLocationOptions): Promise<HarnessLocation> {
+}: HarnessLocationOptions, shikoHome?: string): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== ANTIGRAVITY_TARGET_ID) {
     throw invalidArgument("Expected an Antigravity Desktop installation.");
   }
@@ -108,11 +131,11 @@ export async function antigravityLocation({
     throw invalidArgument("harnessDir must be absolute.");
   }
   const home = homedir();
-  const nativeDir = defaultAntigravityDataDir();
+  const nativeDir = defaultAntigravityDataDir(shikoHome);
   return {
     nativeDir,
     environment: {
-      configDir: defaultAntigravityConfigDir(),
+      configDir: defaultAntigravityConfigDir(shikoHome),
       dataDir: harnessDir ?? nativeDir,
       env: { HOME: home },
     },
