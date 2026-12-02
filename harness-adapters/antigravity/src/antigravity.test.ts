@@ -5,7 +5,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { createServer } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,7 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
     await rm(root, { recursive: true, force: true });
   });
   assert.equal(adapter.capabilities.mcp, false);
+  assert.equal(adapter.capabilities.skills, true);
   assert.equal(adapter.capabilities.openDesktopDirectory, false);
   await assert.rejects(adapter.openSession({ entryPath: root, cwd: root, action: "new",
     mcpServers: [{ name: "custom", transport: "stdio", command: process.execPath }],
@@ -61,11 +62,12 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
     ["plugin", [["user", userMcp]], false]);
 
   const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
-  let running = false, polls = 0;
+  let running = false, polls = 0, createdPrompt = "";
   const service = createServer(async (req, res) => {
     const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
     const create = req.url?.endsWith("/CreateConversation");
     if (!create) polls += 1;
+    if (create) createdPrompt = payload.prompt[0].text;
     const state = { runState: running || polls === 1 ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
     if (create) await writeFile(file, jsonl([
       { id: "prompt", type: "USER_INPUT", content: payload.prompt[0].text },
@@ -76,6 +78,7 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
       { id: "planner", type: "PLANNER_RESPONSE", thinking: "checking pair", tool_calls: [
         { name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
       ] },
+      ...(polls > 0 ? [{ type: "PLANNER_RESPONSE", content: "pong" }] : []),
     ]));
     else if (polls === 2) await appendFile(file, jsonl([
       { id: "inspected", type: "GENERIC", status: "DONE", content: "inspected" },
@@ -92,7 +95,8 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
-fs.appendFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "USER_INPUT", content: args[3] }) + "\\n");
+fs.appendFileSync(${JSON.stringify(file)}, [{ type: "USER_INPUT", content: args[3] },
+  { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
 `, { mode: 0o755 });
   await adapter.bridge.start();
   const sidecar = spawn(process.execPath, [fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url)), adapter.bridge.bridgeSocketPath], {
@@ -122,13 +126,16 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
     return peer;
   }
   const group = "shiko-group-chat", secretary = "shiko-secretary", secretaryId = "conv-secretary";
-  const session = await adapter.openSession({ ...options, action: "new", mcpServers: [server(group)] });
+  const skill = { name: "read\r\n\u0000guide", dirPath: "relative\u0085skills", description: "note\u2028" + "🧪".repeat(161) };
+  const session = await adapter.openSession({ ...options, action: "new", skills: [skill], mcpServers: [server(group)] });
   t.after(() => session.close());
   const events: HarnessTurnEvent[] = [], bindings: Array<{ id: string; eventCount: number }> = [];
   session.onNativeSession!((id) => bindings.push({ id, eventCount: events.length }));
   session.onEvent((event) => events.push(event));
   assert.equal(session.nativeSessionId, null);
   assert.equal((await session.send("hello")).text, "pong");
+  assert.ok(createdPrompt.startsWith("[System Instructions]\n[Mounted Skills]\n"));
+  assert.ok(createdPrompt.includes(`- read guide (${resolve("relative skills", "SKILL.md")}) — note ${"🧪".repeat(155)}\n\nhello`));
   assert.deepEqual(bindings, [{ id: nativeId, eventCount: 0 }]);
   assert.deepEqual(events.filter((event) => event.type === "notice").map((event) => event.text), ["tool warning"]);
   assert.deepEqual(events.filter(event => event.type === "reasoning-delta").map(event => event.delta),
@@ -170,6 +177,21 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const reopen = adapter.capabilities.openDesktop;
   if (reopen) await assert.rejects(adapter.recover({ ...reload, action: "reopen-desktop" }),
     { code: "FAILED_PRECONDITION", details: { code: "DESKTOP_QUIT_TIMEOUT" } });
+
+  running = false;
+  const originalPrompt = "Original system instructions", refreshed = join(root, "refreshed", "SKILL.md");
+  const resumed = await adapter.openSession({ ...options, action: "resume", nativeSessionId: nativeId,
+    systemPrompt: originalPrompt, skills: [{ ...skill, entryFile: refreshed }] });
+  t.after(() => resumed.close());
+  const offset = (await stat(file)).size;
+  assert.equal((await resumed.send("resume check")).text, "resumed");
+  const resumedPrompt = JSON.parse((await readTranscriptRange(file, offset)).content.split("\n", 1)[0]).content as string;
+  assert.match(resumedPrompt, /\[Mounted Skills\]\n.*refreshed.*corresponding SKILL\.md/);
+  assert.ok(resumedPrompt.includes(refreshed) && !resumedPrompt.includes(originalPrompt) && !resumedPrompt.includes("relative skills"));
+  const withPrompt = await adapter.openSession({ ...options, action: "new", systemPrompt: `  ${originalPrompt}  `, skills: [skill] });
+  t.after(() => withPrompt.close());
+  assert.equal((await withPrompt.send("new with instructions")).text, "pong");
+  assert.ok(createdPrompt.startsWith(`[System Instructions]\n${originalPrompt}\n\n[Mounted Skills]\n`));
 
   const total = 600;
   const rows = Array.from({ length: total }, (_, i) => ({ type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000) }));

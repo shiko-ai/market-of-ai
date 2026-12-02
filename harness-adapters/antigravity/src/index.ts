@@ -1,7 +1,7 @@
 import { discoverAntigravityNativeAssets } from "./native.js";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   HARNESS_ADAPTER_CAPABILITY,
@@ -63,7 +63,7 @@ const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapab
   interrupt: false,
   history: true,
   mcp: false,
-  skills: false,
+  skills: true,
   modelOverride: true,
   isolatedProfile: false,
   identityLogin: false,
@@ -74,6 +74,25 @@ const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapab
   recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
   supportedModelProtocols: [],
 });
+
+const singleLine = (value: string) => value.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim();
+
+function mountedSkills(skills: HarnessSessionOptions["skills"], action: HarnessSessionOptions["action"]): string | undefined {
+  if (!skills?.length) return;
+  const lines = ["[Mounted Skills]"];
+  if (action === "resume") {
+    lines.push("The mounted Skills' absolute paths have been refreshed for this resumed session. Read the corresponding SKILL.md as needed.");
+  }
+  for (const skill of skills) {
+    const name = singleLine(skill.name);
+    const path = singleLine(resolve(skill.entryFile || join(skill.dirPath, "SKILL.md")));
+    const description = action === "new" && skill.description
+      ? Array.from(singleLine(skill.description)).slice(0, 160).join("")
+      : "";
+    lines.push(`- ${name} (${path})${description ? ` — ${description}` : ""}`);
+  }
+  return lines.join("\n");
+}
 
 export interface AntigravityAdapterOptions {
   runtimeDir?: string;
@@ -256,13 +275,17 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       if (conversationId) this.bridge.registerMcp(conversationId, mcpProxy);
     }
 
+    const skillsBlock = mountedSkills(options.skills, options.action);
+    const pendingSystemPrompt = options.action === "new"
+      ? [options.systemPrompt?.trim(), skillsBlock].filter(Boolean).join("\n\n") || undefined
+      : skillsBlock;
     return new AntigravityDesktopSession(
       this.bridge,
       conversationId,
       createSpec,
       mcpProxy,
       this.pollIntervalMs,
-      options.action === "new" ? options.systemPrompt : undefined,
+      pendingSystemPrompt,
       options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR,
     );
   }
