@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.antigravity",
   "name": "Antigravity Desktop Adapter",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Harness adapter plugin for Antigravity Desktop via official Sidecar, ConversationService, agentapi, and MCP bridge.",
   "kind": "harness-adapter",
   "capabilities": [
