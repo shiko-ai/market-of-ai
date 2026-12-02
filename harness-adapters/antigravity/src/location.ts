@@ -46,6 +46,10 @@ export function defaultAntigravityDataDir(shikoHome?: string): string {
   return defaultAntigravityDir("antigravity", process.env.ANTIGRAVITY_APP_DATA_DIR, shikoHome);
 }
 
+export function isolatedAntigravityDataDir(shikoHome?: string): string | undefined {
+  return isolatedShikoHome(shikoHome) ? defaultAntigravityDataDir(shikoHome) : undefined;
+}
+
 export async function discoverAntigravityAppPaths(): Promise<string[]> {
   if (process.platform !== "darwin") return [];
   const candidates = [

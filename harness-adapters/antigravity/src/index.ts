@@ -46,6 +46,7 @@ import {
   defaultAntigravityDataDir,
   discoverAntigravityAppPaths,
   findAntigravityProjectId,
+  isolatedAntigravityDataDir,
   probeAntigravityApp,
   shareAntigravityLogin,
 } from "./location.js";
@@ -292,7 +293,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       mcpProxy,
       this.pollIntervalMs,
       pendingSystemPrompt,
-      options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR || defaultAntigravityDataDir(this.homeDir),
+      options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR?.trim() || isolatedAntigravityDataDir(this.homeDir),
     );
   }
 

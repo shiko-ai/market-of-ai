@@ -10,7 +10,7 @@ import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { adapterVersion } from "./adapter-version.js";
 import { AntigravityBridgeHost } from "./bridge-host.js";
 import { createAntigravityAdapter } from "./index.js";
-import { defaultAntigravityConfigDir, defaultAntigravityDataDir } from "./location.js";
+import { defaultAntigravityConfigDir, defaultAntigravityDataDir, isolatedAntigravityDataDir } from "./location.js";
 
 test("upgrades the tool cache and clears the stale state only after an aligned sidecar hello", { timeout: 6_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "ag-catalog-"));
@@ -62,8 +62,10 @@ test("isolates Antigravity setup and native discovery for a non-default Shiko ho
     try { await adapter?.dispose(); } finally { await rm(root, { recursive: true, force: true }); } });
   process.env.HOME = process.env.USERPROFILE = home; delete process.env.ANTIGRAVITY_CONFIG_DIR; delete process.env.ANTIGRAVITY_APP_DATA_DIR;
   for (const value of ["", "  ", join(home, ".shiko")]) { process.env.SHIKO_HOME = value; assert.equal(defaultAntigravityConfigDir(), join(home, ".gemini", "config")); assert.equal(defaultAntigravityDataDir(), join(home, ".gemini", "antigravity")); }
+  assert.equal(isolatedAntigravityDataDir(), undefined);
   process.env.SHIKO_HOME = shikoHome; process.env.ANTIGRAVITY_CONFIG_DIR = ` ${join(root, "config")} `; process.env.ANTIGRAVITY_APP_DATA_DIR = ` ${join(root, "data")} `;
   assert.equal(defaultAntigravityConfigDir(), join(root, "config")); assert.equal(defaultAntigravityDataDir(), join(root, "data")); delete process.env.SHIKO_HOME; delete process.env.ANTIGRAVITY_CONFIG_DIR; delete process.env.ANTIGRAVITY_APP_DATA_DIR;
+  assert.equal(isolatedAntigravityDataDir(shikoHome), join(shikoHome, "antigravity-isolated", "antigravity"));
   const config = join(shikoHome, "antigravity-isolated", "config"); adapter = createAntigravityAdapter({ homeDir: shikoHome }); await adapter.prepare();
   for (const file of ["config.json", "mcp_config.json", "sidecars/shiko-antigravity-bridge/sidecar.json"]) assert.ok(JSON.parse(await readFile(join(config, file), "utf8")));
   for (const dir of [join(home, ".gemini", "skills", "host-root"), join(home, ".gemini", "antigravity", "plugins", "host-plugin", "skills", "host-skill"), join(config, "skills", "isolated")]) { await mkdir(dir, { recursive: true }); await writeFile(join(dir, "SKILL.md"), "fixture"); }
