@@ -50,6 +50,7 @@ import {
 import { buildCodexEnv, buildCodexMcp, syncCodexSkills } from "./launch.js";
 import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
 import { CodexAppServerSession } from "./session.js";
+import { readUsage } from "./usage.js";
 
 export { CODEX_TARGET_ID };
 
@@ -131,6 +132,7 @@ export interface CodexAdapterOptions {
 export class CodexAdapter implements HarnessAdapter {
   readonly cliVersionRange = ">=0.171.0";
   readonly targetId = CODEX_TARGET_ID;
+  readonly readUsage = readUsage;
   readonly displayName = "Codex (Desktop / CLI)";
   readonly kind = "cli" as const;
   readonly capabilities = CODEX_CAPABILITIES;
@@ -424,7 +426,7 @@ export const codexAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.usage.read"],
       },
     ],
   },
@@ -437,6 +439,7 @@ export const codexAdapterPlugin: PluginModule = {
     const originalDispose = instance.dispose;
     return {
       ...instance,
+      methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage },
       async dispose() {
         try {
           await originalDispose?.();

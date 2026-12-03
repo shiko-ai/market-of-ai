@@ -38,6 +38,7 @@ import {
 } from "@vortex-of-ai/ai-tide-core";
 import { buildOpenCodeConfigContent, chooseLoopbackPort, LOOPBACK_HOST, MODEL_KEY_ENV, SERVER_USERNAME } from "./launch.js";
 import { OpenCodeHttpSession } from "./session.js";
+import { readUsage } from "./usage.js";
 
 export { OPENCODE_TARGET_ID };
 
@@ -88,6 +89,7 @@ async function detectOpenCodeConfigDir(entryPath: string): Promise<string | null
 export class OpenCodeAdapter implements HarnessAdapter {
   readonly cliVersionRange = "1.19.x";
   readonly targetId = OPENCODE_TARGET_ID;
+  readonly readUsage = readUsage;
   readonly displayName = "OpenCode CLI";
   readonly kind = "cli" as const;
   readonly capabilities = OPENCODE_CAPABILITIES;
@@ -346,11 +348,15 @@ export const openCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.usage.read"],
       },
     ],
   },
-  activate(context) { return serveHarnessAdapter(createOpenCodeAdapter(), context); },
+  activate(context) {
+    const adapter = createOpenCodeAdapter();
+    const instance = serveHarnessAdapter(adapter, context);
+    return { ...instance, methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage } };
+  },
 };
 
 export default openCodeAdapterPlugin;

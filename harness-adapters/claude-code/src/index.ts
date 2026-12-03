@@ -35,6 +35,7 @@ import { appendExtraDirArgs, buildClaudeEnv, prepareSessionArtifacts } from "./a
 import { CLAUDE_TARGET_ID, claudeLocation, claudeLoginStatus, discoverClaudeExecutables, shareClaudeLogin } from "./location.js";
 import { ClaudeStreamSession } from "./session.js";
 import { claudeConfigDir, listClaudeSessions, readClaudeHistory } from "./transcript.js";
+import { readUsage } from "./usage.js";
 
 export { CLAUDE_TARGET_ID };
 
@@ -67,6 +68,7 @@ function isSupportedClaudeVersion(version: string): boolean {
 export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly cliVersionRange = ">=2.0.0";
   readonly targetId = CLAUDE_TARGET_ID;
+  readonly readUsage = readUsage;
   readonly displayName = "Claude (Desktop / CLI)";
   readonly kind = "cli" as const;
   readonly capabilities = CLAUDE_CAPABILITIES;
@@ -238,12 +240,14 @@ export const claudeCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.usage.read"],
       },
     ],
   },
   activate(context) {
-    return serveHarnessAdapter(createClaudeCodeAdapter(), context);
+    const adapter = createClaudeCodeAdapter();
+    const instance = serveHarnessAdapter(adapter, context);
+    return { ...instance, methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage } };
   },
 };
 
