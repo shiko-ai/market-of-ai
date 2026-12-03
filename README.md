@@ -12,5 +12,4 @@ Shiko 官方统一生态大市场仓库（无中心后端，面向 Git 直连市
 - `secretary-templates/`：官方秘书 Soul 模板
 - `skills/`：官方 Skill（待扩充）
 - `mcps/`：官方 MCP 预设（待扩充）
-- `scripts/`：适配器独立签名打包脚本（`pack-adapter.mjs`）
 - `catalog/`：统一市场索引清单（`index.json`，支持多选重复分类 `categories: string[]`）

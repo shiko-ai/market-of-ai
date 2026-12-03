@@ -18,7 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"for (const path of ['dist', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
     "test": "node --test dist/*.test.js",
-    "pack:release": "pnpm run build && node ../../scripts/pack-adapter.mjs --dir ."
+    "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs"
   },
   "dependencies": {
     "@vortex-of-ai/ai-law-contracts": "link:../../../vortex-of-ai/packages/ai-law-contracts",

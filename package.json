@@ -8,6 +8,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "check:boundaries": "node scripts/sync-catalog.mjs && pnpm -r --if-present check:boundaries"
+    "check:boundaries": "node scripts/sync-catalog.mjs && pnpm -r --if-present check:boundaries",
+    "verify": "pnpm run build && node ./channels/_shared/node_modules/@vortex-of-ai/ai-tide-core/scripts/check-repo-health.mjs && pnpm run typecheck && pnpm run check:boundaries && pnpm test"
   }
 }
