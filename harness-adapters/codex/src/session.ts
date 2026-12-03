@@ -166,7 +166,7 @@ export class CodexAppServerSession implements HarnessSession {
     this.configuredMcpServers = params.configuredMcpServers;
     this.timeoutMs = params.timeoutMs;
     this.model = params.model;
-    this.servedModel = params.model ?? params.threadModel;
+    this.servedModel = params.threadModel;
     this.reasoningEffort = params.reasoningEffort;
     this.cleanupLinks = params.cleanupLinks ?? [];
     this.onCloseCleanup = params.onCloseCleanup;
@@ -195,11 +195,23 @@ export class CodexAppServerSession implements HarnessSession {
     this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
   }
 
+  private handleModelRerouted(model: string): void {
+    if (model === this.servedModel) return;
+    this.servedModel = model;
+    this.nativeContextWindow = undefined;
+    if (this.lastMetrics) {
+      this.clearMetricsThrottle();
+      this.lastMetricsEmitAt = 0;
+      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, { model, updatedAt: new Date().toISOString() });
+      if (this.lastMetrics) this.emit({ type: "metrics", messageId: this.pendingTurn?.messageId, metrics: this.lastMetrics });
+    }
+  }
+
   private handleTokenUsage(params: Record<string, unknown>): void {
     const tokenUsage = asRecord(params.tokenUsage ?? params.token_usage);
     const last = asRecord(tokenUsage?.last ?? tokenUsage?.last_token_usage);
     if (!last) return;
-    const model = asString(params.model) ?? asString(tokenUsage?.model) ?? this.servedModel;
+    const model = asString(params.model) ?? asString(tokenUsage?.model) ?? this.servedModel ?? this.model;
     if (model && model !== this.servedModel) {
       if (this.servedModel) this.nativeContextWindow = undefined;
       this.servedModel = model;
@@ -238,7 +250,7 @@ export class CodexAppServerSession implements HarnessSession {
     });
     if (!patch) return;
     if (patch.tokensPerSec !== undefined && pending) pending.turnHasSpeed = true;
-    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, this.nativeContextWindow !== undefined ? "native" : "static");
     if (!this.lastMetrics) return;
     this.metricsDirty = true;
     this.metricsPendingMessageId = pending?.messageId;
@@ -258,7 +270,7 @@ export class CodexAppServerSession implements HarnessSession {
     conn.peer.onAnyNotification((method, payload) => {
       if (this.conn === conn) handleTurnNotification(method, payload, this.nativeSessionId, this.pendingTurn,
         event => this.emit(event), (status, detail) => this.finishTurn(status, detail), () => this.interrupt(),
-        params => this.handleTokenUsage(params));
+        params => this.handleTokenUsage(params), model => this.handleModelRerouted(model));
     });
     conn.child.once("exit", (code, signal) => {
       if (conn.releasing) return;
@@ -309,7 +321,10 @@ export class CodexAppServerSession implements HarnessSession {
         threadId: this.nativeSessionId,
       }));
       const resumedModel = asString(resumed?.model) ?? asString(asRecord(resumed?.thread)?.model);
-      if (resumedModel && !this.servedModel) this.servedModel = resumedModel;
+      if (resumedModel) {
+        if (this.servedModel && resumedModel !== this.servedModel) this.nativeContextWindow = undefined;
+        this.servedModel = resumedModel;
+      }
     } catch (error) {
       if (!isActiveWriterError(error)) {
         peer.close();

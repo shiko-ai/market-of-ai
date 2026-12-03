@@ -229,6 +229,7 @@ export class AntigravityDesktopSession implements HarnessSession {
 
       let confirmBy = Date.now() + 15_000;
       let sawRunning = false;
+      let sawCancelling = false;
       let idleSince: number | undefined;
       let confirmed = false;
       let latestReply: HarnessMessage | undefined;
@@ -276,13 +277,14 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (live?.content) {
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
-            this.lastMetrics = mergeSessionMetrics(this.lastMetrics, liveMetrics);
+            this.lastMetrics = mergeSessionMetrics(this.lastMetrics, liveMetrics, "static");
             this.scheduleMetricsEmit(messageId);
           }
         }
         if (live?.size !== undefined) streamOffset = live.size;
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
           sawRunning = true;
+          if (rs === "RUN_STATE_CANCELLING") sawCancelling = true;
           idleSince = undefined;
           confirmBy = Date.now() + 15_000;
           continue;
@@ -314,8 +316,9 @@ export class AntigravityDesktopSession implements HarnessSession {
       }
       if (!confirmed || this.closed) throw unavailable("Could not confirm the message in Antigravity Desktop history.");
 
-      if (finalTurnMetrics) this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalTurnMetrics);
-      if (finalTurnMetrics?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
+      if (finalTurnMetrics) this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalTurnMetrics, "static");
+      if (sawCancelling) this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
+      else if (finalTurnMetrics?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
       this.clearMetricsThrottle();
 
       const replyText = latestReply?.parts

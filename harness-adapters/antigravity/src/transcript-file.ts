@@ -152,7 +152,7 @@ export function extractAntigravityMetrics(
     }
     const startMs = Date.parse(string(row.created_at) ?? "");
     const nextMs = rows[i + 1] ? Date.parse(string(rows[i + 1].row.created_at) ?? "") : NaN;
-    const endMs = Number.isFinite(nextMs) && nextMs > startMs ? nextMs : observedAt;
+    const endMs = Number.isFinite(nextMs) && nextMs > startMs ? Math.min(nextMs, observedAt) : observedAt;
     const durationMs = Number.isFinite(startMs) && endMs > startMs ? endMs - startMs : undefined;
     const patch = buildSessionMetrics({
       model: string(row.model),
@@ -165,7 +165,7 @@ export function extractAntigravityMetrics(
       durationMs,
       speedBasis: durationMs !== undefined ? "turn" : undefined,
     });
-    metrics = mergeSessionMetrics(metrics, patch);
+    metrics = mergeSessionMetrics(metrics, patch, "static");
   }
   return metrics;
 }

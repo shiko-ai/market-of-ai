@@ -133,12 +133,13 @@ export class KimiAcpSession implements HarnessSession {
         if (extracted) {
           if (this.activeTurn) this.activeTurn.sawUsageUpdate = true;
           if (extracted.contextWindowTokens !== undefined) this.nativeContextWindow = extracted.contextWindowTokens;
+          const window = extracted.contextWindowTokens ?? this.nativeContextWindow;
           const patch = buildSessionMetrics({
             model: this.servedModel,
             ...extracted,
-            contextWindowTokens: extracted.contextWindowTokens ?? this.nativeContextWindow,
+            contextWindowTokens: window,
           });
-          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, window !== undefined ? "native" : "static");
           this.scheduleMetricsEmit(this.activeTurn?.messageId);
         }
         return;
@@ -287,6 +288,7 @@ export class KimiAcpSession implements HarnessSession {
             ? turn.lastDeltaAt - turn.firstDeltaAt
             : undefined;
           const useInputForContext = !turn.sawUsageUpdate && singleStep;
+          const window = promptUsage.contextWindowTokens ?? this.nativeContextWindow;
           patch = buildSessionMetrics({
             model: this.servedModel,
             contextUsedTokens: promptUsage.contextUsedTokens,
@@ -296,14 +298,14 @@ export class KimiAcpSession implements HarnessSession {
               cacheWriteTokens: promptUsage.cacheWriteTokens,
               cacheAccounting: promptUsage.cacheAccounting,
             } : {}),
-            contextWindowTokens: promptUsage.contextWindowTokens ?? this.nativeContextWindow,
+            contextWindowTokens: window,
             outputTokens: promptUsage.outputTokens,
             reasoningTokens: promptUsage.reasoningTokens,
             reasoningAccounting: promptUsage.reasoningAccounting,
             durationMs,
             speedBasis: durationMs !== undefined ? "stream" : undefined,
           });
-          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, window !== undefined ? "native" : "static");
         }
         if (patch?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
         this.clearMetricsThrottle();

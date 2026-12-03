@@ -104,6 +104,9 @@ export function extractOpenCodeUsage(info: Record<string, unknown> | null): Open
   ) {
     return undefined;
   }
+  if ((inputTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0) + (outputTokens ?? 0) + (reasoningTokens ?? 0) === 0) {
+    return undefined;
+  }
   const time = asRecord(info.time);
   const created = typeof time?.created === "number" && Number.isFinite(time.created) ? time.created : undefined;
   const completed = typeof time?.completed === "number" && Number.isFinite(time.completed) ? time.completed : undefined;

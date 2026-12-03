@@ -1,11 +1,14 @@
 import * as assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { OpenCodeAdapter } from "./index.js";
+import { OpenCodeHttpSession } from "./session.js";
 import { extractOpenCodeUsage, OpenCodeTurnStream, parseProviderContextWindows } from "./transcript.js";
 
 test("OpenCode CLI export and list use shared history mapping and XDG environment", async (t) => {
@@ -71,4 +74,30 @@ test("OpenCode live events ignore user text, merge deltas and reuse the tool cal
   assert.deepEqual([u?.inputTokens, u?.cacheReadTokens, u?.cacheWriteTokens, u?.outputTokens, u?.reasoningTokens, u?.turnDurationMs], [2000, 5000, 100, 180, 60, 3000]);
   const w = parseProviderContextWindows({ all: [{ id: "anthropic", models: { "claude-sonnet-4-6": { id: "claude-sonnet-4-6", limit: { context: 1_000_000 } } } }] });
   assert.deepEqual([w.get("anthropic/claude-sonnet-4-6"), w.get("claude-sonnet-4-6")], [1_000_000, 1_000_000]);
+  assert.equal(extractOpenCodeUsage({ id: "z", role: "assistant", tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } }), undefined);
+});
+
+test("OpenCode keeps confirmed usage across zero-init cancel and honors native window shrinking per provider", async (t) => {
+  const turns = [
+    { info: { id: "a1", role: "assistant", providerID: "pA", modelID: "m", tokens: { input: 30_000, output: 10 } }, parts: [{ id: "p1", type: "text", text: "ok" }] },
+    { info: { id: "a2", role: "assistant", providerID: "pA", modelID: "m", error: { data: { message: "cancelled" } }, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } }, parts: [] },
+    { info: { id: "a3", role: "assistant", providerID: "p1m", modelID: "claude-sonnet-4-6", tokens: { input: 180_000, output: 10 } }, parts: [{ id: "p3", type: "text", text: "1m" }] },
+    { info: { id: "a4", role: "assistant", providerID: "p200", modelID: "claude-sonnet-4-6", tokens: { input: 180_000, output: 10 } }, parts: [{ id: "p4", type: "text", text: "200k" }] },
+    { info: { id: "a5", role: "assistant", providerID: "pB", modelID: "m", tokens: { input: 18_000, output: 10 } }, parts: [{ id: "p5", type: "text", text: "nolimit" }] },
+  ];
+  let idx = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    if (req.url === "/provider") res.end(JSON.stringify({ all: [{ id: "pA", models: { m: { limit: { context: 32_000 } } } }, { id: "p1m", models: { "claude-sonnet-4-6": { limit: { context: 1_000_000 } } } }, { id: "p200", models: { "claude-sonnet-4-6": { limit: { context: 200_000 } } } }] }));
+    else if (req.url === "/event") { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(); }
+    else res.end(JSON.stringify(turns[idx++]));
+  }).unref();
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 10000)"], { stdio: "ignore", detached: true });
+  child.unref();
+  const session = new OpenCodeHttpSession({ child, baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, username: "u", password: "p", nativeSessionId: "s", requestTimeoutMs: 5000 });
+  t.after(async () => { child.kill("SIGKILL"); await session.close().catch(() => {}); server.closeAllConnections(); server.close(); });
+  assert.deepEqual([(await session.send("1")).metrics?.contextPercent, (await session.send("2")).complete, (await session.status()).metrics?.contextPercent], [94, false, 94]);
+  assert.deepEqual([(await session.send("3")).metrics?.contextPercent, (await session.send("4")).metrics?.contextWindowTokens, (await session.status()).metrics?.contextPercent], [18, 200_000, 90]);
+  assert.deepEqual([(await session.send("5")).metrics?.contextWindowTokens, (await session.status()).metrics?.contextPercent], [undefined, undefined]);
 });

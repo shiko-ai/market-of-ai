@@ -57,6 +57,7 @@ interface PendingTurn {
   reject: (error: Error) => void;
   signalCleanup?: () => void;
   sawStepContext?: boolean;
+  turnSawTool?: boolean;
   turnStreamSpeed?: number;
   prevMetrics?: HarnessSessionMetrics;
 }
@@ -78,7 +79,10 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly tempDir: string;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly turnStream = new ClaudeTurnStream(
-    (event) => this.emit(event),
+    (event) => {
+      if (event.type === "tool-update") (this.pendingTurn ?? this.followUp).turnSawTool = true;
+      this.emit(event);
+    },
     (info) => this.handleStepUsage(info),
   );
 
@@ -88,7 +92,7 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly inflightSteers = new Set<string>();
   private readonly activeSteers = new Set<string>();
   private readonly pendingControls = new Map<string, { targetId?: string; settle: (error?: unknown) => void }>();
-  private followUp: { text: string; servedModel?: string; sawStepContext?: boolean; turnStreamSpeed?: number; prevMetrics?: HarnessSessionMetrics } = { text: "" };
+  private followUp: { text: string; servedModel?: string; sawStepContext?: boolean; turnSawTool?: boolean; turnStreamSpeed?: number; prevMetrics?: HarnessSessionMetrics } = { text: "" };
   private readonly nativeContextWindows = new Map<string, number>();
   private servedModel?: string;
   private lastMetrics?: HarnessSessionMetrics;
@@ -152,13 +156,14 @@ export class ClaudeStreamSession implements HarnessSession {
     if (info.usage.inputTokens !== undefined || info.usage.cacheReadTokens !== undefined || info.usage.cacheWriteTokens !== undefined) {
       target.sawStepContext = true;
     }
+    const nativeWin = model ? this.nativeContextWindows.get(model) : undefined;
     const patch = buildSessionMetrics({
       model,
       inputTokens: info.usage.inputTokens,
       cacheReadTokens: info.usage.cacheReadTokens,
       cacheWriteTokens: info.usage.cacheWriteTokens,
       cacheAccounting: "separate",
-      contextWindowTokens: model ? this.nativeContextWindows.get(model) : undefined,
+      contextWindowTokens: nativeWin,
       outputTokens: info.usage.outputTokens,
       reasoningAccounting: "included",
       durationMs: info.streamDurationMs,
@@ -166,7 +171,7 @@ export class ClaudeStreamSession implements HarnessSession {
     });
     if (!patch) return;
     if (patch.tokensPerSec !== undefined) target.turnStreamSpeed = patch.tokensPerSec;
-    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, nativeWin !== undefined ? "native" : "static");
     if (!this.lastMetrics) return;
     this.metricsDirty = true;
     this.metricsPendingMessageId = this.pendingTurn?.messageId ?? this.activeSteers.values().next().value;
@@ -535,14 +540,11 @@ export class ClaudeStreamSession implements HarnessSession {
     } else {
       const turnState = settledTurn ?? followUpBuffer;
       const resultUsage = extractClaudeUsage(msg.usage);
-      const modelOutRaw = servedModel ? asRecord(asRecord(msg.modelUsage)?.[servedModel])?.outputTokens : undefined;
-      const fallbackOutputTokens = resultUsage?.outputTokens
-        ?? (typeof modelOutRaw === "number" && Number.isFinite(modelOutRaw) && modelOutRaw >= 0 ? Math.trunc(modelOutRaw) : undefined);
       const durationApiMs = typeof msg.duration_api_ms === "number" && Number.isFinite(msg.duration_api_ms) && msg.duration_api_ms > 0
         ? msg.duration_api_ms
         : undefined;
       const useFallbackTurnSpeed = turnState?.turnStreamSpeed === undefined && durationApiMs !== undefined;
-      const useResultContext = !turnState?.sawStepContext && resultUsage !== undefined;
+      const useResultContext = !turnState?.sawStepContext && !turnState?.turnSawTool && resultUsage !== undefined;
       const patch = buildSessionMetrics({
         model: servedModel,
         ...(useResultContext
@@ -556,14 +558,14 @@ export class ClaudeStreamSession implements HarnessSession {
         contextWindowTokens: nativeWindow,
         ...(useFallbackTurnSpeed
           ? {
-              outputTokens: fallbackOutputTokens,
+              outputTokens: resultUsage?.outputTokens,
               reasoningAccounting: "included",
               durationMs: durationApiMs,
               speedBasis: "turn",
             }
           : {}),
       });
-      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, nativeWindow !== undefined ? "native" : "static");
       if (turnState?.turnStreamSpeed === undefined && patch?.tokensPerSec === undefined) {
         this.lastMetrics = stripSpeed(this.lastMetrics);
       }

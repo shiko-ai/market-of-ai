@@ -25,6 +25,7 @@ export function handleTurnNotification(
   method: string, params: Record<string, unknown>, nativeSessionId: string, pending: PendingTurn | null,
   emit: (event: HarnessTurnEvent) => void, finish: (status: string, detail?: string) => void,
   interrupt: () => Promise<void>, onTokenUsage?: (params: Record<string, unknown>) => void,
+  onModelRerouted?: (model: string) => void,
 ): void {
   const threadId = asString(params.threadId) ?? asString(asRecord(params.thread)?.id);
   if (threadId && threadId !== nativeSessionId) return;
@@ -41,6 +42,12 @@ export function handleTurnNotification(
   }
 
   if (pending?.turnId && eventTurnId && eventTurnId !== pending.turnId) {
+    return;
+  }
+
+  if (method === "model/rerouted" || method === "model/updated") {
+    const model = asString(params.toModel) ?? asString(params.to_model) ?? asString(params.model) ?? asString(params.newModel);
+    if (model) onModelRerouted?.(model);
     return;
   }
 
@@ -81,8 +88,6 @@ export function handleTurnNotification(
     const item = asRecord(params.item);
     const tool = item && codexTool(item);
     if (tool && pending) {
-      pending.stepFirstDeltaAt = undefined;
-      pending.stepLastDeltaAt = undefined;
       if (method === "item/completed") pending.stepStartedAt = Date.now();
       const { name, callId, status, input, output } = tool;
       const toolStatus = method === "item/completed" && status === "running" ? "completed"

@@ -56,8 +56,9 @@ function buildOpenCodePatch(
   streamDurationMs: number | undefined,
   nativeWindow: number | undefined,
 ): HarnessSessionMetrics | undefined {
+  const model = usage.providerId && usage.model ? `${usage.providerId}/${usage.model}` : usage.model;
   const base = {
-    model: usage.model,
+    model,
     inputTokens: usage.inputTokens,
     cacheReadTokens: usage.cacheReadTokens,
     cacheWriteTokens: usage.cacheWriteTokens,
@@ -226,10 +227,9 @@ export class OpenCodeHttpSession implements HarnessSession {
     return this.providerWindows;
   }
 
-  private cachedWindow(providerId?: string, modelId?: string): number | undefined {
-    const map = this.cachedProviderWindows;
+  private lookupWindow(map: Map<string, number> | undefined, providerId?: string, modelId?: string): number | undefined {
     if (!map || !modelId) return undefined;
-    return (providerId ? map.get(`${providerId}/${modelId}`) : undefined) ?? map.get(modelId);
+    return providerId ? map.get(`${providerId}/${modelId}`) : map.get(modelId);
   }
 
   tuiConnection(): HarnessTuiConnection | null {
@@ -399,10 +399,11 @@ export class OpenCodeHttpSession implements HarnessSession {
     let turnHasSpeed = false;
     const stream = new OpenCodeTurnStream(this.nativeSessionId, messageId, (event) => this.emit(event), (usage, streamDurationMs) => {
       if (!this.providerWindows) void this.loadProviderWindows();
-      const patch = buildOpenCodePatch(usage, streamDurationMs, this.cachedWindow(usage.providerId, usage.model));
+      const win = this.lookupWindow(this.cachedProviderWindows, usage.providerId, usage.model);
+      const patch = buildOpenCodePatch(usage, streamDurationMs, win);
       if (!patch) return;
       if (patch.tokensPerSec !== undefined) turnHasSpeed = true;
-      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch, win !== undefined ? "native" : "static");
       this.scheduleMetricsEmit(messageId);
     });
     let unsubscribe: Awaited<ReturnType<OpenCodeHttpSession["subscribeTurn"]>>;
@@ -444,12 +445,10 @@ export class OpenCodeHttpSession implements HarnessSession {
         let finalPatch: HarnessSessionMetrics | undefined;
         if (finalUsage) {
           const map = await this.loadProviderWindows();
-          const win = finalUsage.model
-            ? ((finalUsage.providerId ? map.get(`${finalUsage.providerId}/${finalUsage.model}`) : undefined) ?? map.get(finalUsage.model))
-            : undefined;
+          const win = this.lookupWindow(map, finalUsage.providerId, finalUsage.model);
           finalPatch = buildOpenCodePatch(finalUsage, stream.streamDurationMs(finalUsage.messageId), win);
           if (finalPatch?.tokensPerSec !== undefined) turnHasSpeed = true;
-          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalPatch);
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalPatch, win !== undefined ? "native" : "static");
         }
         if (!turnHasSpeed) this.lastMetrics = stripSpeed(this.lastMetrics);
         this.clearMetricsThrottle();

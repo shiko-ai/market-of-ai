@@ -119,6 +119,8 @@ export class ZcodeSession implements HarnessSession {
     lastDeltaAt?: number;
     sawTool?: boolean;
     turnHasSpeed?: boolean;
+    rpcPending?: boolean;
+    completionSeen?: boolean;
     prevMetrics?: HarnessSessionMetrics;
   };
   private closing?: Promise<void>;
@@ -174,7 +176,10 @@ export class ZcodeSession implements HarnessSession {
   }
 
   private absorbUsage(raw: Record<string, unknown> | null, turn?: NonNullable<ZcodeSession["activeTurn"]>, emitThrottled = true): void {
-    const rawModel = asString(raw?.model) ?? asString(asRecord(raw?.payload)?.model) ?? asString(asRecord(raw?.message)?.model);
+    const payload = asRecord(raw?.payload);
+    const msg = asRecord(raw?.message);
+    const usage = asRecord(raw?.usage ?? raw?.contextUsage ?? payload?.usage ?? payload?.contextUsage ?? msg?.usage ?? msg?.contextUsage);
+    const rawModel = asString(raw?.model) ?? asString(payload?.model) ?? asString(msg?.model) ?? asString(usage?.model);
     if (rawModel && this.lastMetrics?.model && rawModel !== this.lastMetrics.model) this.nativeContextWindow = undefined;
     const durationMs = turn && !turn.sawTool && turn.firstDeltaAt !== undefined && turn.lastDeltaAt !== undefined && turn.lastDeltaAt > turn.firstDeltaAt
       ? turn.lastDeltaAt - turn.firstDeltaAt
@@ -183,7 +188,8 @@ export class ZcodeSession implements HarnessSession {
     if (!extracted) return;
     if (extracted.nativeWindow !== undefined) this.nativeContextWindow = extracted.nativeWindow;
     if (extracted.patch.tokensPerSec !== undefined && turn) turn.turnHasSpeed = true;
-    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, extracted.patch);
+    const windowSource = extracted.nativeWindow !== undefined || this.nativeContextWindow !== undefined ? "native" : "static";
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, extracted.patch, windowSource);
     if (!emitThrottled || !this.lastMetrics) return;
     this.metricsDirty = true;
     this.metricsPendingMessageId = turn?.messageId;
@@ -225,7 +231,8 @@ export class ZcodeSession implements HarnessSession {
       return;
     }
     if (kind === "session.idle" || kind === "turn.completed" || kind === "turn.finished" || kind === "prompt.completed") {
-      this.finishTurn(turn);
+      if (turn.rpcPending) turn.completionSeen = true;
+      else this.finishTurn(turn);
     } else if (kind === "turn.failed" || kind === "prompt.failed" || kind === "session.error") {
       const errMsg = asString(event.error) ?? asString(asRecord(event.error)?.message) ?? "ZCode turn failed.";
       this.finishTurn(turn, errMsg);
@@ -276,7 +283,7 @@ export class ZcodeSession implements HarnessSession {
       rejectTurn = reject;
     });
     const turn: NonNullable<ZcodeSession["activeTurn"]> = {
-      messageId, text: [], resolve: resolveTurn, reject: rejectTurn, prevMetrics: this.lastMetrics,
+      messageId, text: [], resolve: resolveTurn, reject: rejectTurn, rpcPending: true, prevMetrics: this.lastMetrics,
     };
     this.activeTurn = turn;
 
@@ -286,8 +293,9 @@ export class ZcodeSession implements HarnessSession {
         sessionId: this.nativeSessionId,
         content: text.trim(),
       }, 900_000));
+      turn.rpcPending = false;
 
-      // If session/send completed synchronously (after streaming all deltas), finalize immediately.
+      // If session/send completed synchronously (after streaming all deltas) or turn.completed arrived while in flight, merge and finalize now.
       if (this.activeTurn === turn) {
         this.absorbUsage(sendRes, turn, false);
         const directText = asString(sendRes?.text) ?? asString(asRecord(sendRes?.message)?.text);
@@ -295,7 +303,7 @@ export class ZcodeSession implements HarnessSession {
           turn.text.push(directText);
           this.emit({ type: "text-delta", messageId, delta: directText });
         }
-        if (sendRes !== null) {
+        if (sendRes !== null || turn.completionSeen) {
           this.finishTurn(turn);
         }
       }
