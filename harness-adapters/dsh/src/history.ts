@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { zstdDecompressSync } from "node:zlib";
+import * as zlib from "node:zlib";
 import {
   invalidArgument, unavailable,
   type HarnessListNativeSessionsOptions, type HarnessNativeSessionSummary, type HarnessReadHistoryOptions,
@@ -19,6 +19,10 @@ export function dshSessionId(value: unknown): string {
 }
 
 export function decodeZstdJsonl(buffer: Buffer, maxFrames?: number): unknown[] {
+  const decompress = (zlib as typeof zlib & { zstdDecompressSync?: (buf: Buffer) => Buffer }).zstdDecompressSync;
+  if (typeof decompress !== "function") {
+    throw unavailable("Compressed DeepSeek Harness history requires Node.js 22.15 or newer.");
+  }
   const offsets: number[] = [];
   for (let pos = 0; pos < buffer.length;) {
     const idx = buffer.indexOf(ZSTD_MAGIC, pos);
@@ -36,7 +40,7 @@ export function decodeZstdJsonl(buffer: Buffer, maxFrames?: number): unknown[] {
     const end = i + 1 < offsets.length ? offsets[i + 1] : buffer.length;
     let chunk: Buffer;
     try {
-      chunk = zstdDecompressSync(buffer.subarray(start, end));
+      chunk = decompress(buffer.subarray(start, end));
     } catch {
       continue;
     }

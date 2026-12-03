@@ -234,5 +234,5 @@ read((msg) => result([msg.uuid], { result: JSON.stringify({
   t.after(() => session.close());
   const { settingsPath, ...actual } = JSON.parse((await session.send("check gateway")).text ?? "");
   assert.equal((await lstat(settingsPath)).mode & 0o777, 0o600);
-  assert.deepEqual(actual, { strict: true, settings: { env: { ...settings.env, ANTHROPIC_API_KEY: modelEndpoint.apiKey } }, managed: "1", key: true, native: false });
+  assert.deepEqual(actual, { strict: true, settings, managed: "1", key: true, native: false });
 });

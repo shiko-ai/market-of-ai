@@ -117,8 +117,6 @@ prompt(async sessionId => {
   for (const title of ["mcp__shiko-group-chat__send_message", "bash"]) {
     const toolCallId = "tc-" + outcomes.length;
     update(sessionId, { sessionUpdate: "tool_call", toolCallId, title, status: "in_progress", rawInput: { path: "a.ts" } });
-    // Wait for the host to observe the title before asking by call ID.
-    await peer.call("fixture/barrier").catch(() => undefined);
     outcomes.push(await peer.call("session/request_permission", { sessionId, toolCall: { toolCallId },
       options: ["allow_once", "reject_once"].map(kind => ({ optionId: kind, kind })) }));
     update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput: "ok" });

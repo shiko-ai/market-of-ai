@@ -137,10 +137,7 @@ export async function prepareSessionArtifacts(
     if (options.modelEndpoint) {
       const env: Record<string, string> = {};
       if (options.modelEndpoint.baseUrl) env.ANTHROPIC_BASE_URL = options.modelEndpoint.baseUrl;
-      if (options.modelEndpoint.apiKey) {
-        env.ANTHROPIC_API_KEY = options.modelEndpoint.apiKey;
-        env.ANTHROPIC_AUTH_TOKEN = "";
-      }
+      if (options.modelEndpoint.apiKey) env.ANTHROPIC_AUTH_TOKEN = "";
       if (Object.keys(env).length > 0) {
         settingsPath = join(tempDir, "settings.json");
         await writeFile(settingsPath, JSON.stringify({ env }, null, 2) + "\n", { mode: 0o600 });

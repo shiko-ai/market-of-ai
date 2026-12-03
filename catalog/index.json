@@ -504,6 +504,21 @@
       ]
     },
     {
+      "id": "vortex.adapter.codebuddy",
+      "path": "harness-adapters/codebuddy/plugin.json",
+      "name": "CodeBuddy Code 适配器",
+      "description": "AI的密径 · AI Passage — Tencent CodeBuddy Code CLI harness adapter plugin (ACP stdio).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "CodeBuddy",
+        "CLI",
+        "ACP"
+      ]
+    },
+    {
       "id": "vortex.adapter.codex",
       "path": "harness-adapters/codex/plugin.json",
       "name": "Codex CLI 适配器",
@@ -519,6 +534,38 @@
       ]
     },
     {
+      "id": "vortex.adapter.dsh",
+      "path": "harness-adapters/dsh/plugin.json",
+      "name": "DeepSeek Harness (dsh) 适配器",
+      "description": "AI的密径 · AI Passage — DeepSeek Harness (dsh) harness adapter plugin (ACP stdio).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "DeepSeek",
+        "dsh",
+        "CLI",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.kimi",
+      "path": "harness-adapters/kimi/plugin.json",
+      "name": "Kimi 适配器",
+      "description": "AI的密径 · AI Passage — Kimi (Desktop / CLI) harness adapter plugin (ACP / bundled daimon).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Kimi",
+        "CLI",
+        "桌面端",
+        "ACP"
+      ]
+    },
+    {
       "id": "vortex.adapter.opencode",
       "path": "harness-adapters/opencode/plugin.json",
       "name": "OpenCode CLI 适配器",
@@ -531,6 +578,51 @@
         "OpenCode",
         "CLI",
         "HTTP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.qwen-code",
+      "path": "harness-adapters/qwen-code/plugin.json",
+      "name": "Qwen Code 适配器",
+      "description": "AI的密径 · AI Passage — Qwen Code CLI harness adapter plugin (ACP stdio).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Qwen Code",
+        "CLI",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.trae",
+      "path": "harness-adapters/trae/plugin.json",
+      "name": "Trae CLI 适配器",
+      "description": "AI的密径 · AI Passage — ByteDance Trae CLI harness adapter plugin (ACP stdio).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Trae",
+        "CLI",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.zcode",
+      "path": "harness-adapters/zcode/plugin.json",
+      "name": "ZCode 适配器",
+      "description": "AI的密径 · AI Passage — ZCode (Desktop / CLI) harness adapter plugin (app-server).",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "ZCode",
+        "CLI",
+        "桌面端"
       ]
     }
   ],
