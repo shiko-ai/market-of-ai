@@ -1,0 +1,205 @@
+import { randomUUID } from "node:crypto";
+import { readFile, realpath } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import {
+  HARNESS_ADAPTER_CAPABILITY,
+  PLUGIN_MANIFEST_VERSION,
+  PLUGIN_PROTOCOL_MAJOR,
+  unavailable,
+  type HarnessAdapter,
+  type HarnessCapabilities,
+  type HarnessInstallation,
+  type HarnessLaunchPlan,
+  type HarnessSession,
+  type HarnessSessionOptions,
+  type PluginModule,
+} from "@vortex-of-ai/ai-law-contracts";
+import {
+  adapterMethods,
+  ensureDir,
+  findPathExecutables,
+  isExecutableFile,
+  runProcess,
+  serveHarnessAdapter,
+} from "@vortex-of-ai/ai-tide-core";
+import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
+import { connectKimiAcp, KimiAcpSession, KimiDaimonSession } from "./session.js";
+import {
+  asRecord,
+  asString,
+  isKimiDaimonEntry,
+  KIMI_TARGET_ID,
+  kimiEnv,
+  kimiExtraDirs,
+  MACOS_KIMI_DAIMON_PATHS,
+  nativeKimiDir,
+} from "./shared.js";
+
+export { KIMI_TARGET_ID };
+
+const CLI_VERSION_RANGE = ">=0.1.0";
+
+const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  detect: true,
+  launch: true,
+  resume: true,
+  interrupt: true,
+  history: true,
+  mcp: false,
+  skills: false,
+  modelOverride: true,
+  isolatedProfile: true,
+  identityLogin: false,
+  subscriptionOAuth: false,
+  steer: false,
+  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+});
+
+export function parseKimiVersion(output: string): string | null {
+  if (/\b(?:codex(?:-cli)?|claude|opencode|zcode|GitHub Copilot CLI)\b/i.test(output)) return null;
+  const match = /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(output);
+  return match?.[1] ?? null;
+}
+
+async function readDaimonBundleVersion(entryPath: string): Promise<string | null> {
+  const pkgPath = resolve(dirname(entryPath), "..", "app", "daimon", "package.json");
+  try {
+    const pkg = asRecord(JSON.parse(await readFile(pkgPath, "utf8")));
+    return asString(pkg?.version);
+  } catch {
+    return null;
+  }
+}
+
+export class KimiAdapter implements HarnessAdapter {
+  readonly cliVersionRange = CLI_VERSION_RANGE;
+  readonly targetId = KIMI_TARGET_ID;
+  readonly displayName = "Kimi (Desktop / CLI)";
+  readonly kind = "cli" as const;
+  readonly capabilities = KIMI_CAPABILITIES;
+  readonly loginSharing = "link" as const;
+
+  resolveLocation = kimiLocation;
+  shareLogin = shareKimiLogin;
+  loginStatus = kimiLoginStatus;
+
+  async discover(): Promise<HarnessInstallation[]> {
+    const candidates = [
+      ...(await findPathExecutables(["kimi", "kimi-code"], { extraDirs: kimiExtraDirs() })),
+      ...(process.platform === "darwin" ? MACOS_KIMI_DAIMON_PATHS : []),
+    ];
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const candidate of candidates) {
+      if (!(await isExecutableFile(candidate))) continue;
+      const canonical = await realpath(candidate).catch(() => resolve(candidate));
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+      unique.push(candidate);
+    }
+    return Promise.all(unique.map((entryPath) => this.probe(entryPath)));
+  }
+
+  async probe(entryPath: string): Promise<HarnessInstallation> {
+    const target = resolve(entryPath);
+    const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
+    if (!(await isExecutableFile(target))) {
+      return { ...base, version: null, available: false, reason: "ENTRY_NOT_EXECUTABLE" };
+    }
+
+    if (isKimiDaimonEntry(target)) {
+      const version = await readDaimonBundleVersion(target);
+      if (version) {
+        return { ...base, version, available: true, configDir: nativeKimiDir() };
+      }
+      const env = kimiEnv(target);
+      const status = await runProcess(target, ["status", "--json"], { env, timeoutMs: 5_000 });
+      const parsed = parseKimiVersion(`${status.stdout}\n${status.stderr}`);
+      if (!parsed) {
+        return { ...base, version: null, available: false, reason: status.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
+      }
+      return { ...base, version: parsed, available: true, configDir: nativeKimiDir() };
+    }
+
+    const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
+    const version = result.code === 0 ? parseKimiVersion(`${result.stdout}\n${result.stderr}`) : null;
+    if (!version) {
+      return {
+        ...base,
+        version: null,
+        available: false,
+        reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
+      };
+    }
+    return { ...base, version, available: true, configDir: nativeKimiDir() };
+  }
+
+  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    const environment = options.environment;
+    for (const dir of new Set([environment?.homeDir, environment?.configDir, environment?.dataDir, environment?.tempDir])) {
+      if (dir) await ensureDir(dir);
+    }
+    const command = resolve(options.entryPath);
+    const env = kimiEnv(command, environment);
+    if (options.modelEndpoint?.apiKey) {
+      env.KIMI_API_KEY = options.modelEndpoint.apiKey;
+      env.MOONSHOT_API_KEY = options.modelEndpoint.apiKey;
+    }
+    const args = isKimiDaimonEntry(command) ? ["run"] : ["acp"];
+    return { command, args, cwd: resolve(options.cwd), env };
+  }
+
+  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const plan = await this.prepareLaunch(options);
+    if (isKimiDaimonEntry(plan.command)) {
+      const nativeSessionId = options.action === "resume" && options.nativeSessionId?.trim()
+        ? options.nativeSessionId.trim()
+        : `kimi-${randomUUID()}`;
+      return new KimiDaimonSession(plan, nativeSessionId, options.model, options.reasoningEffort);
+    }
+
+    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
+    try {
+      const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
+      const res = resume
+        ? await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: options.nativeSessionId!.trim(), mcpServers: [] })
+        : await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers: [] });
+      const attached = asRecord(res);
+      const nativeSessionId = (resume ? options.nativeSessionId!.trim() : asString(attached?.sessionId));
+      if (!nativeSessionId) throw unavailable("Kimi did not return an ACP sessionId.");
+      return new KimiAcpSession(connection, nativeSessionId);
+    } catch (error) {
+      await connection.stop();
+      throw error;
+    }
+  }
+}
+
+export function createKimiAdapter(): KimiAdapter {
+  return new KimiAdapter();
+}
+
+export const kimiAdapterPlugin: PluginModule = {
+  manifest: {
+    manifestVersion: PLUGIN_MANIFEST_VERSION,
+    protocolMajor: PLUGIN_PROTOCOL_MAJOR,
+    id: "vortex.adapter.kimi",
+    name: "Kimi (Desktop / CLI) Adapter",
+    version: createRequire(import.meta.url)("../plugin.json").version,
+    description: "Harness adapter plugin for Kimi Code CLI (ACP) and Kimi Desktop bundled daimon.",
+    kind: "harness-adapter",
+    capabilities: [
+      {
+        name: HARNESS_ADAPTER_CAPABILITY,
+        version: 1,
+        methods: adapterMethods,
+      },
+    ],
+  },
+  activate(context) {
+    return serveHarnessAdapter(createKimiAdapter(), context);
+  },
+};
+
+export default kimiAdapterPlugin;
