@@ -1,4 +1,4 @@
-import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, codexRolloutOffset, readCodexRollout, threadMessages } from "./history.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -15,6 +15,7 @@ import {
   type HarnessLaunchPlan,
   type HarnessSendOptions,
   type HarnessSession,
+  type HarnessSessionMetrics,
   type HarnessSessionStatus,
   type HarnessSteerOptions,
   type HarnessSteerResult,
@@ -35,6 +36,24 @@ import { queueCodexMessage, readQueuedTurn } from "./desktop-queue.js";
 import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
 
 const TERMINAL_TURN_STATUSES = new Set(["completed", "failed", "interrupted"]);
+const METRICS_THROTTLE_MS = 500;
+const nonNeg = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
+
+function rollbackSpeed(current: HarnessSessionMetrics | undefined, snapshot: HarnessSessionMetrics | undefined) {
+  if (!current) return snapshot;
+  const base = stripSpeed(current);
+  const sameModel = !current.model || !snapshot?.model || current.model === snapshot.model;
+  return sameModel && snapshot?.tokensPerSec !== undefined
+    ? { ...base, tokensPerSec: snapshot.tokensPerSec, ...(snapshot.speedBasis !== undefined && { speedBasis: snapshot.speedBasis }) }
+    : base;
+}
 
 function resolveEffectiveSandboxOverride(raw: Record<string, unknown> | null): string | undefined {
   const config = asRecord(raw?.config);
@@ -116,6 +135,13 @@ export class CodexAppServerSession implements HarnessSession {
   private threadState: "idle" | "error" = "idle";
   private threadErrorReason?: string;
   private closed = false;
+  private servedModel?: string;
+  private nativeContextWindow?: number;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
 
   constructor(params: {
     conn: AppServerConn | null;
@@ -125,6 +151,7 @@ export class CodexAppServerSession implements HarnessSession {
     configuredMcpServers: ReadonlySet<string>;
     timeoutMs?: number;
     model?: string;
+    threadModel?: string;
     reasoningEffort?: string;
     cleanupLinks?: string[];
     onCloseCleanup?: () => Promise<void>;
@@ -139,6 +166,7 @@ export class CodexAppServerSession implements HarnessSession {
     this.configuredMcpServers = params.configuredMcpServers;
     this.timeoutMs = params.timeoutMs;
     this.model = params.model;
+    this.servedModel = params.model ?? params.threadModel;
     this.reasoningEffort = params.reasoningEffort;
     this.cleanupLinks = params.cleanupLinks ?? [];
     this.onCloseCleanup = params.onCloseCleanup;
@@ -147,10 +175,90 @@ export class CodexAppServerSession implements HarnessSession {
     if (this.conn) this.attachConn(this.conn);
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.pendingTurn?.messageId ?? this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private handleTokenUsage(params: Record<string, unknown>): void {
+    const tokenUsage = asRecord(params.tokenUsage ?? params.token_usage);
+    const last = asRecord(tokenUsage?.last ?? tokenUsage?.last_token_usage);
+    if (!last) return;
+    const model = asString(params.model) ?? asString(tokenUsage?.model) ?? this.servedModel;
+    if (model && model !== this.servedModel) {
+      if (this.servedModel) this.nativeContextWindow = undefined;
+      this.servedModel = model;
+    }
+    const win = nonNeg(tokenUsage?.modelContextWindow ?? tokenUsage?.model_context_window);
+    if (win && win > 0) this.nativeContextWindow = win;
+    const outputTokens = nonNeg(last.outputTokens ?? last.output_tokens);
+    const reasoningTokens = nonNeg(last.reasoningOutputTokens ?? last.reasoning_output_tokens ?? last.reasoningTokens ?? last.reasoning_tokens);
+    const pending = this.pendingTurn;
+    let durationMs: number | undefined;
+    let speedBasis: "stream" | "turn" | undefined;
+    if (pending && ((outputTokens ?? 0) > 0 || (reasoningTokens ?? 0) > 0)) {
+      if (pending.stepFirstDeltaAt !== undefined && pending.stepLastDeltaAt !== undefined && pending.stepLastDeltaAt > pending.stepFirstDeltaAt) {
+        durationMs = pending.stepLastDeltaAt - pending.stepFirstDeltaAt;
+        speedBasis = "stream";
+      } else {
+        durationMs = Date.now() - pending.stepStartedAt;
+        speedBasis = "turn";
+      }
+      pending.stepFirstDeltaAt = undefined;
+      pending.stepLastDeltaAt = undefined;
+      pending.stepStartedAt = Date.now();
+    }
+    const patch = buildSessionMetrics({
+      model: this.servedModel,
+      inputTokens: nonNeg(last.inputTokens ?? last.input_tokens),
+      cacheReadTokens: nonNeg(last.cachedInputTokens ?? last.cached_input_tokens ?? last.cachedTokens ?? last.cached_tokens),
+      cacheWriteTokens: nonNeg(last.cacheWriteTokens ?? last.cache_write_tokens ?? last.cacheCreationTokens ?? last.cache_creation_tokens),
+      cacheAccounting: "inclusive",
+      contextWindowTokens: this.nativeContextWindow,
+      outputTokens,
+      reasoningTokens,
+      reasoningAccounting: "included",
+      durationMs,
+      speedBasis,
+    });
+    if (!patch) return;
+    if (patch.tokensPerSec !== undefined && pending) pending.turnHasSpeed = true;
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = pending?.messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
   private attachConn(conn: AppServerConn): void {
     conn.peer.onAnyNotification((method, payload) => {
       if (this.conn === conn) handleTurnNotification(method, payload, this.nativeSessionId, this.pendingTurn,
-        event => this.emit(event), (status, detail) => this.finishTurn(status, detail), () => this.interrupt());
+        event => this.emit(event), (status, detail) => this.finishTurn(status, detail), () => this.interrupt(),
+        params => this.handleTokenUsage(params));
     });
     conn.child.once("exit", (code, signal) => {
       if (conn.releasing) return;
@@ -159,6 +267,8 @@ export class CodexAppServerSession implements HarnessSession {
       this.conn = null;
       const turn = this.clearPendingTurn();
       if (turn) {
+        this.lastMetrics = rollbackSpeed(this.lastMetrics, turn.prevMetrics);
+        this.flushMetrics();
         const reason = `Codex app-server exited (code=${String(code)}, signal=${String(signal)})`;
         this.threadState = "error";
         this.threadErrorReason = reason;
@@ -193,11 +303,13 @@ export class CodexAppServerSession implements HarnessSession {
         asRecord(this.threadSettings.config) ?? undefined,
         this.timeoutMs,
       );
-      await peer.call("thread/resume", {
+      const resumed = asRecord(await peer.call("thread/resume", {
         ...this.threadSettings,
         ...permissionOverrides,
         threadId: this.nativeSessionId,
-      });
+      }));
+      const resumedModel = asString(resumed?.model) ?? asString(asRecord(resumed?.thread)?.model);
+      if (resumedModel && !this.servedModel) this.servedModel = resumedModel;
     } catch (error) {
       if (!isActiveWriterError(error)) {
         peer.close();
@@ -222,12 +334,14 @@ export class CodexAppServerSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     const nativeSessionId = this.nativeSessionId;
-    if (this.closed) return { state: "exited", nativeSessionId };
-    if (this.acquiringConn || this.pendingTurn || this.externalSending) return { state: "running", nativeSessionId };
+    const metrics = this.lastMetrics ? { metrics: this.lastMetrics } : {};
+    if (this.closed) return { state: "exited", nativeSessionId, ...metrics };
+    if (this.acquiringConn || this.pendingTurn || this.externalSending) return { state: "running", nativeSessionId, ...metrics };
     return {
       state: this.threadState,
       nativeSessionId,
       ...(this.threadState === "error" && this.threadErrorReason ? { reason: this.threadErrorReason } : {}),
+      ...metrics,
     };
   }
 
@@ -277,6 +391,8 @@ export class CodexAppServerSession implements HarnessSession {
         turnIdReady,
         resolveTurnId,
         text: "",
+        stepStartedAt: Date.now(),
+        prevMetrics: this.lastMetrics,
         interruptRequested: this.pendingAcquiringInterrupt,
         resolve: resolveTurn,
         reject: rejectTurn,
@@ -319,7 +435,11 @@ export class CodexAppServerSession implements HarnessSession {
         const [, result] = await Promise.all([start(), turnPromise]);
         return result;
       } catch (error) {
-        if (this.pendingTurn === pending) this.clearPendingTurn();
+        if (this.pendingTurn === pending) {
+          this.clearPendingTurn();
+          this.lastMetrics = rollbackSpeed(this.lastMetrics, pending.prevMetrics);
+          this.flushMetrics();
+        }
         throw error;
       }
     } finally {
@@ -462,7 +582,12 @@ export class CodexAppServerSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    this.clearPendingTurn()?.reject(unavailable("Codex session is closed."));
+    const aborted = this.clearPendingTurn();
+    if (aborted) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, aborted.prevMetrics);
+      aborted.reject(unavailable("Codex session is closed."));
+    }
+    this.flushMetrics();
     try {
       await this.releaseConn();
     } finally {
@@ -499,13 +624,22 @@ export class CodexAppServerSession implements HarnessSession {
     const pending = this.clearPendingTurn();
     if (!pending) return;
 
+    if (errorMessage) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, pending.prevMetrics);
+      this.flushMetrics();
+    } else {
+      if (!pending.turnHasSpeed) this.lastMetrics = stripSpeed(this.lastMetrics);
+      this.clearMetricsThrottle();
+    }
+
     const result: HarnessTurnResult = {
       messageId: pending.messageId,
       nativeSessionId: this.nativeSessionId,
       accepted: true,
       complete,
       ...(pending.text ? { text: pending.text } : {}),
-      ...(errorMessage ? { error: errorMessage } : {}),
+      ...(this.servedModel ? { servedModel: this.servedModel } : {}),
+      ...(errorMessage ? { error: errorMessage } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
     if (errorMessage) {
       this.emit({ type: "turn-failed", messageId: pending.messageId, error: errorMessage });

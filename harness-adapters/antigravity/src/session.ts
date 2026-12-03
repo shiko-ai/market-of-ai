@@ -11,15 +11,33 @@ import {
   type HarnessMessage,
   type HarnessSendOptions,
   type HarnessSession,
+  type HarnessSessionMetrics,
   type HarnessSessionStatus,
   type HarnessSteerOptions,
   type HarnessSteerResult,
   type HarnessTurnEvent,
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
+import { checkNativeSessionId, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
-import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
+import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
+
+const METRICS_THROTTLE_MS = 500;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
+
+function rollbackSpeed(current: HarnessSessionMetrics | undefined, snapshot: HarnessSessionMetrics | undefined) {
+  if (!current) return snapshot;
+  const base = stripSpeed(current);
+  const sameModel = !current.model || !snapshot?.model || current.model === snapshot.model;
+  return sameModel && snapshot?.tokensPerSec !== undefined
+    ? { ...base, tokensPerSec: snapshot.tokensPerSec, ...(snapshot.speedBasis !== undefined && { speedBasis: snapshot.speedBasis }) }
+    : base;
+}
 import type { AntigravityBridgeHost } from "./bridge-host.js";
 import type { StdioMcpProxy } from "./mcp-proxy.js";
 
@@ -47,6 +65,11 @@ export class AntigravityDesktopSession implements HarnessSession {
   private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
   private pendingSystemPrompt?: string;
   private activeTurn = false;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
   private closed = false;
 
   constructor(
@@ -91,20 +114,57 @@ export class AntigravityDesktopSession implements HarnessSession {
     return result;
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private scheduleMetricsEmit(messageId?: string): void {
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
   async status(): Promise<HarnessSessionStatus> {
     const nativeSessionId = this._nativeSessionId;
-    if (this.closed) return { state: "exited", nativeSessionId };
-    if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected" };
-    if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId };
+    const metrics = this.lastMetrics ? { metrics: this.lastMetrics } : {};
+    if (this.closed) return { state: "exited", nativeSessionId, ...metrics };
+    if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected", ...metrics };
+    if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId, ...metrics };
     try {
       const state = await this.runState(nativeSessionId);
-      if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING") return { state: "running", nativeSessionId };
-      if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId };
-      return { state: "unknown", nativeSessionId, reason: "Unrecognized Antigravity runState." };
+      if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING") return { state: "running", nativeSessionId, ...metrics };
+      if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
+      return { state: "unknown", nativeSessionId, reason: "Unrecognized Antigravity runState.", ...metrics };
     } catch {
-      if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected" };
-      if (this.activeTurn) return { state: "running", nativeSessionId };
-      return { state: "unknown", nativeSessionId, reason: "Failed to query Antigravity conversation state." };
+      if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected", ...metrics };
+      if (this.activeTurn) return { state: "running", nativeSessionId, ...metrics };
+      return { state: "unknown", nativeSessionId, reason: "Failed to query Antigravity conversation state.", ...metrics };
     }
   }
 
@@ -117,6 +177,8 @@ export class AntigravityDesktopSession implements HarnessSession {
 
     const messageId = options.messageId ?? randomUUID();
     this.activeTurn = true;
+    const prevMetrics = this.lastMetrics;
+    const observedAtByStep = new Map<string, number>();
 
     try {
       let cursor: TranscriptCursor = { offset: 0 };
@@ -170,6 +232,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       let idleSince: number | undefined;
       let confirmed = false;
       let latestReply: HarnessMessage | undefined;
+      let finalTurnMetrics: HarnessSessionMetrics | undefined;
       const beforeOffset = cursor.offset;
       let streamOffset = beforeOffset;
       const streamed = new Map<string, string>();
@@ -210,6 +273,13 @@ export class AntigravityDesktopSession implements HarnessSession {
         const rs = await this.runState(conversationId);
         const live = await this.readTranscript(conversationId, streamOffset, cursor).catch(() => undefined);
         stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset), Boolean(live?.truncated));
+        if (live?.content) {
+          const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
+          if (liveMetrics) {
+            this.lastMetrics = mergeSessionMetrics(this.lastMetrics, liveMetrics);
+            this.scheduleMetricsEmit(messageId);
+          }
+        }
         if (live?.size !== undefined) streamOffset = live.size;
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
           sawRunning = true;
@@ -229,6 +299,11 @@ export class AntigravityDesktopSession implements HarnessSession {
               stream(responses, Boolean(appended.truncated));
               latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
               if (latestReply || Date.now() >= confirmBy || (sawRunning && idleSince !== undefined && Date.now() - idleSince >= 1_500)) {
+                finalTurnMetrics = extractAntigravityMetrics(appended.content, {
+                  start: appended.start ?? beforeOffset,
+                  afterPayload: (entryText) => matchesTranscriptPayload(entryText, payload),
+                  observedAtByStep,
+                });
                 confirmed = true;
                 break;
               }
@@ -238,6 +313,10 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (Date.now() >= confirmBy) break;
       }
       if (!confirmed || this.closed) throw unavailable("Could not confirm the message in Antigravity Desktop history.");
+
+      if (finalTurnMetrics) this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalTurnMetrics);
+      if (finalTurnMetrics?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
+      this.clearMetricsThrottle();
 
       const replyText = latestReply?.parts
         .filter((p): p is { type: "text"; text: string } => p.type === "text")
@@ -251,10 +330,13 @@ export class AntigravityDesktopSession implements HarnessSession {
         complete: true,
         ...(replyText ? { text: replyText } : {}),
         ...(latestReply?.modelId ? { servedModel: latestReply.modelId } : {}),
+        ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit({ type: "turn-completed", result });
       return result;
     } catch (error) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
+      this.flushMetrics();
       const message = error instanceof Error ? error.message : String(error);
       this.emit({ type: "turn-failed", messageId, error: message });
       throw error;
@@ -345,6 +427,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.flushMetrics();
     this.nativeListeners.clear();
     if (this._nativeSessionId) this.host.unregisterMcp(this._nativeSessionId, this.mcpProxy?.serverName);
     if (this.mcpProxy) {

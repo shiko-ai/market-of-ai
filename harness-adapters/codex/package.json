@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-codex",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "AI的密径 · AI Passage — Codex CLI harness adapter plugin (stdio JSON-RPC app-server).",
   "type": "module",
   "exports": {

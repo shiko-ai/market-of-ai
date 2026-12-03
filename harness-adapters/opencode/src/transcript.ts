@@ -73,12 +73,101 @@ export function mapOpenCodeMessages(raw: unknown): HarnessMessage[] {
   });
 }
 
+export interface OpenCodeUsageSample {
+  messageId?: string;
+  providerId?: string;
+  model?: string;
+  inputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  turnDurationMs?: number;
+}
+
+const nonNeg = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+export function extractOpenCodeUsage(info: Record<string, unknown> | null): OpenCodeUsageSample | undefined {
+  if (!info || info.role !== "assistant") return undefined;
+  const tokens = asRecord(info.tokens);
+  if (!tokens) return undefined;
+  const cache = asRecord(tokens.cache);
+  const inputTokens = nonNeg(tokens.input);
+  const cacheReadTokens = nonNeg(cache?.read);
+  const cacheWriteTokens = nonNeg(cache?.write);
+  const outputTokens = nonNeg(tokens.output);
+  const reasoningTokens = nonNeg(tokens.reasoning);
+  if (
+    inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined &&
+    outputTokens === undefined && reasoningTokens === undefined
+  ) {
+    return undefined;
+  }
+  const time = asRecord(info.time);
+  const created = typeof time?.created === "number" && Number.isFinite(time.created) ? time.created : undefined;
+  const completed = typeof time?.completed === "number" && Number.isFinite(time.completed) ? time.completed : undefined;
+  const turnDurationMs = created !== undefined && completed !== undefined && completed > created ? completed - created : undefined;
+  return {
+    messageId: asString(info.id) ?? undefined,
+    providerId: asString(info.providerID) ?? undefined,
+    model: asString(info.modelID) ?? undefined,
+    inputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    outputTokens,
+    reasoningTokens,
+    turnDurationMs,
+  };
+}
+
+export function parseProviderContextWindows(raw: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  const rec = asRecord(raw);
+  const list = Array.isArray(raw) ? raw : Array.isArray(rec?.all) ? rec.all : Array.isArray(rec?.providers) ? rec.providers : [];
+  for (const item of list) {
+    const provider = asRecord(item);
+    const providerId = asString(provider?.id);
+    const models = provider?.models;
+    const entries: Array<[string, Record<string, unknown>]> = Array.isArray(models)
+      ? models.flatMap((m) => {
+          const r = asRecord(m);
+          const id = asString(r?.id);
+          return r && id ? [[id, r] as [string, Record<string, unknown>]] : [];
+        })
+      : asRecord(models)
+        ? Object.entries(models as Record<string, unknown>).flatMap(([k, v]) => {
+            const r = asRecord(v);
+            const id = asString(r?.id) ?? (k.trim() || null);
+            return r && id ? [[id, r] as [string, Record<string, unknown>]] : [];
+          })
+        : [];
+    for (const [modelId, modelRec] of entries) {
+      const ctx = nonNeg(asRecord(modelRec.limit)?.context);
+      if (!ctx || ctx <= 0) continue;
+      if (providerId) out.set(`${providerId}/${modelId}`, ctx);
+      if (!out.has(modelId)) out.set(modelId, ctx);
+    }
+  }
+  return out;
+}
+
 export class OpenCodeTurnStream {
   private readonly assistants = new Set<string>();
-  private readonly content = new Map<string, { kind: "text" | "reasoning"; text: string }>();
+  private readonly content = new Map<string, { kind: "text" | "reasoning"; text: string; messageId?: string }>();
+  private readonly deltaSpans = new Map<string, { first: number; last: number }>();
   private readonly tools = new Map<string, string>();
-  constructor(private readonly sessionId: string, private readonly messageId: string,
-    private readonly emit: (event: HarnessTurnEvent) => void) {}
+  constructor(
+    private readonly sessionId: string,
+    private readonly messageId: string,
+    private readonly emit: (event: HarnessTurnEvent) => void,
+    private readonly onUsage?: (usage: OpenCodeUsageSample, streamDurationMs?: number) => void,
+  ) {}
+
+  streamDurationMs(assistantMessageId?: string): number | undefined {
+    const span = assistantMessageId ? this.deltaSpans.get(assistantMessageId) : undefined;
+    return span && span.last > span.first ? span.last - span.first : undefined;
+  }
 
   handle(raw: unknown) {
     const event = asRecord(raw), props = asRecord(event?.properties);
@@ -86,6 +175,8 @@ export class OpenCodeTurnStream {
       const info = asRecord(props?.info);
       if (info?.sessionID === this.sessionId && info.role === "assistant" && typeof info.id === "string") {
         this.assistants.add(info.id);
+        const usage = extractOpenCodeUsage(info);
+        if (usage) this.onUsage?.(usage, this.streamDurationMs(info.id));
       }
     } else if (event?.type === "message.part.updated") {
       const part = asRecord(props?.part);
@@ -97,7 +188,7 @@ export class OpenCodeTurnStream {
       const state = this.content.get(props.partID);
       if (state) {
         state.text += props.delta;
-        this.emitDelta(state.kind, props.delta);
+        this.emitDelta(state.kind, props.delta, state.messageId);
       }
     }
   }
@@ -112,9 +203,10 @@ export class OpenCodeTurnStream {
     const mapped = mapOpenCodeParts([part])[0];
     if (!id || !mapped) return;
     if (mapped.type === "text" || mapped.type === "reasoning") {
+      const assistantMessageId = asString(part.messageID) ?? this.content.get(id)?.messageId;
       const previous = this.content.get(id)?.text ?? "";
-      this.content.set(id, { kind: mapped.type, text: mapped.text });
-      if (mapped.text.startsWith(previous)) this.emitDelta(mapped.type, mapped.text.slice(previous.length));
+      this.content.set(id, { kind: mapped.type, text: mapped.text, messageId: assistantMessageId });
+      if (mapped.text.startsWith(previous)) this.emitDelta(mapped.type, mapped.text.slice(previous.length), assistantMessageId);
     } else if (mapped.type === "tool") {
       const { name, callId, title, status, input, output } = mapped;
       const revision = JSON.stringify(mapped);
@@ -124,7 +216,14 @@ export class OpenCodeTurnStream {
     }
   }
 
-  private emitDelta(kind: "text" | "reasoning", delta: string) {
-    if (delta) this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId: this.messageId, delta });
+  private emitDelta(kind: "text" | "reasoning", delta: string, assistantMessageId?: string) {
+    if (!delta) return;
+    if (assistantMessageId) {
+      const now = Date.now();
+      const prev = this.deltaSpans.get(assistantMessageId);
+      if (prev) prev.last = now;
+      else this.deltaSpans.set(assistantMessageId, { first: now, last: now });
+    }
+    this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId: this.messageId, delta });
   }
 }

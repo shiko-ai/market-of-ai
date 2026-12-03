@@ -12,6 +12,7 @@ import {
   type HarnessHistoryResult,
   type HarnessSendOptions,
   type HarnessSession,
+  type HarnessSessionMetrics,
   type HarnessSessionStatus,
   type HarnessSteerOptions,
   type HarnessSteerResult,
@@ -19,8 +20,34 @@ import {
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { stopOwned, type LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { buildSessionMetrics, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
-import { ClaudeTurnStream, asRecord, asString, readClaudeHistory } from "./transcript.js";
+import {
+  ClaudeTurnStream,
+  asRecord,
+  asString,
+  extractClaudeModelWindows,
+  extractClaudeUsage,
+  readClaudeHistory,
+  type ClaudeUsageSample,
+} from "./transcript.js";
+
+const METRICS_THROTTLE_MS = 500;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
+
+function rollbackSpeed(current: HarnessSessionMetrics | undefined, snapshot: HarnessSessionMetrics | undefined) {
+  if (!current) return snapshot;
+  const base = stripSpeed(current);
+  const sameModel = !current.model || !snapshot?.model || current.model === snapshot.model;
+  return sameModel && snapshot?.tokensPerSec !== undefined
+    ? { ...base, tokensPerSec: snapshot.tokensPerSec, ...(snapshot.speedBasis !== undefined && { speedBasis: snapshot.speedBasis }) }
+    : base;
+}
 
 interface PendingTurn {
   messageId: string;
@@ -29,6 +56,9 @@ interface PendingTurn {
   resolve: (result: HarnessTurnResult) => void;
   reject: (error: Error) => void;
   signalCleanup?: () => void;
+  sawStepContext?: boolean;
+  turnStreamSpeed?: number;
+  prevMetrics?: HarnessSessionMetrics;
 }
 
 const UNVERIFIED_STEER = {
@@ -47,7 +77,10 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly configDir: string;
   private readonly tempDir: string;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
-  private readonly turnStream = new ClaudeTurnStream((event) => this.emit(event));
+  private readonly turnStream = new ClaudeTurnStream(
+    (event) => this.emit(event),
+    (info) => this.handleStepUsage(info),
+  );
 
   private pendingTurn: PendingTurn | null = null;
   private readonly pendingSteers = new Map<string, (result: HarnessSteerResult) => void>();
@@ -55,7 +88,14 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly inflightSteers = new Set<string>();
   private readonly activeSteers = new Set<string>();
   private readonly pendingControls = new Map<string, { targetId?: string; settle: (error?: unknown) => void }>();
-  private followUp: { text: string; servedModel?: string } = { text: "" };
+  private followUp: { text: string; servedModel?: string; sawStepContext?: boolean; turnStreamSpeed?: number; prevMetrics?: HarnessSessionMetrics } = { text: "" };
+  private readonly nativeContextWindows = new Map<string, number>();
+  private servedModel?: string;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
   private closed = false;
 
   constructor(params: {
@@ -85,9 +125,68 @@ export class ClaudeStreamSession implements HarnessSession {
     });
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.pendingTurn?.messageId ?? this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private handleStepUsage(info: { model?: string; usage: ClaudeUsageSample; streamDurationMs?: number }): void {
+    const model = info.model ?? this.servedModel;
+    if (model) this.servedModel = model;
+    const target = this.pendingTurn ?? this.followUp;
+    if (info.usage.inputTokens !== undefined || info.usage.cacheReadTokens !== undefined || info.usage.cacheWriteTokens !== undefined) {
+      target.sawStepContext = true;
+    }
+    const patch = buildSessionMetrics({
+      model,
+      inputTokens: info.usage.inputTokens,
+      cacheReadTokens: info.usage.cacheReadTokens,
+      cacheWriteTokens: info.usage.cacheWriteTokens,
+      cacheAccounting: "separate",
+      contextWindowTokens: model ? this.nativeContextWindows.get(model) : undefined,
+      outputTokens: info.usage.outputTokens,
+      reasoningAccounting: "included",
+      durationMs: info.streamDurationMs,
+      speedBasis: info.streamDurationMs !== undefined ? "stream" : undefined,
+    });
+    if (!patch) return;
+    if (patch.tokensPerSec !== undefined) target.turnStreamSpeed = patch.tokensPerSec;
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = this.pendingTurn?.messageId ?? this.activeSteers.values().next().value;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
   private terminate(reason: string): void {
     if (this.closed) return;
     this.closed = true;
+    if (this.pendingTurn) this.lastMetrics = rollbackSpeed(this.lastMetrics, this.pendingTurn.prevMetrics);
+    this.flushMetrics();
     this.transport.close();
     void stopOwned(this.child).catch(() => {});
     void rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
@@ -100,12 +199,14 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   async status(): Promise<HarnessSessionStatus> {
+    const metrics = this.lastMetrics ? { metrics: this.lastMetrics } : {};
     if (this.closed) {
-      return { state: "exited", nativeSessionId: this.nativeSessionId };
+      return { state: "exited", nativeSessionId: this.nativeSessionId, ...metrics };
     }
     return {
       state: this.isBusy() ? "running" : "idle",
       nativeSessionId: this.nativeSessionId,
+      ...metrics,
     };
   }
 
@@ -125,6 +226,7 @@ export class ClaudeStreamSession implements HarnessSession {
       const pending: PendingTurn = {
         messageId,
         text: "",
+        prevMetrics: this.lastMetrics,
         resolve: resolveTurn,
         reject: rejectTurn,
       };
@@ -133,6 +235,7 @@ export class ClaudeStreamSession implements HarnessSession {
       if (options.signal) {
         const onAbort = () => {
           if (this.pendingTurn !== pending) return;
+          this.lastMetrics = rollbackSpeed(this.lastMetrics, pending.prevMetrics);
           this.pendingTurn = null;
           pending.signalCleanup?.();
           void this.close().catch(() => {});
@@ -244,6 +347,8 @@ export class ClaudeStreamSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    if (this.pendingTurn) this.lastMetrics = rollbackSpeed(this.lastMetrics, this.pendingTurn.prevMetrics);
+    this.flushMetrics();
     this.clearPending("Claude session is closed.");
     this.transport.close();
     try {
@@ -282,6 +387,8 @@ export class ClaudeStreamSession implements HarnessSession {
     const sessionId = asString(msg.session_id);
     if (sessionId && msg.type === "system" && msg.subtype === "init") {
       this.nativeSessionId = sessionId;
+      const initModel = asString(msg.model);
+      if (initModel) this.servedModel = initModel;
       return;
     }
 
@@ -405,16 +512,63 @@ export class ClaudeStreamSession implements HarnessSession {
       settledTurn.signalCleanup?.();
     }
     const followUpBuffer = settledTurn ? null : this.followUp;
-    if (!settledTurn) this.followUp = { text: "" };
+    if (!settledTurn) this.followUp = { text: "", prevMetrics: this.lastMetrics };
 
     const subtype = asString(msg.subtype);
     const isError = msg.is_error === true || (subtype !== null && subtype !== "success");
     const resultText = typeof msg.result === "string" ? msg.result.trim() : "";
     const text = (settledTurn?.text || followUpBuffer?.text) || resultText;
-    const servedModel = settledTurn?.servedModel ?? followUpBuffer?.servedModel;
+    const servedModel = settledTurn?.servedModel ?? followUpBuffer?.servedModel ?? this.servedModel;
     const errorText = !isError ? undefined
       : asString(msg.terminal_reason)?.startsWith("aborted_") ? "Turn interrupted."
       : resultText || subtype || "Claude Code turn failed.";
+
+    const modelWindows = extractClaudeModelWindows(msg);
+    for (const [m, w] of modelWindows) this.nativeContextWindows.set(m, w);
+    const nativeWindow = servedModel
+      ? this.nativeContextWindows.get(servedModel)
+      : (modelWindows.size === 1 ? modelWindows.values().next().value : undefined);
+
+    if (errorText) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, (settledTurn ?? followUpBuffer)?.prevMetrics);
+      this.flushMetrics();
+    } else {
+      const turnState = settledTurn ?? followUpBuffer;
+      const resultUsage = extractClaudeUsage(msg.usage);
+      const modelOutRaw = servedModel ? asRecord(asRecord(msg.modelUsage)?.[servedModel])?.outputTokens : undefined;
+      const fallbackOutputTokens = resultUsage?.outputTokens
+        ?? (typeof modelOutRaw === "number" && Number.isFinite(modelOutRaw) && modelOutRaw >= 0 ? Math.trunc(modelOutRaw) : undefined);
+      const durationApiMs = typeof msg.duration_api_ms === "number" && Number.isFinite(msg.duration_api_ms) && msg.duration_api_ms > 0
+        ? msg.duration_api_ms
+        : undefined;
+      const useFallbackTurnSpeed = turnState?.turnStreamSpeed === undefined && durationApiMs !== undefined;
+      const useResultContext = !turnState?.sawStepContext && resultUsage !== undefined;
+      const patch = buildSessionMetrics({
+        model: servedModel,
+        ...(useResultContext
+          ? {
+              inputTokens: resultUsage.inputTokens,
+              cacheReadTokens: resultUsage.cacheReadTokens,
+              cacheWriteTokens: resultUsage.cacheWriteTokens,
+              cacheAccounting: "separate",
+            }
+          : {}),
+        contextWindowTokens: nativeWindow,
+        ...(useFallbackTurnSpeed
+          ? {
+              outputTokens: fallbackOutputTokens,
+              reasoningAccounting: "included",
+              durationMs: durationApiMs,
+              speedBasis: "turn",
+            }
+          : {}),
+      });
+      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+      if (turnState?.turnStreamSpeed === undefined && patch?.tokensPerSec === undefined) {
+        this.lastMetrics = stripSpeed(this.lastMetrics);
+      }
+      this.clearMetricsThrottle();
+    }
 
     if (Array.isArray(msg.permission_denials) && msg.permission_denials.length) {
       const denied = msg.permission_denials.flatMap((entry) => {
@@ -434,7 +588,7 @@ export class ClaudeStreamSession implements HarnessSession {
       complete: !isError,
       ...(text && !isError ? { text } : {}),
       ...(servedModel ? { servedModel } : {}),
-      ...(errorText ? { error: errorText } : {}),
+      ...(errorText ? { error: errorText } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
     if (errorText) this.emit({ type: "turn-failed", messageId, error: errorText });
     else this.emit({ type: "turn-completed", result });

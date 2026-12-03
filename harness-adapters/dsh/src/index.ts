@@ -17,7 +17,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { connectDshAcp } from "./connection.js";
 import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";
@@ -156,9 +156,22 @@ export class DshAdapter implements HarnessAdapter {
         cwd: prepared.plan.cwd,
         mcpServers: prepared.mcpServers,
       };
-      const sessionResponse = resume
-        ? await peer.call("session/resume", { ...params, sessionId: requested })
-        : await peer.call("session/new", params);
+      let initialUsage: AcpUsageUpdate | undefined;
+      let sessionResponse: unknown;
+      if (resume && requested) {
+        const offReplay = peer.onNotification("session/update", (notif) => {
+          if (notif.sessionId !== requested) return;
+          const extracted = extractAcpUsageUpdate(notif.update);
+          if (extracted) initialUsage = { ...initialUsage, ...extracted };
+        });
+        try {
+          sessionResponse = await peer.call("session/resume", { ...params, sessionId: requested });
+        } finally {
+          offReplay();
+        }
+      } else {
+        sessionResponse = await peer.call("session/new", params);
+      }
       const attached = asRecord(sessionResponse);
       const nativeSessionId = requested ?? asString(attached?.sessionId);
       if (!attached || !nativeSessionId || !Array.isArray(attached.configOptions)) {
@@ -185,7 +198,11 @@ export class DshAdapter implements HarnessAdapter {
       try {
         if (prepared.targetModel) {
           const matched = findModelOptionValue(configOptions, prepared.targetModel);
-          if (matched) await setOption("model", matched);
+          if (matched) {
+            const before = configOptions.map(asRecord).find((item) => item?.id === "model")?.currentValue;
+            await setOption("model", matched);
+            if (before !== matched) initialUsage = undefined;
+          }
         }
         const effort = mapReasoningEffort(options.reasoningEffort);
         if (effort) {
@@ -211,6 +228,7 @@ export class DshAdapter implements HarnessAdapter {
         },
         configOptions,
         configuredMcpServers,
+        initialUsage,
       );
     } catch (error) {
       await connection.stop();

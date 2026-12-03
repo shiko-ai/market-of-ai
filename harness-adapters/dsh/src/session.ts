@@ -2,19 +2,35 @@ import { randomUUID } from "node:crypto";
 import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
   type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
-  type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
+  type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult,
+  type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { isConfiguredAcpMcpPermission } from "@vortex-of-ai/ai-tide-core/adapter";
+import {
+  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
+  mergeSessionMetrics, type AcpUsageUpdate,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
 import type { DshAcpConnection } from "./connection.js";
 import { readDshHistory } from "./history.js";
 import { DshAcpTurn } from "./transcript.js";
+
+const METRICS_THROTTLE_MS = 500;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
 
 type Turn = {
   messageId: string;
   stream: DshAcpTurn;
   response: Promise<Record<string, unknown>>;
   cancellation?: Promise<void>;
+  firstDeltaAt?: number;
+  lastDeltaAt?: number;
+  sawUsageUpdate?: boolean;
+  sawTool?: boolean;
 };
 
 const prompt = (text: string) => [{ type: "text", text }];
@@ -41,6 +57,12 @@ export class DshAcpSession implements HarnessSession {
   private activeTurn?: Turn;
   private closing?: Promise<void>;
   private servedModel?: string;
+  private nativeContextWindow?: number;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
 
   constructor(
     private readonly connection: DshAcpConnection,
@@ -48,14 +70,43 @@ export class DshAcpSession implements HarnessSession {
     private readonly historyOptions: HarnessReadHistoryOptions,
     configOptions: unknown,
     configuredMcpServers: ReadonlySet<string> = new Set(),
+    initialUsage?: AcpUsageUpdate,
   ) {
     this.updateModel(configOptions);
+    if (initialUsage) {
+      if (initialUsage.contextWindowTokens !== undefined) this.nativeContextWindow = initialUsage.contextWindowTokens;
+      this.lastMetrics = buildSessionMetrics({ model: this.servedModel, ...initialUsage });
+    }
     connection.peer.onNotification("session/update", (params) => {
       if (params.sessionId !== this.nativeSessionId) return;
       const update = asRecord(params.update);
       if (!update) return;
       if (update.sessionUpdate === "config_option_update") this.updateModel(update.configOptions);
+      if (update.sessionUpdate === "usage_update") {
+        const extracted = extractAcpUsageUpdate(update);
+        if (extracted) {
+          if (this.activeTurn) this.activeTurn.sawUsageUpdate = true;
+          if (extracted.contextWindowTokens !== undefined) this.nativeContextWindow = extracted.contextWindowTokens;
+          const patch = buildSessionMetrics({
+            model: this.servedModel,
+            ...extracted,
+            contextWindowTokens: extracted.contextWindowTokens ?? this.nativeContextWindow,
+          });
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+          this.scheduleMetricsEmit(this.activeTurn?.messageId);
+        }
+        return;
+      }
+      if ((update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") && this.activeTurn) {
+        const content = asRecord(update.content);
+        if (content?.type === "text" && typeof content.text === "string" && content.text) {
+          const now = Date.now();
+          if (this.activeTurn.firstDeltaAt === undefined) this.activeTurn.firstDeltaAt = now;
+          this.activeTurn.lastDeltaAt = now;
+        }
+      }
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+        if (this.activeTurn) this.activeTurn.sawTool = true;
         const callId = asString(update.toolCallId);
         const meta = asRecord(update._meta);
         const name = asString(meta?.toolName) ?? asString(update.name) ?? asString(update.title);
@@ -83,6 +134,7 @@ export class DshAcpSession implements HarnessSession {
       return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
     });
     connection.peer.onClose((error) => {
+      this.flushMetrics();
       this.emit({
         type: "session-closed",
         reason: this.closing ? undefined : error?.message ?? "DeepSeek Harness ACP disconnected.",
@@ -91,15 +143,62 @@ export class DshAcpSession implements HarnessSession {
     });
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.activeTurn?.messageId ?? this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private scheduleMetricsEmit(messageId?: string): void {
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
   private updateModel(options: unknown) {
     if (!Array.isArray(options)) return;
     const raw = asString(options.map(asRecord).find((option) => option?.id === "model")?.currentValue);
-    if (raw) this.servedModel = extractServedModel(raw);
+    if (!raw) return;
+    const next = extractServedModel(raw);
+    if (next === this.servedModel) return;
+    const switched = this.servedModel !== undefined;
+    this.servedModel = next;
+    this.nativeContextWindow = undefined;
+    if (switched && this.lastMetrics) {
+      this.clearMetricsThrottle();
+      this.lastMetricsEmitAt = 0;
+      this.lastMetrics = { model: next, updatedAt: new Date().toISOString() };
+      this.emit({ type: "metrics", messageId: this.activeTurn?.messageId, metrics: this.lastMetrics });
+    }
   }
 
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.connection.peer.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    return { state, nativeSessionId: this.nativeSessionId };
+    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}) };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
@@ -131,6 +230,39 @@ export class DshAcpSession implements HarnessSession {
         : !reason || !completeStops.has(reason)
           ? "DeepSeek Harness did not report a completed turn."
           : undefined;
+      if (!error) {
+        const promptUsage = extractAcpPromptUsage(response);
+        let patch: HarnessSessionMetrics | undefined;
+        if (promptUsage) {
+          if (promptUsage.contextWindowTokens !== undefined) this.nativeContextWindow = promptUsage.contextWindowTokens;
+          const singleStep = !turn.sawTool;
+          const durationMs = singleStep && turn.firstDeltaAt !== undefined && turn.lastDeltaAt !== undefined && turn.lastDeltaAt > turn.firstDeltaAt
+            ? turn.lastDeltaAt - turn.firstDeltaAt
+            : undefined;
+          const useInputForContext = !turn.sawUsageUpdate && singleStep;
+          patch = buildSessionMetrics({
+            model: this.servedModel,
+            contextUsedTokens: promptUsage.contextUsedTokens,
+            ...(useInputForContext ? {
+              inputTokens: promptUsage.inputTokens,
+              cacheReadTokens: promptUsage.cacheReadTokens,
+              cacheWriteTokens: promptUsage.cacheWriteTokens,
+              cacheAccounting: promptUsage.cacheAccounting,
+            } : {}),
+            contextWindowTokens: promptUsage.contextWindowTokens ?? this.nativeContextWindow,
+            outputTokens: promptUsage.outputTokens,
+            reasoningTokens: promptUsage.reasoningTokens,
+            reasoningAccounting: promptUsage.reasoningAccounting,
+            durationMs,
+            speedBasis: durationMs !== undefined ? "stream" : undefined,
+          });
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+        }
+        if (patch?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
+        this.clearMetricsThrottle();
+      } else {
+        this.flushMetrics();
+      }
       const result: HarnessTurnResult = {
         messageId,
         nativeSessionId: this.nativeSessionId,
@@ -138,11 +270,12 @@ export class DshAcpSession implements HarnessSession {
         complete: !error,
         text: stream.text.join("") || undefined,
         servedModel: this.servedModel,
-        ...(error ? { error } : {}),
+        ...(error ? { error } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit(error ? { type: "turn-failed", messageId, error } : { type: "turn-completed", result });
       return result;
     } catch (error) {
+      this.flushMetrics();
       this.emit({ type: "turn-failed", messageId, error: error instanceof Error ? error.message : String(error) });
       if ((error as { code?: string })?.code === "TIMEOUT") await this.connection.stop();
       throw error;

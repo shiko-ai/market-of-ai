@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
+import { extractClaudeModelWindows, extractClaudeUsage } from "./transcript.js";
 
 const readText = (path: string) => readFile(path, "utf8");
 const absent = (path: string) => assert.rejects(lstat(path), { code: "ENOENT" });
@@ -235,4 +236,11 @@ read((msg) => result([msg.uuid], { result: JSON.stringify({
   const { settingsPath, ...actual } = JSON.parse((await session.send("check gateway")).text ?? "");
   assert.equal((await lstat(settingsPath)).mode & 0o777, 0o600);
   assert.deepEqual(actual, { strict: true, settings, managed: "1", key: true, native: false });
+});
+
+test("Claude usage extractors read cache creation tiers and native model context windows", () => {
+  const u = extractClaudeUsage({ input_tokens: 1200, cache_read_input_tokens: 8000, cache_creation: { ephemeral_5m_input_tokens: 300, ephemeral_1h_input_tokens: 500 }, output_tokens: 250 });
+  assert.deepEqual(u, { inputTokens: 1200, cacheReadTokens: 8000, cacheWriteTokens: 800, outputTokens: 250 });
+  const w = extractClaudeModelWindows({ modelUsage: { "claude-sonnet-4-6": { contextWindow: 1_000_000 }, "claude-haiku-4-5": { contextWindow: 200_000 } } });
+  assert.deepEqual([w.get("claude-sonnet-4-6"), w.get("claude-haiku-4-5")], [1_000_000, 200_000]);
 });

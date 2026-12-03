@@ -1,10 +1,13 @@
-import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   asRecord,
   asString,
+  extractOpenCodeUsage,
   mapOpenCodeParts,
   mapOpenCodeMessages,
   OpenCodeTurnStream,
+  parseProviderContextWindows,
+  type OpenCodeUsageSample,
 } from "./transcript.js";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -20,6 +23,7 @@ import {
   type HarnessHistoryResult,
   type HarnessSendOptions,
   type HarnessSession,
+  type HarnessSessionMetrics,
   type HarnessSessionStatus,
   type HarnessSteerOptions,
   type HarnessSteerResult,
@@ -29,6 +33,49 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { OPENCODE_TARGET_ID } from "./location.js";
+
+const METRICS_THROTTLE_MS = 500;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
+
+function rollbackSpeed(current: HarnessSessionMetrics | undefined, snapshot: HarnessSessionMetrics | undefined) {
+  if (!current) return snapshot;
+  const base = stripSpeed(current);
+  const sameModel = !current.model || !snapshot?.model || current.model === snapshot.model;
+  return sameModel && snapshot?.tokensPerSec !== undefined
+    ? { ...base, tokensPerSec: snapshot.tokensPerSec, ...(snapshot.speedBasis !== undefined && { speedBasis: snapshot.speedBasis }) }
+    : base;
+}
+
+function buildOpenCodePatch(
+  usage: OpenCodeUsageSample,
+  streamDurationMs: number | undefined,
+  nativeWindow: number | undefined,
+): HarnessSessionMetrics | undefined {
+  const base = {
+    model: usage.model,
+    inputTokens: usage.inputTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+    cacheAccounting: "separate" as const,
+    contextWindowTokens: nativeWindow,
+    outputTokens: usage.outputTokens,
+    reasoningTokens: usage.reasoningTokens,
+    reasoningAccounting: "separate" as const,
+  };
+  if (streamDurationMs !== undefined) {
+    const streamed = buildSessionMetrics({ ...base, durationMs: streamDurationMs, speedBasis: "stream" });
+    if (streamed?.tokensPerSec !== undefined) return streamed;
+  }
+  return buildSessionMetrics({
+    ...base,
+    ...(usage.turnDurationMs !== undefined ? { durationMs: usage.turnDurationMs, speedBasis: "turn" as const } : {}),
+  });
+}
 
 function postTurn(url: URL, headers: Record<string, string>, payload: string | undefined, signal: AbortSignal) {
   return new Promise<{ status: number; raw: string }>((resolve, reject) => {
@@ -74,6 +121,13 @@ export class OpenCodeHttpSession implements HarnessSession {
   private activeTurn?: { controller: AbortController; submitted?: boolean; abort?: Promise<void> };
   private tuiCandidate = false;
   private tuiStatus?: { expiresAt: number; pending: Promise<HarnessSessionStatus["state"]> };
+  private providerWindows?: Promise<Map<string, number>>;
+  private cachedProviderWindows?: Map<string, number>;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
   private closed = false;
 
   constructor(params: {
@@ -105,6 +159,7 @@ export class OpenCodeHttpSession implements HarnessSession {
 
     this.child.once("exit", (code, signal) => {
       this.activeTurn = undefined;
+      this.flushMetrics();
       this.abortAll();
       void stopOwned(this.child).catch(() => {});
       this.emit({
@@ -112,6 +167,69 @@ export class OpenCodeHttpSession implements HarnessSession {
         reason: `OpenCode server exited (code=${String(code)}, signal=${String(signal)})`,
       });
     });
+  }
+
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private scheduleMetricsEmit(messageId?: string): void {
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
+  private loadProviderWindows(): Promise<Map<string, number>> {
+    if (!this.providerWindows) {
+      const timeout = Math.min(this.requestTimeoutMs, 2_000);
+      this.providerWindows = this.request("GET", "/provider", undefined, undefined, timeout)
+        .catch(() => this.request("GET", "/config/providers", undefined, undefined, timeout))
+        .then(
+          (raw) => {
+            const parsed = parseProviderContextWindows(raw);
+            this.cachedProviderWindows = parsed;
+            return parsed;
+          },
+          () => {
+            const empty = new Map<string, number>();
+            this.cachedProviderWindows = empty;
+            return empty;
+          },
+        );
+    }
+    return this.providerWindows;
+  }
+
+  private cachedWindow(providerId?: string, modelId?: string): number | undefined {
+    const map = this.cachedProviderWindows;
+    if (!map || !modelId) return undefined;
+    return (providerId ? map.get(`${providerId}/${modelId}`) : undefined) ?? map.get(modelId);
   }
 
   tuiConnection(): HarnessTuiConnection | null {
@@ -210,6 +328,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     return {
       state: exited() ? "exited" : this.activeTurn ? "running" : state,
       nativeSessionId: this.nativeSessionId,
+      ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
   }
 
@@ -276,7 +395,16 @@ export class OpenCodeHttpSession implements HarnessSession {
     const signal = options.signal ? AbortSignal.any([options.signal, turn.controller.signal]) : turn.controller.signal;
     const onAbort = () => { void this.interrupt().catch(() => {}); };
     options.signal?.addEventListener("abort", onAbort, { once: true });
-    const stream = new OpenCodeTurnStream(this.nativeSessionId, messageId, (event) => this.emit(event));
+    const prevMetrics = this.lastMetrics;
+    let turnHasSpeed = false;
+    const stream = new OpenCodeTurnStream(this.nativeSessionId, messageId, (event) => this.emit(event), (usage, streamDurationMs) => {
+      if (!this.providerWindows) void this.loadProviderWindows();
+      const patch = buildOpenCodePatch(usage, streamDurationMs, this.cachedWindow(usage.providerId, usage.model));
+      if (!patch) return;
+      if (patch.tokensPerSec !== undefined) turnHasSpeed = true;
+      this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+      this.scheduleMetricsEmit(messageId);
+    });
     let unsubscribe: Awaited<ReturnType<OpenCodeHttpSession["subscribeTurn"]>>;
     try {
       unsubscribe = await this.subscribeTurn(stream, turn.controller.signal);
@@ -308,6 +436,24 @@ export class OpenCodeHttpSession implements HarnessSession {
       const failure = interrupted ? "Turn interrupted." : info?.error || info?.role !== "assistant"
         ? asString(asRecord(asRecord(info?.error)?.data)?.message) ?? "OpenCode did not return a completed assistant response." : undefined;
       const servedModel = asString(info?.modelID) ?? undefined;
+      if (failure) {
+        this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
+        this.flushMetrics();
+      } else {
+        const finalUsage = extractOpenCodeUsage(info);
+        let finalPatch: HarnessSessionMetrics | undefined;
+        if (finalUsage) {
+          const map = await this.loadProviderWindows();
+          const win = finalUsage.model
+            ? ((finalUsage.providerId ? map.get(`${finalUsage.providerId}/${finalUsage.model}`) : undefined) ?? map.get(finalUsage.model))
+            : undefined;
+          finalPatch = buildOpenCodePatch(finalUsage, stream.streamDurationMs(finalUsage.messageId), win);
+          if (finalPatch?.tokensPerSec !== undefined) turnHasSpeed = true;
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalPatch);
+        }
+        if (!turnHasSpeed) this.lastMetrics = stripSpeed(this.lastMetrics);
+        this.clearMetricsThrottle();
+      }
       const result: HarnessTurnResult = {
         messageId,
         nativeSessionId: this.nativeSessionId,
@@ -316,10 +462,13 @@ export class OpenCodeHttpSession implements HarnessSession {
         ...(failure ? {error:failure} : {}),
         ...(replyText && info?.role === "assistant" ? { text: replyText } : {}),
         ...(servedModel ? { servedModel } : {}),
+        ...(!failure && this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit(failure ? {type:"turn-failed",messageId,error:failure} : { type: "turn-completed", result });
       return result;
     } catch (error) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
+      this.flushMetrics();
       const message = error instanceof Error ? error.message : String(error);
       this.emit({ type: "turn-failed", messageId, error: message });
       throw error;
@@ -383,6 +532,7 @@ export class OpenCodeHttpSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.flushMetrics();
     this.abortAll();
     await stopOwned(this.child);
   }

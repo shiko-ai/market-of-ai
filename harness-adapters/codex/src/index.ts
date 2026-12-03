@@ -340,6 +340,7 @@ export class CodexAdapter implements HarnessAdapter {
 
     try {
       let threadId: string | null = null;
+      let threadModel: string | undefined;
       let conn: AppServerConn | null = null;
       if (options.action === "resume") {
         const requestedId = options.nativeSessionId?.trim();
@@ -352,11 +353,13 @@ export class CodexAdapter implements HarnessAdapter {
           includeTurns: false,
         });
         threadId = asString(asRecord(asRecord(read)?.thread)?.id);
+        threadModel = asString(asRecord(read)?.model) ?? asString(asRecord(asRecord(read)?.thread)?.model) ?? undefined;
         peer.close();
         await stopOwned(child).catch(() => {});
       } else {
         const rawResult = await peer.call("thread/start", threadSettings);
         threadId = asString(asRecord(asRecord(rawResult)?.thread)?.id);
+        threadModel = asString(asRecord(rawResult)?.model) ?? asString(asRecord(asRecord(rawResult)?.thread)?.model) ?? undefined;
         const sessionTitle = options.title?.replace(/[\r\n\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
         if (threadId && sessionTitle) {
           await peer.call("thread/name/set", { threadId, name: sessionTitle }).catch(() => undefined);
@@ -390,6 +393,7 @@ export class CodexAdapter implements HarnessAdapter {
         configuredMcpServers,
         timeoutMs: options.timeoutMs,
         model: options.model,
+        threadModel,
         reasoningEffort: options.reasoningEffort,
         cleanupLinks,
         onCloseCleanup: mcpProxy

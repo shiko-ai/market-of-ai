@@ -48,15 +48,63 @@ export function toolResults(content: unknown) {
   });
 }
 
+export interface ClaudeUsageSample {
+  inputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  outputTokens?: number;
+}
+
+const nonNeg = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+export function extractClaudeUsage(raw: unknown): ClaudeUsageSample | undefined {
+  const usage = asRecord(raw);
+  if (!usage) return undefined;
+  const creation = asRecord(usage.cache_creation);
+  const inputTokens = nonNeg(usage.input_tokens ?? usage.prompt_tokens);
+  const cacheReadTokens = nonNeg(usage.cache_read_input_tokens);
+  const cacheWriteTokens = nonNeg(usage.cache_creation_input_tokens) ?? (creation
+    ? (nonNeg(creation.ephemeral_5m_input_tokens) ?? 0) + (nonNeg(creation.ephemeral_1h_input_tokens) ?? 0)
+    : undefined);
+  const outputTokens = nonNeg(usage.output_tokens ?? usage.completion_tokens);
+  if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined && outputTokens === undefined) {
+    return undefined;
+  }
+  return { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens };
+}
+
+export function extractClaudeModelWindows(msg: Record<string, unknown>): Map<string, number> {
+  const out = new Map<string, number>();
+  const modelUsage = asRecord(msg.modelUsage);
+  if (!modelUsage) return out;
+  for (const [model, raw] of Object.entries(modelUsage)) {
+    const win = nonNeg(asRecord(raw)?.contextWindow);
+    if (win && win > 0) out.set(model, win);
+  }
+  return out;
+}
+
 export class ClaudeTurnStream {
   private partial = { text: "", reasoning: "" };
   private readonly toolNames = new Map<string, string>();
+  private stepModel?: string;
+  private stepFirstDeltaAt?: number;
+  private stepLastDeltaAt?: number;
+  private stepReportedStream = false;
 
-  constructor(private readonly emit: (event: HarnessTurnEvent) => void) {}
+  constructor(
+    private readonly emit: (event: HarnessTurnEvent) => void,
+    private readonly onStepUsage?: (info: { model?: string; usage: ClaudeUsageSample; streamDurationMs?: number }) => void,
+  ) {}
 
   reset(): void {
     this.partial = { text: "", reasoning: "" };
     this.toolNames.clear();
+    this.stepModel = undefined;
+    this.stepFirstDeltaAt = undefined;
+    this.stepLastDeltaAt = undefined;
+    this.stepReportedStream = false;
   }
 
   consume(msg: Record<string, unknown>, messageId: string, target: { text: string; servedModel?: string }): void {
@@ -64,7 +112,25 @@ export class ClaudeTurnStream {
     if (msg.type === "stream_event") {
       const event = asRecord(msg.event);
       const delta = asRecord(event?.delta);
-      if (event?.type === "message_start") this.partial = { text: "", reasoning: "" };
+      if (event?.type === "message_start") {
+        this.partial = { text: "", reasoning: "" };
+        this.stepFirstDeltaAt = undefined;
+        this.stepLastDeltaAt = undefined;
+        this.stepReportedStream = false;
+        const message = asRecord(event.message);
+        const model = asString(message?.model) ?? undefined;
+        if (model) {
+          this.stepModel = model;
+          target.servedModel = model;
+        }
+        const usage = extractClaudeUsage(message?.usage);
+        if (usage && (usage.inputTokens !== undefined || usage.cacheReadTokens !== undefined || usage.cacheWriteTokens !== undefined)) {
+          this.onStepUsage?.({
+            model: this.stepModel,
+            usage: { inputTokens: usage.inputTokens, cacheReadTokens: usage.cacheReadTokens, cacheWriteTokens: usage.cacheWriteTokens },
+          });
+        }
+      }
       if (event?.type === "content_block_start") {
         const block = asRecord(event.content_block);
         for (const part of extractParts([block])) {
@@ -78,6 +144,16 @@ export class ClaudeTurnStream {
       }
       if (delta?.type === "text_delta" && typeof delta.text === "string") this.streamDelta(messageId, "text", delta.text);
       if (delta?.type === "thinking_delta" && typeof delta.thinking === "string") this.streamDelta(messageId, "reasoning", delta.thinking);
+      if (event?.type === "message_delta") {
+        const usage = extractClaudeUsage(event.usage);
+        if (usage?.outputTokens !== undefined) {
+          const streamDurationMs = this.stepFirstDeltaAt !== undefined && this.stepLastDeltaAt !== undefined && this.stepLastDeltaAt > this.stepFirstDeltaAt
+            ? this.stepLastDeltaAt - this.stepFirstDeltaAt
+            : undefined;
+          this.stepReportedStream = true;
+          this.onStepUsage?.({ model: this.stepModel, usage: { outputTokens: usage.outputTokens }, streamDurationMs });
+        }
+      }
       return;
     }
     if (msg.type === "user") {
@@ -91,7 +167,23 @@ export class ClaudeTurnStream {
     if (msg.type === "assistant") {
       const body = asRecord(msg.message);
       const model = asString(body?.model);
-      if (model) target.servedModel = model;
+      if (model) {
+        this.stepModel = model;
+        target.servedModel = model;
+      }
+      const usage = extractClaudeUsage(body?.usage);
+      if (usage) {
+        const streamDurationMs = !this.stepReportedStream && this.stepFirstDeltaAt !== undefined && this.stepLastDeltaAt !== undefined && this.stepLastDeltaAt > this.stepFirstDeltaAt
+          ? this.stepLastDeltaAt - this.stepFirstDeltaAt
+          : undefined;
+        this.onStepUsage?.({
+          model: this.stepModel,
+          usage: this.stepReportedStream
+            ? { inputTokens: usage.inputTokens, cacheReadTokens: usage.cacheReadTokens, cacheWriteTokens: usage.cacheWriteTokens }
+            : usage,
+          streamDurationMs,
+        });
+      }
       for (const part of extractParts(body?.content)) {
         if (part.type === "text") {
           target.text = target.text ? `${target.text}\n${part.text}` : part.text;
@@ -115,7 +207,12 @@ export class ClaudeTurnStream {
 
   private streamDelta(messageId: string, kind: "text" | "reasoning", delta: string) {
     this.partial[kind] += delta;
-    if (delta) this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId, delta });
+    if (delta) {
+      const now = Date.now();
+      if (this.stepFirstDeltaAt === undefined) this.stepFirstDeltaAt = now;
+      this.stepLastDeltaAt = now;
+      this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId, delta });
+    }
   }
   private completeDelta(messageId: string, kind: "text" | "reasoning", text: string) {
     const streamed = this.partial[kind];

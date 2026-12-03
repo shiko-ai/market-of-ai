@@ -16,7 +16,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession, KimiDaimonSession } from "./session.js";
 import {
@@ -156,13 +156,31 @@ export class KimiAdapter implements HarnessAdapter {
     const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
     try {
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
-      const res = resume
-        ? await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: options.nativeSessionId!.trim(), mcpServers: [] })
-        : await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers: [] });
+      let initialUsage: AcpUsageUpdate | undefined;
+      let res: unknown;
+      if (resume) {
+        const requested = options.nativeSessionId!.trim();
+        const offReplay = connection.peer.onNotification("session/update", (notif) => {
+          if (notif.sessionId !== requested) return;
+          const extracted = extractAcpUsageUpdate(notif.update);
+          if (extracted) initialUsage = { ...initialUsage, ...extracted };
+        });
+        try {
+          res = await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: requested, mcpServers: [] });
+        } finally {
+          offReplay();
+        }
+      } else {
+        res = await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers: [] });
+      }
       const attached = asRecord(res);
       const nativeSessionId = (resume ? options.nativeSessionId!.trim() : asString(attached?.sessionId));
       if (!nativeSessionId) throw unavailable("Kimi did not return an ACP sessionId.");
-      return new KimiAcpSession(connection, nativeSessionId);
+      return new KimiAcpSession(connection, nativeSessionId, {
+        model: options.model,
+        configOptions: attached?.configOptions,
+        initialUsage,
+      });
     } catch (error) {
       await connection.stop();
       throw error;

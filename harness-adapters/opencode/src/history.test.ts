@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { OpenCodeAdapter } from "./index.js";
-import { OpenCodeTurnStream } from "./transcript.js";
+import { extractOpenCodeUsage, OpenCodeTurnStream, parseProviderContextWindows } from "./transcript.js";
 
 test("OpenCode CLI export and list use shared history mapping and XDG environment", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "shiko-open-history-"))), entryPath = join(root, "opencode.cjs");
@@ -67,4 +67,8 @@ test("OpenCode live events ignore user text, merge deltas and reuse the tool cal
   assert.deepEqual(events.filter((event) => event.type === "text-delta"), [{ type: "text-delta", messageId: "turn", delta: "reply" }]);
   const tool = events.find((event) => event.type === "tool-update");
   assert.deepEqual([tool?.callId, tool?.output], ["call", "File missing"]);
+  const u = extractOpenCodeUsage({ id: "m1", role: "assistant", providerID: "anthropic", modelID: "claude-sonnet-4-6", tokens: { input: 2000, output: 180, reasoning: 60, cache: { read: 5000, write: 100 } }, time: { created: 1000, completed: 4000 } });
+  assert.deepEqual([u?.inputTokens, u?.cacheReadTokens, u?.cacheWriteTokens, u?.outputTokens, u?.reasoningTokens, u?.turnDurationMs], [2000, 5000, 100, 180, 60, 3000]);
+  const w = parseProviderContextWindows({ all: [{ id: "anthropic", models: { "claude-sonnet-4-6": { id: "claude-sonnet-4-6", limit: { context: 1_000_000 } } } }] });
+  assert.deepEqual([w.get("anthropic/claude-sonnet-4-6"), w.get("claude-sonnet-4-6")], [1_000_000, 1_000_000]);
 });

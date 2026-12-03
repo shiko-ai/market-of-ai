@@ -4,12 +4,23 @@ import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
   type HarnessHistoryOptions, type HarnessLaunchPlan,
   type HarnessMessage, type HarnessMessagePart, type HarnessSendOptions,
-  type HarnessSession, type HarnessSessionStatus, type HarnessSteerOptions,
+  type HarnessSession, type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions,
   type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
-import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import {
+  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, extractServedModel,
+  mergeSessionMetrics, pageHistory, type AcpUsageUpdate,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, KIMI_TARGET_ID } from "./shared.js";
+
+const METRICS_THROTTLE_MS = 500;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
 
 type ToolPart = Extract<HarnessMessagePart, { type: "tool" }>;
 
@@ -84,18 +95,61 @@ export class KimiAcpSession implements HarnessSession {
     tools: Map<string, ToolPart>;
     response: Promise<unknown>;
     cancellation?: Promise<void>;
+    firstDeltaAt?: number;
+    lastDeltaAt?: number;
+    sawUsageUpdate?: boolean;
   };
   private closing?: Promise<void>;
+  private servedModel?: string;
+  private nativeContextWindow?: number;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
 
-  constructor(private readonly connection: KimiAcpConnection, readonly nativeSessionId: string) {
+  constructor(
+    private readonly connection: KimiAcpConnection,
+    readonly nativeSessionId: string,
+    options?: { model?: string; configOptions?: unknown; initialUsage?: AcpUsageUpdate },
+  ) {
+    this.servedModel = options?.model;
+    this.updateModel(options?.configOptions);
+    if (options?.initialUsage) {
+      if (options.initialUsage.contextWindowTokens !== undefined) this.nativeContextWindow = options.initialUsage.contextWindowTokens;
+      this.lastMetrics = buildSessionMetrics({ model: this.servedModel, ...options.initialUsage });
+    }
     connection.peer.onNotification("session/update", (params) => {
-      if (params.sessionId !== this.nativeSessionId || !this.activeTurn) return;
+      if (params.sessionId !== this.nativeSessionId) return;
       const update = asRecord(params.update);
       if (!update) return;
       const type = update.sessionUpdate;
+      if (type === "config_option_update") {
+        this.updateModel(update.configOptions);
+        return;
+      }
+      if (type === "usage_update") {
+        const extracted = extractAcpUsageUpdate(update);
+        if (extracted) {
+          if (this.activeTurn) this.activeTurn.sawUsageUpdate = true;
+          if (extracted.contextWindowTokens !== undefined) this.nativeContextWindow = extracted.contextWindowTokens;
+          const patch = buildSessionMetrics({
+            model: this.servedModel,
+            ...extracted,
+            contextWindowTokens: extracted.contextWindowTokens ?? this.nativeContextWindow,
+          });
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+          this.scheduleMetricsEmit(this.activeTurn?.messageId);
+        }
+        return;
+      }
+      if (!this.activeTurn) return;
       if (type === "agent_message_chunk" || type === "agent_thought_chunk") {
         const content = asRecord(update.content);
         if (content?.type !== "text" || typeof content.text !== "string" || !content.text) return;
+        const now = Date.now();
+        if (this.activeTurn.firstDeltaAt === undefined) this.activeTurn.firstDeltaAt = now;
+        this.activeTurn.lastDeltaAt = now;
         if (type === "agent_message_chunk") this.activeTurn.text.push(content.text);
         this.emit({
           type: type === "agent_message_chunk" ? "text-delta" : "reasoning-delta",
@@ -127,14 +181,68 @@ export class KimiAcpSession implements HarnessSession {
       return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
     });
     connection.peer.onClose((error) => {
+      this.flushMetrics();
       this.emit({ type: "session-closed", reason: this.closing ? undefined : error?.message ?? "Kimi ACP disconnected." });
       this.listeners.clear();
     });
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.activeTurn?.messageId ?? this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private scheduleMetricsEmit(messageId?: string): void {
+    if (!this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
+  private updateModel(options: unknown): void {
+    if (!Array.isArray(options)) return;
+    const raw = asString(options.map(asRecord).find((opt) => opt?.id === "model")?.currentValue);
+    if (!raw) return;
+    const next = extractServedModel(raw);
+    if (next === this.servedModel) return;
+    const switched = this.servedModel !== undefined;
+    this.servedModel = next;
+    this.nativeContextWindow = undefined;
+    if (switched && this.lastMetrics) {
+      this.clearMetricsThrottle();
+      this.lastMetricsEmitAt = 0;
+      this.lastMetrics = { model: next, updatedAt: new Date().toISOString() };
+      this.emit({ type: "metrics", messageId: this.activeTurn?.messageId, metrics: this.lastMetrics });
+    }
+  }
+
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.connection.peer.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    return { state, nativeSessionId: this.nativeSessionId };
+    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}) };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
@@ -146,9 +254,9 @@ export class KimiAcpSession implements HarnessSession {
     const messageId = options.messageId ?? randomUUID();
     const userText = text.trim();
     this.transcript.push({ id: `user-${messageId}`, role: "user", createdAt: new Date().toISOString(), parts: [{ type: "text", text: userText }] });
-    const turn = {
+    const turn: NonNullable<KimiAcpSession["activeTurn"]> = {
       messageId,
-      text: [] as string[],
+      text: [],
       tools: new Map<string, ToolPart>(),
       response: this.connection.peer.call("session/prompt", {
         sessionId: this.nativeSessionId,
@@ -169,17 +277,52 @@ export class KimiAcpSession implements HarnessSession {
         this.transcript.push({ id: messageId, role: "assistant", createdAt: new Date().toISOString(), parts: [{ type: "text", text: reply }] });
       }
       const error = reason === "cancelled" ? "Turn interrupted." : !complete ? "Kimi did not report a completed turn." : undefined;
+      if (!error) {
+        const promptUsage = extractAcpPromptUsage(res);
+        let patch: HarnessSessionMetrics | undefined;
+        if (promptUsage) {
+          if (promptUsage.contextWindowTokens !== undefined) this.nativeContextWindow = promptUsage.contextWindowTokens;
+          const singleStep = turn.tools.size === 0;
+          const durationMs = singleStep && turn.firstDeltaAt !== undefined && turn.lastDeltaAt !== undefined && turn.lastDeltaAt > turn.firstDeltaAt
+            ? turn.lastDeltaAt - turn.firstDeltaAt
+            : undefined;
+          const useInputForContext = !turn.sawUsageUpdate && singleStep;
+          patch = buildSessionMetrics({
+            model: this.servedModel,
+            contextUsedTokens: promptUsage.contextUsedTokens,
+            ...(useInputForContext ? {
+              inputTokens: promptUsage.inputTokens,
+              cacheReadTokens: promptUsage.cacheReadTokens,
+              cacheWriteTokens: promptUsage.cacheWriteTokens,
+              cacheAccounting: promptUsage.cacheAccounting,
+            } : {}),
+            contextWindowTokens: promptUsage.contextWindowTokens ?? this.nativeContextWindow,
+            outputTokens: promptUsage.outputTokens,
+            reasoningTokens: promptUsage.reasoningTokens,
+            reasoningAccounting: promptUsage.reasoningAccounting,
+            durationMs,
+            speedBasis: durationMs !== undefined ? "stream" : undefined,
+          });
+          this.lastMetrics = mergeSessionMetrics(this.lastMetrics, patch);
+        }
+        if (patch?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
+        this.clearMetricsThrottle();
+      } else {
+        this.flushMetrics();
+      }
       const result: HarnessTurnResult = {
         messageId,
         nativeSessionId: this.nativeSessionId,
         accepted: true,
         complete: !error,
         text: reply,
-        ...(error ? { error } : {}),
+        ...(this.servedModel ? { servedModel: this.servedModel } : {}),
+        ...(error ? { error } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit(error ? { type: "turn-failed", messageId, error } : { type: "turn-completed", result });
       return result;
     } catch (error) {
+      this.flushMetrics();
       this.emit({ type: "turn-failed", messageId, error: error instanceof Error ? error.message : String(error) });
       throw error;
     } finally {

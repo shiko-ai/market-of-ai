@@ -13,7 +13,7 @@ import { test } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityDesktopAdapter } from "./index.js";
-import { readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { extractAntigravityMetrics, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 
 test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
@@ -183,10 +183,15 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   t.after(() => withPrompt.close());
   assert.equal((await withPrompt.send("new with instructions")).text, reply);
   assert.ok(createdPrompt.startsWith(`[System Instructions]\n${originalPrompt}\n\n[Mounted Skills]\n`));
-  const rows = Array.from({ length: 600 }, (_, i) => ({ type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000) }));
+  const rows = Array.from({ length: 600 }, (_, i) => ({
+    type: "PLANNER_RESPONSE", content: "page " + i + " " + "v".repeat(4000),
+    ...(i === 599 ? { model: "gemini-4-neon-xhigh", created_at: "2026-12-03T10:00:00Z", input_tokens: 10_000, cache_read_tokens: 290_000, cache_write_tokens: 5_000, output_tokens: 400 } : {}),
+  }));
   await appendFile(file, jsonl(rows));
   const bounded = await readTranscriptRange(file);
   assert.ok(bounded.truncated && Buffer.byteLength(bounded.content) <= 2 * 1024 * 1024);
+  const agMetrics = extractAntigravityMetrics(bounded.content, { nowMs: Date.parse("2026-12-03T10:00:04Z") });
+  assert.deepEqual([agMetrics?.contextUsedTokens, agMetrics?.contextWindowTokens, agMetrics?.contextPercent, agMetrics?.tokensPerSec, agMetrics?.speedBasis], [305_000, 1_000_000, 31, 100, "turn"]);
   const paged: string[] = [];
   let page = await session.history!({ limit: 200 });
   for (;;) {

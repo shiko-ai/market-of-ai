@@ -3,12 +3,63 @@ import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, unavailable,
   type HarnessHistoryOptions, type HarnessMessage,
   type HarnessMessagePart, type HarnessSendOptions, type HarnessSession,
-  type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult,
+  type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult,
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import type { ZcodeProtocolClient } from "./protocol.js";
 import { asRecord, asString, ZCODE_TARGET_ID } from "./shared.js";
+
+const METRICS_THROTTLE_MS = 500;
+const nonNeg = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
+  if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
+  const { tokensPerSec: _t, speedBasis: _b, ...rest } = metrics;
+  return rest.model !== undefined || rest.contextUsedTokens !== undefined || rest.contextWindowTokens !== undefined ? rest : undefined;
+}
+
+function rollbackSpeed(current: HarnessSessionMetrics | undefined, snapshot: HarnessSessionMetrics | undefined) {
+  if (!current) return snapshot;
+  const base = stripSpeed(current);
+  const sameModel = !current.model || !snapshot?.model || current.model === snapshot.model;
+  return sameModel && snapshot?.tokensPerSec !== undefined
+    ? { ...base, tokensPerSec: snapshot.tokensPerSec, ...(snapshot.speedBasis !== undefined && { speedBasis: snapshot.speedBasis }) }
+    : base;
+}
+
+function extractZcodeUsage(raw: Record<string, unknown> | null, nativeWindow?: number, durationMs?: number) {
+  if (!raw) return undefined;
+  const payload = asRecord(raw.payload);
+  const msg = asRecord(raw.message);
+  const usage = asRecord(raw.usage ?? raw.contextUsage ?? payload?.usage ?? payload?.contextUsage ?? msg?.usage ?? msg?.contextUsage);
+  if (!usage) return undefined;
+  const model = asString(raw.model) ?? asString(payload?.model) ?? asString(msg?.model) ?? asString(usage.model) ?? undefined;
+  const contextUsedTokens = nonNeg(usage.used ?? usage.contextUsedTokens ?? usage.context_used_tokens);
+  const win = nonNeg(usage.size ?? usage.contextWindow ?? usage.context_window ?? usage.contextWindowTokens ?? usage.context_window_tokens);
+  const contextWindowTokens = win && win > 0 ? win : nativeWindow;
+  const inputTokens = nonNeg(usage.inputTokens ?? usage.input_tokens);
+  const cacheReadTokens = nonNeg(usage.cacheReadTokens ?? usage.cache_read_tokens ?? usage.cachedReadTokens ?? usage.cache_read_input_tokens);
+  const cacheWriteTokens = nonNeg(usage.cacheWriteTokens ?? usage.cache_write_tokens ?? usage.cachedWriteTokens ?? usage.cache_creation_input_tokens);
+  const outputTokens = nonNeg(usage.outputTokens ?? usage.output_tokens);
+  const reasoningTokens = nonNeg(usage.reasoningTokens ?? usage.reasoning_tokens ?? usage.thoughtTokens ?? usage.thought_tokens);
+  const patch = buildSessionMetrics({
+    model,
+    contextUsedTokens,
+    inputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    cacheAccounting: "separate",
+    contextWindowTokens,
+    outputTokens,
+    reasoningTokens,
+    reasoningAccounting: "included",
+    durationMs,
+    speedBasis: durationMs !== undefined ? "stream" : undefined,
+  });
+  return patch ? { patch, nativeWindow: win && win > 0 ? win : undefined } : undefined;
+}
 
 function dateTime(value: unknown): string | undefined {
   if (typeof value !== "number" && typeof value !== "string") return undefined;
@@ -64,8 +115,19 @@ export class ZcodeSession implements HarnessSession {
     text: string[];
     resolve: (result: HarnessTurnResult) => void;
     reject: (error: Error) => void;
+    firstDeltaAt?: number;
+    lastDeltaAt?: number;
+    sawTool?: boolean;
+    turnHasSpeed?: boolean;
+    prevMetrics?: HarnessSessionMetrics;
   };
   private closing?: Promise<void>;
+  private nativeContextWindow?: number;
+  private lastMetrics?: HarnessSessionMetrics;
+  private lastMetricsEmitAt = 0;
+  private metricsDirty = false;
+  private metricsTimer?: NodeJS.Timeout;
+  private metricsPendingMessageId?: string;
 
   constructor(
     private readonly client: ZcodeProtocolClient,
@@ -80,25 +142,84 @@ export class ZcodeSession implements HarnessSession {
       if (this.activeTurn) {
         const turn = this.activeTurn;
         this.activeTurn = undefined;
+        this.lastMetrics = rollbackSpeed(this.lastMetrics, turn.prevMetrics);
+        this.flushMetrics();
         turn.reject(error ?? unavailable("ZCode app-server disconnected."));
+      } else {
+        this.flushMetrics();
       }
       this.emit({ type: "session-closed", reason: this.closing ? undefined : error?.message ?? "ZCode disconnected." });
       this.listeners.clear();
     });
   }
 
+  private clearMetricsThrottle(): void {
+    this.metricsDirty = false;
+    this.metricsPendingMessageId = undefined;
+    if (this.metricsTimer) {
+      clearTimeout(this.metricsTimer);
+      this.metricsTimer = undefined;
+    }
+  }
+
+  private flushMetrics(): void {
+    if (!this.metricsDirty || !this.lastMetrics) {
+      this.clearMetricsThrottle();
+      return;
+    }
+    const messageId = this.activeTurn?.messageId ?? this.metricsPendingMessageId;
+    this.clearMetricsThrottle();
+    this.lastMetricsEmitAt = Date.now();
+    this.emit({ type: "metrics", messageId, metrics: this.lastMetrics });
+  }
+
+  private absorbUsage(raw: Record<string, unknown> | null, turn?: NonNullable<ZcodeSession["activeTurn"]>, emitThrottled = true): void {
+    const rawModel = asString(raw?.model) ?? asString(asRecord(raw?.payload)?.model) ?? asString(asRecord(raw?.message)?.model);
+    if (rawModel && this.lastMetrics?.model && rawModel !== this.lastMetrics.model) this.nativeContextWindow = undefined;
+    const durationMs = turn && !turn.sawTool && turn.firstDeltaAt !== undefined && turn.lastDeltaAt !== undefined && turn.lastDeltaAt > turn.firstDeltaAt
+      ? turn.lastDeltaAt - turn.firstDeltaAt
+      : undefined;
+    const extracted = extractZcodeUsage(raw, this.nativeContextWindow, durationMs);
+    if (!extracted) return;
+    if (extracted.nativeWindow !== undefined) this.nativeContextWindow = extracted.nativeWindow;
+    if (extracted.patch.tokensPerSec !== undefined && turn) turn.turnHasSpeed = true;
+    this.lastMetrics = mergeSessionMetrics(this.lastMetrics, extracted.patch);
+    if (!emitThrottled || !this.lastMetrics) return;
+    this.metricsDirty = true;
+    this.metricsPendingMessageId = turn?.messageId;
+    const elapsed = Date.now() - this.lastMetricsEmitAt;
+    if (elapsed >= METRICS_THROTTLE_MS) {
+      this.flushMetrics();
+    } else if (!this.metricsTimer) {
+      this.metricsTimer = setTimeout(() => {
+        this.metricsTimer = undefined;
+        this.flushMetrics();
+      }, METRICS_THROTTLE_MS - elapsed);
+      this.metricsTimer.unref();
+    }
+  }
+
   private handleSessionEvent(params: Record<string, unknown>) {
     const turn = this.activeTurn;
-    if (!turn) return;
     const event = asRecord(params.event) ?? params;
     const kind = asString(event.type) ?? asString(event.kind);
     const delta = asString(event.delta) ?? asString(asRecord(event.payload)?.delta);
 
+    this.absorbUsage(event, turn, true);
+    if (!turn) return;
+
+    if (kind && /tool/i.test(kind)) turn.sawTool = true;
     if (kind && /reasoning|thought/i.test(kind) && delta) {
+      const now = Date.now();
+      if (turn.firstDeltaAt === undefined) turn.firstDeltaAt = now;
+      turn.lastDeltaAt = now;
       this.emit({ type: "reasoning-delta", messageId: turn.messageId, delta });
       return;
     }
     if (kind && /text|content|delta/i.test(kind) && delta) {
+      const now = Date.now();
+      if (turn.firstDeltaAt === undefined) turn.firstDeltaAt = now;
+      turn.lastDeltaAt = now;
       turn.text.push(delta);
       this.emit({ type: "text-delta", messageId: turn.messageId, delta });
       return;
@@ -114,13 +235,20 @@ export class ZcodeSession implements HarnessSession {
   private finishTurn(turn: NonNullable<ZcodeSession["activeTurn"]>, error?: string) {
     if (this.activeTurn !== turn) return;
     this.activeTurn = undefined;
+    if (error) {
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, turn.prevMetrics);
+      this.flushMetrics();
+    } else {
+      if (!turn.turnHasSpeed) this.lastMetrics = stripSpeed(this.lastMetrics);
+      this.clearMetricsThrottle();
+    }
     const result: HarnessTurnResult = {
       messageId: turn.messageId,
       nativeSessionId: this.nativeSessionId,
       accepted: true,
       complete: !error,
       text: turn.text.join("") || undefined,
-      ...(error ? { error } : {}),
+      ...(error ? { error } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
     this.emit(error ? { type: "turn-failed", messageId: turn.messageId, error } : { type: "turn-completed", result });
     turn.resolve(result);
@@ -128,7 +256,7 @@ export class ZcodeSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.client.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    return { state, nativeSessionId: this.nativeSessionId };
+    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}) };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
@@ -147,7 +275,9 @@ export class ZcodeSession implements HarnessSession {
       resolveTurn = resolve;
       rejectTurn = reject;
     });
-    const turn = { messageId, text: [] as string[], resolve: resolveTurn, reject: rejectTurn };
+    const turn: NonNullable<ZcodeSession["activeTurn"]> = {
+      messageId, text: [], resolve: resolveTurn, reject: rejectTurn, prevMetrics: this.lastMetrics,
+    };
     this.activeTurn = turn;
 
     try {
@@ -159,6 +289,7 @@ export class ZcodeSession implements HarnessSession {
 
       // If session/send completed synchronously (after streaming all deltas), finalize immediately.
       if (this.activeTurn === turn) {
+        this.absorbUsage(sendRes, turn, false);
         const directText = asString(sendRes?.text) ?? asString(asRecord(sendRes?.message)?.text);
         if (directText && turn.text.length === 0) {
           turn.text.push(directText);
@@ -171,6 +302,8 @@ export class ZcodeSession implements HarnessSession {
       return await turnPromise;
     } catch (error) {
       if (this.activeTurn === turn) this.activeTurn = undefined;
+      this.lastMetrics = rollbackSpeed(this.lastMetrics, turn.prevMetrics);
+      this.flushMetrics();
       this.emit({ type: "turn-failed", messageId, error: error instanceof Error ? error.message : String(error) });
       throw error;
     } finally {

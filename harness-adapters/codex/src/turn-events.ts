@@ -1,6 +1,5 @@
 import { codexTool } from "./history.js";
-import { resolve } from "node:path";
-import { type HarnessTurnEvent, type HarnessTurnResult } from "@vortex-of-ai/ai-law-contracts";
+import { type HarnessSessionMetrics, type HarnessTurnEvent, type HarnessTurnResult } from "@vortex-of-ai/ai-law-contracts";
 import { asRecord, asString } from "./app-server.js";
 
 export interface PendingTurn {
@@ -15,18 +14,24 @@ export interface PendingTurn {
   interruptRequested?: boolean;
   interruptSent?: boolean;
   signalCleanup?: () => void;
+  stepStartedAt: number;
+  stepFirstDeltaAt?: number;
+  stepLastDeltaAt?: number;
+  turnHasSpeed?: boolean;
+  prevMetrics?: HarnessSessionMetrics;
 }
 
 export function handleTurnNotification(
   method: string, params: Record<string, unknown>, nativeSessionId: string, pending: PendingTurn | null,
   emit: (event: HarnessTurnEvent) => void, finish: (status: string, detail?: string) => void,
-  interrupt: () => Promise<void>,
+  interrupt: () => Promise<void>, onTokenUsage?: (params: Record<string, unknown>) => void,
 ): void {
   const threadId = asString(params.threadId) ?? asString(asRecord(params.thread)?.id);
   if (threadId && threadId !== nativeSessionId) return;
 
   const eventTurnId = asString(params.turnId) ?? asString(asRecord(params.turn)?.id);
   if (method === "turn/started" && pending) {
+    pending.stepStartedAt = Date.now();
     if (eventTurnId && (!pending.turnId || pending.turnId === eventTurnId)) {
       pending.turnId = eventTurnId;
       pending.resolveTurnId(eventTurnId);
@@ -39,6 +44,11 @@ export function handleTurnNotification(
     return;
   }
 
+  if (method === "thread/tokenUsage/updated") {
+    onTokenUsage?.(params);
+    return;
+  }
+
   if (method === "error" && pending && params.willRetry !== true) {
     pending.error = asString(asRecord(params.error)?.message) ?? pending.error;
     return;
@@ -47,6 +57,9 @@ export function handleTurnNotification(
   if (method === "item/agentMessage/delta" || method === "agentMessage/delta") {
     const delta = typeof params.delta === "string" ? params.delta : "";
     if (delta && pending) {
+      const now = Date.now();
+      if (pending.stepFirstDeltaAt === undefined) pending.stepFirstDeltaAt = now;
+      pending.stepLastDeltaAt = now;
       pending.text += delta;
       emit({ type: "text-delta", messageId: pending.messageId, delta });
     }
@@ -56,6 +69,9 @@ export function handleTurnNotification(
   if (method === "item/reasoning/textDelta" || method === "item/reasoning/summaryTextDelta") {
     const delta = typeof params.delta === "string" ? params.delta : "";
     if (delta && pending) {
+      const now = Date.now();
+      if (pending.stepFirstDeltaAt === undefined) pending.stepFirstDeltaAt = now;
+      pending.stepLastDeltaAt = now;
       emit({ type: "reasoning-delta", messageId: pending.messageId, delta });
     }
     return;
@@ -65,6 +81,9 @@ export function handleTurnNotification(
     const item = asRecord(params.item);
     const tool = item && codexTool(item);
     if (tool && pending) {
+      pending.stepFirstDeltaAt = undefined;
+      pending.stepLastDeltaAt = undefined;
+      if (method === "item/completed") pending.stepStartedAt = Date.now();
       const { name, callId, status, input, output } = tool;
       const toolStatus = method === "item/completed" && status === "running" ? "completed"
         : method === "item/started" && item?.type === "webSearch" ? "running" : status ?? "running";

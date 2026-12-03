@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart } from "@vortex-of-ai/ai-law-contracts";
+import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart, HarnessSessionMetrics } from "@vortex-of-ai/ai-law-contracts";
 import { limitToolFields, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
-import { checkNativeSessionId, limitHistory, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, checkNativeSessionId, limitHistory, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityDataDir } from "./location.js";
 
 export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigravityDataDir(), full?: boolean) {
@@ -15,7 +15,11 @@ export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigra
 const MAX_TRANSCRIPT_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_TRANSCRIPT_READ_BYTES = 32 * 1024 * 1024;
 const KEEP_HEAD_BYTES = 512 * 1024;
-const VISIBLE_FIELDS = ["step_index", "id", "created_at", "model", "type", "role", "text", "content", "reasoning", "thinking", "tool_calls", "status", "error"] as const;
+const VISIBLE_FIELDS = [
+  "step_index", "id", "created_at", "model", "type", "role", "text", "content",
+  "reasoning", "thinking", "tool_calls", "status", "error",
+  "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+] as const;
 
 function parseRow(line: string): Record<string, unknown> | undefined {
   try {
@@ -110,6 +114,60 @@ export function parseAntigravityTranscript(raw: string, pending: PendingToolCall
     if (message) messages.push(message);
   }
   return messages;
+}
+
+const nonNeg = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+export function extractAntigravityMetrics(
+  raw: string,
+  options: { start?: number; afterPayload?: (text: string) => boolean; observedAtByStep?: Map<string, number>; nowMs?: number } = {},
+): HarnessSessionMetrics | undefined {
+  let rows = [...transcriptRows(raw, options.start ?? 0)];
+  if (!rows.length) return undefined;
+  if (options.afterPayload) {
+    const idx = rows.findIndex(({ row, id }) => {
+      const msg = transcriptMessage(row, id);
+      return msg?.role === "user" && msg.parts.some((p) => p.type === "text" && options.afterPayload!(p.text));
+    });
+    if (idx === -1) return undefined;
+    rows = rows.slice(idx + 1);
+  }
+  const nowMs = options.nowMs ?? Date.now();
+  let metrics: HarnessSessionMetrics | undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const { row, id } = rows[i];
+    if (row.type !== "PLANNER_RESPONSE") continue;
+    const inputTokens = nonNeg(row.input_tokens);
+    const cacheReadTokens = nonNeg(row.cache_read_tokens);
+    const cacheWriteTokens = nonNeg(row.cache_write_tokens);
+    const outputTokens = nonNeg(row.output_tokens);
+    if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined && outputTokens === undefined) {
+      continue;
+    }
+    let observedAt = options.observedAtByStep?.get(id);
+    if (observedAt === undefined) {
+      observedAt = nowMs;
+      options.observedAtByStep?.set(id, observedAt);
+    }
+    const startMs = Date.parse(string(row.created_at) ?? "");
+    const nextMs = rows[i + 1] ? Date.parse(string(rows[i + 1].row.created_at) ?? "") : NaN;
+    const endMs = Number.isFinite(nextMs) && nextMs > startMs ? nextMs : observedAt;
+    const durationMs = Number.isFinite(startMs) && endMs > startMs ? endMs - startMs : undefined;
+    const patch = buildSessionMetrics({
+      model: string(row.model),
+      inputTokens,
+      cacheReadTokens,
+      cacheWriteTokens,
+      cacheAccounting: "separate",
+      outputTokens,
+      reasoningAccounting: "included",
+      durationMs,
+      speedBasis: durationMs !== undefined ? "turn" : undefined,
+    });
+    metrics = mergeSessionMetrics(metrics, patch);
+  }
+  return metrics;
 }
 
 function compactTranscriptText(raw: string, keepHead: boolean, start: number): { content: string; truncated: boolean } {
