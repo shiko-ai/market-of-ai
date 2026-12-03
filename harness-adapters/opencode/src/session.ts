@@ -72,6 +72,8 @@ export class OpenCodeHttpSession implements HarnessSession {
   private readonly model?: { providerID: string; modelID: string };
   private readonly activeRequests = new Set<AbortController>();
   private activeTurn?: { controller: AbortController; submitted?: boolean; abort?: Promise<void> };
+  private tuiCandidate = false;
+  private tuiStatus?: { expiresAt: number; pending: Promise<HarnessSessionStatus["state"]> };
   private closed = false;
 
   constructor(params: {
@@ -114,6 +116,8 @@ export class OpenCodeHttpSession implements HarnessSession {
 
   tuiConnection(): HarnessTuiConnection | null {
     if (this.closed || this.child.exitCode !== null || this.child.signalCode !== null) return null;
+    this.tuiCandidate = true;
+    this.tuiStatus = undefined;
     return { mode: "attach", url: this.baseUrl, env: {
       OPENCODE_SERVER_USERNAME: this.username, OPENCODE_SERVER_PASSWORD: this.password,
     } };
@@ -186,11 +190,25 @@ export class OpenCodeHttpSession implements HarnessSession {
   }
 
   async status(): Promise<HarnessSessionStatus> {
-    if (this.closed || this.child.exitCode !== null) {
-      return { state: "exited", nativeSessionId: this.nativeSessionId };
+    const exited = () => this.closed || this.child.exitCode !== null || this.child.signalCode !== null;
+    let state: HarnessSessionStatus["state"] = "idle";
+    if (!exited() && !this.activeTurn && this.tuiCandidate) {
+      if (this.tuiStatus && this.tuiStatus.expiresAt <= Date.now()) this.tuiStatus = undefined;
+      const probe = this.tuiStatus ??= {
+        expiresAt: Infinity,
+        pending: this.request<Record<string, unknown>>("GET", "/session/status", undefined, undefined, Math.min(this.requestTimeoutMs, 2_000))
+          .then(statuses => {
+            const type = asString(asRecord(statuses?.[this.nativeSessionId])?.type);
+            return type === "busy" || type === "retry" ? "running" : "idle";
+          }, () => "unknown" as const),
+      };
+      state = await probe.pending;
+      if (probe.expiresAt === Infinity) probe.expiresAt = Date.now() + 300;
+      if (this.tuiStatus === probe && state === "idle") this.tuiCandidate = false;
+      else if (this.tuiStatus !== probe && this.tuiCandidate) state = "unknown";
     }
     return {
-      state: this.activeTurn ? "running" : "idle",
+      state: exited() ? "exited" : this.activeTurn ? "running" : state,
       nativeSessionId: this.nativeSessionId,
     };
   }
