@@ -1,4 +1,4 @@
-import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
@@ -8,12 +8,9 @@ export type {
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
 const telegramUserIdSchema = z.string().trim().regex(/^[1-9]\d{0,31}$/, "Telegram user ID must be a positive numeric ID.");
 
-export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(
-    telegramUserIdSchema, "Telegram chat IDs must be unique.",
-  );
-export type ChannelBinding = z.output<typeof channelBindingSchema>;
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
+export const bindingSchemas = channelBindingSchemas(
+  telegramUserIdSchema, "Telegram chat IDs must be unique.", z.string().trim().regex(/^-?\d{1,32}$/),
+);
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: telegramUserIdSchema,
@@ -29,11 +26,8 @@ export const allowedSenderSchema = z.object({
 });
 export type TelegramAllowedSender = z.infer<typeof allowedSenderSchema>;
 
-export interface TelegramConfig {
-  specVersion: string;
-  enabled: boolean;
+export interface TelegramConfig extends AccountConfig {
   allowedSenders: TelegramAllowedSender[];
-  bindings: ChannelBinding[];
 }
 
 export interface PairingSessionState {

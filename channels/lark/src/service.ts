@@ -1,17 +1,17 @@
-import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
-  alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument, isVortexError, notFound,
+  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument, isVortexError, notFound,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
-import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LarkApi, type LarkBotInfo, type LarkCredentials } from "./lark-api.js";
 import { LarkStore } from "./store.js";
 import type { LarkConnectionHandle, LarkInboundMessage, LarkTransport } from "./transport.js";
 import { LARK_CHAT_ID_RE, LARK_MESSAGE_ID_RE, LARK_OPEN_ID_RE, resolveLarkBaseUrl } from "./types.js";
 import type {
-  BindingUpsertInput, ChannelBinding, ChannelConnectionState, ChannelDeliverInput,
+  ChannelConnectionState, ChannelDeliverInput,
   ChannelDeliverResponse, ConfigSaveInput, LarkConfig, LarkTestResponse,
   PairingSessionState,
 } from "./types.js";
@@ -25,15 +25,12 @@ function remember(ids: Set<string>, id: string): void {
   if (ids.size > 500) ids.delete(ids.values().next().value!);
 }
 
-function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" } };
-}
-
 function endpointChanged(before: LarkConfig, after: LarkConfig): boolean {
   return before.domain !== after.domain || before.customBaseUrl !== after.customBaseUrl || before.appId !== after.appId;
 }
 
 export class LarkService {
+  readonly bindings: ChannelBindingRegistry<LarkConfig>;
   private readonly configChanges = new SerialQueue();
   private readonly inbound = new SerialQueue();
   private readonly outbound = new SerialQueue();
@@ -57,6 +54,16 @@ export class LarkService {
     private readonly api: LarkApi,
     private readonly transport: LarkTransport,
   ) {
+    this.bindings = new ChannelBindingRegistry(account, events, {
+      run: work => this.withConfig(work), changed: () => this.changed(true),
+      duplicate: "此 Lark 会话已有绑定。", missing: "正在编辑的 Lark 绑定已不存在。",
+      requirePrevious: true,
+      validate: bindings => {
+        if (bindings.some(binding => !this.isPrivateChat(binding.externalChatId))) {
+          throw invalidArgument("只能绑定已配对的 Lark 私聊。");
+        }
+      },
+    });
     this.store = new LarkStore(account.vault);
   }
 
@@ -156,7 +163,7 @@ export class LarkService {
       const existing = this.findSender(openId);
       if (privateChatId !== undefined && privateChatId !== existing?.privateChatId)
         throw invalidArgument("请先从 Lark 私聊发送消息完成配对。");
-      if (existing && (!privateChatId || (existing.privateChatId === privateChatId && this.findBinding(privateChatId)))) return;
+      if (existing && (!privateChatId || (existing.privateChatId === privateChatId && this.bindings.find(privateChatId)))) return;
       await this.saveSender(openId, privateChatId, displayName);
       this.changed(Boolean(privateChatId));
     });
@@ -168,38 +175,17 @@ export class LarkService {
       if (!sender) return;
       await this.saveConfig({
         allowedSenders: this.config.allowedSenders.filter((row) => row.openId !== openId),
-        bindings: this.config.bindings.filter((row) => row.externalChatId !== sender.privateChatId),
+        bindings: this.bindings.without(sender.privateChatId),
       });
       this.changed(true);
     });
-  }
-
-  setBindings(bindings: ChannelBinding[]): Promise<void> {
-    return this.updateBindings(() => bindings);
-  }
-
-  upsertBinding({ binding, previousExternalChatId }: BindingUpsertInput): Promise<void> {
-    return this.updateBindings((bindings) => {
-      const index = bindings.findIndex((row) => row.externalChatId === (previousExternalChatId ?? binding.externalChatId));
-      if (previousExternalChatId !== undefined && index < 0) throw notFound("正在编辑的 Lark 绑定已不存在。");
-      if (previousExternalChatId && previousExternalChatId !== binding.externalChatId && this.findBinding(binding.externalChatId)) {
-        throw alreadyExists("此 Lark 会话已有绑定。");
-      }
-      if (index < 0) bindings.push(binding);
-      else bindings[index] = binding;
-      return bindings;
-    });
-  }
-
-  removeBinding(externalChatId: string): Promise<void> {
-    return this.updateBindings((bindings) => bindings.filter((row) => row.externalChatId !== externalChatId));
   }
 
   deliver(input: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
     const signal = this.activity.signal;
     const prepare = () => this.withConfig(() => {
       if (!this.isPrivateChat(input.externalChatId)
-        || (!skipRouteCheck && (!this.config.enabled || !this.findBinding(input.externalChatId)))) {
+        || (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(input.externalChatId)))) {
         throw failedPrecondition("发送需要已配对的 Lark 私聊。");
       }
       return this.requireCredentials(signal);
@@ -227,16 +213,6 @@ export class LarkService {
 
   private async saveConfig(patch: Partial<LarkConfig>): Promise<void> {
     await this.account.saveConfig({ ...this.config, ...patch });
-  }
-
-  private updateBindings(update: (bindings: ChannelBinding[]) => ChannelBinding[]): Promise<void> {
-    return this.withConfig(async () => {
-      const bindings = update([...this.config.bindings]);
-      if (bindings.some(binding => !this.isPrivateChat(binding.externalChatId)))
-        throw invalidArgument("只能绑定已配对的 Lark 私聊。");
-      await this.saveConfig({ bindings });
-      this.changed(true);
-    });
   }
 
   private credentials(): LarkCredentials | undefined {
@@ -325,11 +301,10 @@ export class LarkService {
 
   private changed(bindings = false): void {
     this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    if (bindings) this.bindings.emitChanged();
   }
 
   private findSender(openId: string) { return this.config.allowedSenders.find((row) => row.openId === openId); }
-  private findBinding(chatId: string) { return this.config.bindings.find((row) => row.externalChatId === chatId); }
   private isPrivateChat(chatId: string) { return this.config.allowedSenders.some(sender => sender.privateChatId === chatId); }
 
   private activePairing() {
@@ -343,11 +318,10 @@ export class LarkService {
       openId, privateChatId: privateChatId ?? existing?.privateChatId, displayName: existing?.displayName ?? displayName,
       pairedAt: existing?.pairedAt ?? new Date().toISOString(),
     };
-    const addBinding = privateChatId && !this.findBinding(privateChatId);
     await this.saveConfig({
       allowedSenders: existing ? this.config.allowedSenders.map((row) => row.openId === openId ? sender : row)
         : [...this.config.allowedSenders, sender],
-      bindings: addBinding ? [...this.config.bindings, defaultBinding(privateChatId)] : this.config.bindings,
+      bindings: this.bindings.withDefault(privateChatId),
     });
   }
 
@@ -397,7 +371,7 @@ export class LarkService {
         await this.saveSender(senderOpenId, chatId);
         this.changed(true);
       }
-      return { sender, binding: this.findBinding(chatId) };
+      return { sender, binding: this.bindings.find(chatId) };
     });
     if (!route || signal.aborted) return;
     this.remember(message);

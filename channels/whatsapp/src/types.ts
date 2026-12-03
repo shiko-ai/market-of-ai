@@ -1,5 +1,5 @@
 import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
-import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
@@ -70,10 +70,7 @@ export const phoneNumberSchema = z
     return digits;
   });
 
-export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(whatsappJidSchema, "WhatsApp chat JIDs must be unique.");
-export type ChannelBinding = z.output<typeof channelBindingSchema>;
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
+export const bindingSchemas = channelBindingSchemas(whatsappJidSchema, "WhatsApp chat JIDs must be unique.");
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: whatsappJidSchema,
@@ -94,12 +91,9 @@ export const allowedSenderSchema = z.object({
 });
 export type WhatsAppAllowedSender = z.infer<typeof allowedSenderSchema>;
 
-export interface WhatsAppConfig {
-  specVersion: string;
-  enabled: boolean;
+export interface WhatsAppConfig extends AccountConfig {
   selfChatEnabled: boolean;
   allowedSenders: WhatsAppAllowedSender[];
-  bindings: ChannelBinding[];
 }
 
 export interface PairingSessionState {

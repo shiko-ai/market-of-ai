@@ -1,9 +1,9 @@
-import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
-  failedPrecondition, isVortexError, notFound, unavailable, VortexError, type ChannelBridgeInboundResponse,
+  CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
+  failedPrecondition, isVortexError, unavailable, VortexError, type ChannelBridgeInboundResponse,
   type ChannelDeliverInput, type ChannelDeliverResponse, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
@@ -13,18 +13,15 @@ import { RESCAN_NOTICE, WeChatSessionStore, type WeChatLogin } from "./session-s
 import { redactSecrets, splitText, type WeChatMessage, type WeChatTransport, type WeChatUpdates } from "./transport.js";
 import {
   isLoopbackHttpUrl, normalizeWeChatUserId,
-  type BindingUpsertInput, type ChannelBinding, type ConfigSaveInput,
+  type ConfigSaveInput,
   type PairingSessionState, type WeChatConfig,
 } from "./types.js";
 
 const NODE_ID = "local";
 const PAIRING_TTL = 10 * 60_000;
 
-function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" } };
-}
-
 export class WeChatService {
+  readonly bindings: ChannelBindingRegistry<WeChatConfig>;
   private readonly changes = new SerialQueue();
   private readonly outbound = new SerialQueue();
   private readonly sessions: WeChatSessionStore;
@@ -39,6 +36,10 @@ export class WeChatService {
   constructor(private readonly context: PluginContext, private readonly events: PluginEventBus,
     private readonly account: ChannelAccount<WeChatConfig>,
     private readonly transport: WeChatTransport) {
+    this.bindings = new ChannelBindingRegistry(account, events, {
+      run: work => this.withState(work), changed: () => this.changed(true),
+      duplicate: "该微信私聊已有绑定。", missing: "正在编辑的微信绑定已不存在。",
+    });
     this.sessions = new WeChatSessionStore(account);
     this.polling = new WeChatPolling(transport, {
       changed: () => this.changed(),
@@ -100,10 +101,11 @@ export class WeChatService {
         if (this.sessions.current || this.sessions.damaged) await this.sessions.clear();
       }
       const owner = this.sessions.current?.ownerUserId;
-      const addBinding = patch.selfChatEnabled === true && Boolean(owner && !this.findBinding(owner));
+      const bindings = this.bindings.withDefault(patch.selfChatEnabled === true ? owner : undefined);
+      const addBinding = bindings !== this.config.bindings;
       await this.saveConfig({
         ...patch, enabled: enabled ?? this.config.enabled, ...(apiBaseUrl !== undefined ? { apiBaseUrl: nextBaseUrl } : {}),
-        ...(addBinding && owner ? { bindings: [...this.config.bindings, defaultBinding(owner)] } : {}),
+        bindings,
       });
       if (owner && !this.isAllowed(owner)) await this.forgetToken(owner);
       this.resume();
@@ -151,35 +153,12 @@ export class WeChatService {
       const allowedSenders = this.config.allowedSenders.filter((sender) => sender.userId !== userId);
       if (allowedSenders.length === this.config.allowedSenders.length) return;
       const bindings = this.isSelf(userId) ? this.config.bindings
-        : this.config.bindings.filter((binding) => binding.externalChatId !== userId);
+        : this.bindings.without(userId);
       const bindingsChanged = bindings.length !== this.config.bindings.length;
       await this.saveConfig({ allowedSenders, bindings });
       if (!this.isAllowed(userId)) await this.forgetToken(userId);
       this.changed(bindingsChanged);
     });
-  }
-
-  setBindings(bindings: ChannelBinding[]): Promise<void> {
-    return this.withState(() => this.saveBindings(bindings));
-  }
-
-  upsertBinding({ previousExternalChatId, binding }: BindingUpsertInput): Promise<void> {
-    return this.withState(async () => {
-      const id = previousExternalChatId ?? binding.externalChatId;
-      const bindings = [...this.config.bindings];
-      const index = bindings.findIndex((row) => row.externalChatId === id);
-      if (id !== binding.externalChatId) {
-        if (index < 0) throw notFound("正在编辑的微信绑定已不存在。");
-        if (this.findBinding(binding.externalChatId)) throw alreadyExists("该微信私聊已有绑定。");
-      }
-      if (index < 0) bindings.push(binding);
-      else bindings[index] = binding;
-      await this.saveBindings(bindings);
-    });
-  }
-
-  removeBinding(externalChatId: string): Promise<void> {
-    return this.withState(() => this.saveBindings(this.config.bindings.filter((row) => row.externalChatId !== externalChatId)));
   }
 
   deliver({ externalChatId, text }: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
@@ -194,7 +173,7 @@ export class WeChatService {
           if (!login || this.polling.sessionExpired || this.pendingStops) throw failedPrecondition("请先扫码登录微信。");
           const contextToken = this.sessions.contextToken(externalChatId);
           if (!contextToken) throw failedPrecondition("请先从微信私聊发一条消息激活回推上下文。");
-          if (!this.isAllowed(externalChatId) || (!skipRouteCheck && (!this.config.enabled || !this.findBinding(externalChatId)))) {
+          if (!this.isAllowed(externalChatId) || (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(externalChatId)))) {
             throw failedPrecondition("发送需要已授权的微信私聊路由。");
           }
           const id = await this.transport.sendMessage(login.baseUrl ?? this.configuredBaseUrl(), login.botToken, {
@@ -254,15 +233,12 @@ export class WeChatService {
       signal.throwIfAborted();
       this.polling.reset();
       const { ownerUserId } = login;
-      const binding = ownerUserId && this.config.selfChatEnabled && !this.findBinding(ownerUserId)
-        ? defaultBinding(ownerUserId) : undefined;
+      const bindings = this.bindings.withDefault(this.config.selfChatEnabled ? ownerUserId : undefined);
+      const addBinding = bindings !== this.config.bindings;
       try {
-        if (!this.config.enabled || binding) {
-          await this.saveConfig({
-            enabled: true,
-            ...(binding ? { bindings: [...this.config.bindings, binding] } : {}),
-          });
-          this.changed(Boolean(binding));
+        if (!this.config.enabled || addBinding) {
+          await this.saveConfig({ enabled: true, bindings });
+          this.changed(addBinding);
         }
       } finally {
         this.resume();
@@ -304,7 +280,7 @@ export class WeChatService {
       if (!this.isAllowed(userId)) return;
       if (contextToken && this.sessions.rememberToken(userId, contextToken)) this.changed();
       if (!text) return { notice: "当前版本仅支持纯文本消息。" };
-      const target = this.findBinding(userId)?.target;
+      const target = this.bindings.find(userId)?.target;
       return target ? { target } : { notice: "当前私聊尚未绑定，请在 Shiko 中检查路由绑定。" };
     });
     if (!action || signal.aborted) return;
@@ -350,17 +326,13 @@ export class WeChatService {
     await this.account.saveConfig({ ...this.config, ...patch });
   }
 
-  private async saveBindings(bindings: ChannelBinding[]): Promise<void> {
-    await this.saveConfig({ bindings });
-    this.changed(true);
-  }
-
   private async saveSender(userId: string, displayName?: string): Promise<boolean> {
-    const addBinding = !this.findBinding(userId);
+    const bindings = this.bindings.withDefault(userId);
+    const addBinding = bindings !== this.config.bindings;
     const sender = { userId, displayName, pairedAt: new Date().toISOString() };
     await this.saveConfig({
       allowedSenders: [...this.config.allowedSenders, sender],
-      bindings: addBinding ? [...this.config.bindings, defaultBinding(userId)] : this.config.bindings,
+      bindings,
     });
     return addBinding;
   }
@@ -383,13 +355,9 @@ export class WeChatService {
     return this.isSelf(id) || this.config.allowedSenders.some((sender) => sender.userId === id);
   }
 
-  private findBinding(id: string): ChannelBinding | undefined {
-    return this.config.bindings.find((binding) => binding.externalChatId === id);
-  }
-
   private changed(bindings = false): void {
     if (this.disposed) return;
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    if (bindings) this.bindings.emitChanged();
     this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state() });
   }
 

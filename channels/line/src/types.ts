@@ -1,4 +1,4 @@
-import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
@@ -55,10 +55,9 @@ export const lineWebhookConfigSchema = z.object({
 });
 export type LineWebhookConfig = z.infer<typeof lineWebhookConfigSchema>;
 
-export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(lineUserIdSchema, "LINE chat IDs must be unique.");
-export type ChannelBinding = z.output<typeof channelBindingSchema>;
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
+export const bindingSchemas = channelBindingSchemas(
+  lineUserIdSchema, "LINE chat IDs must be unique.", z.string().trim().regex(/^[UCR][0-9a-fA-F]{32}$/),
+);
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: lineUserIdSchema,
@@ -73,12 +72,9 @@ export const allowedSenderSchema = z.object({
 });
 export type LineAllowedSender = z.infer<typeof allowedSenderSchema>;
 
-export interface LineConfig {
-  specVersion: string;
-  enabled: boolean;
+export interface LineConfig extends AccountConfig {
   webhook: LineWebhookConfig;
   allowedSenders: LineAllowedSender[];
-  bindings: ChannelBinding[];
 }
 
 export interface PairingSessionState {

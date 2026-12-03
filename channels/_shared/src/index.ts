@@ -1,4 +1,5 @@
-export { ChannelAccount, legacyBindings, type AccountConfig } from "./accounts.js";
+export { ChannelAccount, type AccountConfig } from "./accounts.js";
+export { ChannelBindingRegistry } from "./bindings.js";
 export { channelProvider, PERMANENT_BRIDGE_ERRORS, type ProviderConfiguration } from "./provider.js";
 export { channelBindingSchemas, channelPairingInputSchema } from "./schemas.js";
 export { type ChannelFetch } from "./egress.js";

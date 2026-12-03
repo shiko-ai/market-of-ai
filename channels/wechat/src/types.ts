@@ -1,5 +1,5 @@
 import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
-import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
@@ -76,10 +76,7 @@ export const apiBaseUrlSchema = z.string().transform((value, ctx) => {
   return normalized;
 });
 
-export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(wechatUserIdSchema, "WeChat chat IDs must be unique.");
-export type ChannelBinding = z.output<typeof channelBindingSchema>;
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
+export const bindingSchemas = channelBindingSchemas(wechatUserIdSchema, "WeChat chat IDs must be unique.");
 export const channelDeliverInputSchema = z.object({
   externalChatId: wechatUserIdSchema,
   text: z.string().trim().min(1, "Message text is required.").max(64_000),
@@ -93,13 +90,10 @@ export const allowedSenderSchema = z.object({
 });
 export type WeChatAllowedSender = z.infer<typeof allowedSenderSchema>;
 
-export interface WeChatConfig {
-  specVersion: string;
-  enabled: boolean;
+export interface WeChatConfig extends AccountConfig {
   apiBaseUrl?: string;
   selfChatEnabled: boolean;
   allowedSenders: WeChatAllowedSender[];
-  bindings: ChannelBinding[];
 }
 
 export interface PairingSessionState {

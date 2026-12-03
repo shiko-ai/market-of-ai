@@ -1,9 +1,9 @@
 import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
-import { legacyBindings, uniqueById, type ChannelVault } from "@shiko-ai/channel-shared";
+import { uniqueById, type ChannelVault } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 import { APP_SECRET_KEY } from "./contract.js";
 import {
-  allowedSenderSchema, channelBindingSchema, larkAppIdSchema, larkCustomBaseUrlSchema,
+  allowedSenderSchema, bindingSchemas, larkAppIdSchema, larkCustomBaseUrlSchema,
   LARK_DOMAINS, SPEC_VERSION_RE, type LarkConfig,
 } from "./types.js";
 
@@ -18,7 +18,7 @@ export const configSchema = z.looseObject({
   customBaseUrl: larkCustomBaseUrlSchema.optional(),
   appId: larkAppIdSchema.optional(),
   allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.openId)),
-  bindings: legacyBindings(z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId))),
+  bindings: bindingSchemas.storedBindingsSchema,
 }).transform(config => ({
   ...config,
   bindings: config.bindings.filter(binding => config.allowedSenders.some(sender => sender.privateChatId === binding.externalChatId)),

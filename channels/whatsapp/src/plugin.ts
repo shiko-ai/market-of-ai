@@ -6,7 +6,7 @@ import { AUTH_KEY_SECRET_NAME, PLUGIN_MANIFEST } from "./contract.js";
 import { WhatsAppService } from "./service.js";
 import type { WhatsAppTransport } from "./transport.js";
 import {
-  authActionInputSchema, bindingRemoveInputSchema, bindingUpsertInputSchema, bindingsSetInputSchema,
+  authActionInputSchema, bindingSchemas,
   channelDeliverInputSchema, configSaveInputSchema, pairingManageInputSchema, secretRevealInputSchema, sendTestInputSchema,
 } from "./types.js";
 
@@ -15,7 +15,7 @@ import { configSchema, DEFAULT_CONFIG } from "./store.js";
 export function createWhatsAppPlugin({ transport }: { transport?: WhatsAppTransport } = {}) {
   return definePlugin(PLUGIN_MANIFEST, async (context, kit) => {
     const provider = await channelProvider(context, kit, {
-      name: "whatsapp", displayName: "WhatsApp", config: DEFAULT_CONFIG, schema: configSchema,
+      name: "whatsapp", displayName: "WhatsApp", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [AUTH_KEY_SECRET_NAME],
       legacyState: ["auth"],
       create: account => new WhatsAppService(context, kit.events, account, transport ?? new BaileysTransport(signal => account.proxyAgent(signal))),
@@ -36,9 +36,6 @@ export function createWhatsAppPlugin({ transport }: { transport?: WhatsAppTransp
             if (input.action === "revoke") return service.revokeSender(input.senderId);
             return service.addSender(input.senderId, input.label);
           }),
-        "channel.bindings.set": provider.byAccount(bindingsSetInputSchema, (service, { bindings }) => service.setBindings(bindings)),
-        "channel.bindings.upsert": provider.byAccount(bindingUpsertInputSchema, (service, input) => service.upsertBinding(input)),
-        "channel.bindings.remove": provider.byAccount(bindingRemoveInputSchema, (service, { externalChatId }) => service.removeBinding(externalChatId)),
         "channel.sendTest": provider.byAccount(sendTestInputSchema, (service, { externalChatId, text }) => service.deliver({
             externalChatId, text: text ?? "WhatsApp 渠道测试消息。",
           }, { skipRouteCheck: true })),

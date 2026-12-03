@@ -1,7 +1,7 @@
-import type { ChannelAccount, ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
-  alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition,
+  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition,
   isVortexError, notFound, unavailable, VortexError, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
@@ -12,8 +12,6 @@ import { errorMessage, pollUpdates } from "./polling.js";
 import { TelegramStore } from "./store.js";
 import type { TelegramApi, TelegramBot, TelegramSender, TelegramUpdate } from "./telegram-api.js";
 import type {
-  BindingUpsertInput,
-  ChannelBinding,
   ChannelConnectionState,
   ChannelDeliverInput,
   ChannelDeliverResponse,
@@ -33,11 +31,8 @@ function senderName(sender: TelegramSender): string | undefined {
   return [sender.first_name, sender.last_name].filter(Boolean).join(" ") || sender.username;
 }
 
-function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" } };
-}
-
 export class TelegramService {
+  readonly bindings: ChannelBindingRegistry<TelegramConfig>;
   private readonly configChanges = new SerialQueue();
   private readonly outbound = new SerialQueue();
   private deliverController = new AbortController();
@@ -55,7 +50,14 @@ export class TelegramService {
     private readonly events: PluginEventBus,
     private readonly account: ChannelAccount<TelegramConfig>,
     private readonly api: TelegramApi,
-  ) { this.store = new TelegramStore(account.dataDir); }
+  ) {
+    this.bindings = new ChannelBindingRegistry(account, events, {
+      run: work => this.withConfig(work), changed: () => this.changed(true),
+      duplicate: "This Telegram chat already has a binding.", missing: "The Telegram binding being edited no longer exists.",
+      checkDuplicateFirst: true,
+    });
+    this.store = new TelegramStore(account.dataDir);
+  }
 
   private readonly store: TelegramStore;
   private get config() { return this.account.config; }
@@ -99,7 +101,7 @@ export class TelegramService {
     const chatId = input.externalChatId;
     const beforeSend = () => {
       if (signal.aborted) throw failedPrecondition("Telegram delivery was cancelled.");
-      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(chatId) || !this.isAllowed(chatId))) {
+      if (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(chatId) || !this.isAllowed(chatId))) {
         throw failedPrecondition("Telegram delivery requires an enabled channel and an authorized binding.");
       }
     };
@@ -171,7 +173,7 @@ export class TelegramService {
 
   addSender(userId: string, displayName?: string): Promise<void> {
     return this.withConfig(async () => {
-      if (this.isAllowed(userId) && this.findBinding(userId)) return;
+      if (this.isAllowed(userId) && this.bindings.find(userId)) return;
       const sender = { userId, displayName, pairedAt: new Date().toISOString() };
       this.changed(await this.saveSender(sender, userId));
     });
@@ -182,40 +184,10 @@ export class TelegramService {
       const allowedSenders = this.config.allowedSenders.filter((sender) => sender.userId !== userId);
       if (allowedSenders.length === this.config.allowedSenders.length) return;
       // A paired private chat uses the user ID. Revoke its push route as well.
-      const bindings = this.config.bindings.filter((binding) => binding.externalChatId !== userId);
+      const bindings = this.bindings.without(userId);
       const bindingsChanged = bindings.length !== this.config.bindings.length;
       await this.saveConfig({ allowedSenders, bindings });
       this.changed(bindingsChanged);
-    });
-  }
-
-  setBindings(bindings: ChannelBinding[]): Promise<void> {
-    return this.withConfig(async () => {
-      await this.saveConfig({ bindings });
-      this.changed(true);
-    });
-  }
-
-  upsertBinding({ previousExternalChatId, binding }: BindingUpsertInput): Promise<void> {
-    return this.withConfig(async () => {
-      const chatId = previousExternalChatId ?? binding.externalChatId;
-      const bindings = [...this.config.bindings];
-      const index = bindings.findIndex((entry) => entry.externalChatId === chatId);
-      if (chatId !== binding.externalChatId) {
-        if (this.findBinding(binding.externalChatId)) throw alreadyExists("This Telegram chat already has a binding.");
-        if (index < 0) throw notFound("The Telegram binding being edited no longer exists.");
-      }
-      if (index < 0) bindings.push(binding);
-      else bindings[index] = binding;
-      await this.saveConfig({ bindings });
-      this.changed(true);
-    });
-  }
-
-  removeBinding(chatId: string): Promise<void> {
-    return this.withConfig(async () => {
-      await this.saveConfig({ bindings: this.config.bindings.filter((entry) => entry.externalChatId !== chatId) });
-      this.changed(true);
     });
   }
 
@@ -232,7 +204,7 @@ export class TelegramService {
 
   private changed(bindingsChanged = false): void {
     this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
-    if (bindingsChanged) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    if (bindingsChanged) this.bindings.emitChanged();
   }
 
   private setState(state: ChannelConnectionState, lastError?: string): void {
@@ -304,16 +276,12 @@ export class TelegramService {
     return this.config.allowedSenders.some((sender) => sender.userId === userId);
   }
 
-  private findBinding(chatId: string): ChannelBinding | undefined {
-    return this.config.bindings.find((binding) => binding.externalChatId === chatId);
-  }
-
   private async saveSender(sender: TelegramAllowedSender, chatId: string): Promise<boolean> {
-    const bindingAdded = !this.findBinding(chatId);
+    const bindings = this.bindings.withDefault(chatId);
+    const bindingAdded = bindings !== this.config.bindings;
     const allowedSenders = this.isAllowed(sender.userId)
       ? this.config.allowedSenders
       : [...this.config.allowedSenders, sender];
-    const bindings = bindingAdded ? [...this.config.bindings, defaultBinding(chatId)] : this.config.bindings;
     await this.saveConfig({ allowedSenders, bindings });
     return bindingAdded;
   }
@@ -359,7 +327,7 @@ export class TelegramService {
     }
 
     const senderId = String(sender.id);
-    const target = this.findBinding(chatId)?.target;
+    const target = this.bindings.find(chatId)?.target;
     if (signal.aborted || !this.isAllowed(senderId) || !target) return;
     if (!message.text) {
       await this.notify(token, chatId, "当前版本仅支持纯文本消息。", signal);

@@ -31,10 +31,6 @@ const version = z.string().regex(/^1(?:\.\d+){0,2}$/);
 type AccountRecord<C> = Omit<z.infer<typeof accountSchema>, "config"> & { config: C };
 type AccountSettings = Omit<z.infer<typeof accountSettings>, "accountId">;
 
-export function legacyBindings<T>(schema: z.ZodType<T>) {
-  return z.preprocess(raw => Array.isArray(raw) ? raw.filter(binding => binding?.target?.kind !== "group") : raw, schema);
-}
-
 function bindingOwners(bindings: ChannelBinding[]) {
   return new Set(bindings.flatMap(({ target }) => target.secretaryId ? [target.secretaryId] : []));
 }

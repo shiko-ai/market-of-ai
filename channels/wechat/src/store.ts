@@ -1,7 +1,7 @@
-import { legacyBindings, uniqueById } from "@shiko-ai/channel-shared";
+import { uniqueById } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 import {
-  allowedSenderSchema, apiBaseUrlSchema, channelBindingSchema, SPEC_VERSION_RE, type WeChatConfig,
+  allowedSenderSchema, apiBaseUrlSchema, bindingSchemas, SPEC_VERSION_RE, type WeChatConfig,
 } from "./types.js";
 
 export const DEFAULT_CONFIG: WeChatConfig = {
@@ -14,5 +14,5 @@ export const configSchema = z.looseObject({
   apiBaseUrl: apiBaseUrlSchema.optional(),
   selfChatEnabled: z.boolean().default(true),
   allowedSenders: z.array(allowedSenderSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.userId)),
-  bindings: legacyBindings(z.array(channelBindingSchema).default([]).transform((rows) => uniqueById(rows, (row) => row.externalChatId))),
+  bindings: bindingSchemas.storedBindingsSchema,
 });

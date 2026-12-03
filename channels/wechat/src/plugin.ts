@@ -5,7 +5,7 @@ import { BOT_TOKEN_SECRET_KEY, AUTH_KEY_SECRET_KEY, PLUGIN_MANIFEST } from "./co
 import { WeChatService } from "./service.js";
 import { HttpWeChatTransport, type WeChatTransport } from "./transport.js";
 import {
-  authActionInputSchema, bindingRemoveInputSchema, bindingUpsertInputSchema, bindingsSetInputSchema,
+  authActionInputSchema, bindingSchemas,
   channelDeliverInputSchema, configSaveInputSchema, pairingManageInputSchema, secretRevealInputSchema, sendTestInputSchema,
 } from "./types.js";
 
@@ -14,7 +14,7 @@ import { configSchema, DEFAULT_CONFIG } from "./store.js";
 export function createWeChatPlugin({ transport }: { transport?: WeChatTransport } = {}) {
   return definePlugin(PLUGIN_MANIFEST, async (context, kit) => {
     const provider = await channelProvider(context, kit, {
-      name: "wechat", displayName: "微信（WeChat）", config: DEFAULT_CONFIG, schema: configSchema,
+      name: "wechat", displayName: "微信（WeChat）", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [BOT_TOKEN_SECRET_KEY, AUTH_KEY_SECRET_KEY],
       legacyState: ["state.enc.json"],
       create: account => new WeChatService(context, kit.events, account, transport ?? new HttpWeChatTransport(account.fetch)),
@@ -35,9 +35,6 @@ export function createWeChatPlugin({ transport }: { transport?: WeChatTransport 
             if (input.action === "revoke") return service.revokeSender(input.senderId);
             return service.addSender(input.senderId, input.label);
           }),
-        "channel.bindings.set": provider.byAccount(bindingsSetInputSchema, (service, { bindings }) => service.setBindings(bindings)),
-        "channel.bindings.upsert": provider.byAccount(bindingUpsertInputSchema, (service, input) => service.upsertBinding(input)),
-        "channel.bindings.remove": provider.byAccount(bindingRemoveInputSchema, (service, { externalChatId }) => service.removeBinding(externalChatId)),
         "channel.sendTest": provider.byAccount(sendTestInputSchema, (service, { externalChatId, text }) => service.deliver({
             externalChatId, text: text ?? "WeChat 渠道测试消息。",
           }, { skipRouteCheck: true })),

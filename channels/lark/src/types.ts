@@ -1,4 +1,4 @@
-import { channelBindingSchemas, channelPairingInputSchema } from "@shiko-ai/channel-shared";
+import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
@@ -61,10 +61,7 @@ export function resolveLarkBaseUrl(domain: LarkDomain, customBaseUrl?: string): 
   return LARK_DOMAIN_BASE_URLS[domain];
 }
 
-export const { channelBindingSchema, bindingsSetInputSchema, bindingUpsertInputSchema, bindingRemoveInputSchema } =
-  channelBindingSchemas(larkChatIdSchema, "Lark chat IDs must be unique.");
-export type ChannelBinding = z.output<typeof channelBindingSchema>;
-export type BindingUpsertInput = z.infer<typeof bindingUpsertInputSchema>;
+export const bindingSchemas = channelBindingSchemas(larkChatIdSchema, "Lark chat IDs must be unique.");
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: larkChatIdSchema,
@@ -80,14 +77,11 @@ export const allowedSenderSchema = z.object({
 });
 export type LarkAllowedSender = z.infer<typeof allowedSenderSchema>;
 
-export interface LarkConfig {
-  specVersion: string;
-  enabled: boolean;
+export interface LarkConfig extends AccountConfig {
   domain: LarkDomain;
   customBaseUrl?: string;
   appId?: string;
   allowedSenders: LarkAllowedSender[];
-  bindings: ChannelBinding[];
 }
 
 export interface PairingSessionState {

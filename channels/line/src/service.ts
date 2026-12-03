@@ -1,16 +1,16 @@
-import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
+  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
-import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LineApi, redactSecrets, type LineAuthorization, type LineBot, type LineCredentials } from "./line-api.js";
 import { LineStore } from "./store.js";
 import type {
-  BindingUpsertInput, ChannelBinding, ChannelConnectionState, ChannelDeliverInput,
+  ChannelConnectionState, ChannelDeliverInput,
   ChannelDeliverResponse, ConfigSaveInput, LineConfig,
   LineTestResponse, LineWebhookSyncResponse, PairingSessionState,
 } from "./types.js";
@@ -23,16 +23,13 @@ function trimRecent(entries: Set<string> | Map<string, unknown>): void {
   if (entries.size > 500) entries.delete(entries.keys().next().value!);
 }
 
-function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" } };
-}
-
 function listenerChanged(before: LineConfig, after: LineConfig): boolean {
   return (before.enabled && !after.enabled)
     || before.webhook.port !== after.webhook.port || before.webhook.path !== after.webhook.path;
 }
 
 export class LineService {
+  readonly bindings: ChannelBindingRegistry<LineConfig>;
   private readonly configChanges = new SerialQueue();
   private readonly inbound = new SerialQueue();
   private readonly outbound = new SerialQueue();
@@ -58,6 +55,11 @@ export class LineService {
     private readonly api: LineApi,
     private readonly webhookPort?: number,
   ) {
+    this.bindings = new ChannelBindingRegistry(account, events, {
+      run: work => this.withConfig(work), changed: () => this.changed(true),
+      duplicate: "此 LINE 会话已有绑定。", missing: "正在编辑的 LINE 绑定已不存在。",
+      requirePrevious: true,
+    });
     this.store = new LineStore(account.vault);
   }
 
@@ -184,7 +186,7 @@ export class LineService {
 
   addSender(userId: string, displayName?: string): Promise<void> {
     return this.withConfig(async () => {
-      if (this.findSender(userId) && this.findBinding(userId)) return;
+      if (this.findSender(userId) && this.bindings.find(userId)) return;
       await this.saveSender(userId, displayName);
       this.changed(true);
     });
@@ -193,39 +195,18 @@ export class LineService {
   revokeSender(userId: string): Promise<void> {
     return this.withConfig(async () => {
       if (!this.findSender(userId)) return;
-      const bindings = this.config.bindings.filter((binding) => binding.externalChatId !== userId);
+      const bindings = this.bindings.without(userId);
       const bindingsChanged = bindings.length !== this.config.bindings.length;
       await this.saveConfig({ allowedSenders: this.config.allowedSenders.filter((sender) => sender.userId !== userId), bindings });
       this.changed(bindingsChanged);
     });
   }
 
-  setBindings(bindings: ChannelBinding[]): Promise<void> {
-    return this.updateBindings(() => bindings);
-  }
-
-  upsertBinding({ binding, previousExternalChatId }: BindingUpsertInput): Promise<void> {
-    return this.updateBindings((bindings) => {
-      const index = bindings.findIndex((row) => row.externalChatId === (previousExternalChatId ?? binding.externalChatId));
-      if (previousExternalChatId !== undefined && index < 0) throw notFound("正在编辑的 LINE 绑定已不存在。");
-      if (previousExternalChatId && previousExternalChatId !== binding.externalChatId && this.findBinding(binding.externalChatId)) {
-        throw alreadyExists("此 LINE 会话已有绑定。");
-      }
-      if (index < 0) bindings.push(binding);
-      else bindings[index] = binding;
-      return bindings;
-    });
-  }
-
-  removeBinding(externalChatId: string): Promise<void> {
-    return this.updateBindings((bindings) => bindings.filter((row) => row.externalChatId !== externalChatId));
-  }
-
   deliver(input: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
     const signal = this.activity.signal;
     const { externalChatId, text, replyToExternalId } = input;
     const prepare = () => this.withConfig(() => {
-      if (!skipRouteCheck && (!this.config.enabled || !this.findBinding(externalChatId) || !this.findSender(externalChatId))) {
+      if (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(externalChatId) || !this.findSender(externalChatId))) {
         throw failedPrecondition("发送需要已启用的 LINE 渠道及已授权的路由绑定。");
       }
       return this.authorize(signal);
@@ -253,13 +234,6 @@ export class LineService {
 
   private async saveConfig(patch: Partial<LineConfig>): Promise<void> {
     await this.account.saveConfig({ ...this.config, ...patch });
-  }
-
-  private updateBindings(update: (bindings: ChannelBinding[]) => ChannelBinding[]): Promise<void> {
-    return this.withConfig(async () => {
-      await this.saveConfig({ bindings: update([...this.config.bindings]) });
-      this.changed(true);
-    });
   }
 
   private listen(retries = 0): void {
@@ -328,7 +302,7 @@ export class LineService {
 
   private changed(bindings = false): void {
     this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    if (bindings) this.bindings.emitChanged();
   }
 
   private authorize(signal: AbortSignal): LineAuthorization {
@@ -339,7 +313,6 @@ export class LineService {
   }
 
   private findSender(userId: string) { return this.config.allowedSenders.find((sender) => sender.userId === userId); }
-  private findBinding(chatId: string) { return this.config.bindings.find((binding) => binding.externalChatId === chatId); }
 
   private activePairing() {
     if (this.pairing && Date.parse(this.pairing.session.expiresAt) <= Date.now()) this.pairing = undefined;
@@ -350,7 +323,7 @@ export class LineService {
     const sender = { userId, displayName, pairedAt: new Date().toISOString() };
     await this.saveConfig({
       allowedSenders: this.findSender(userId) ? this.config.allowedSenders : [...this.config.allowedSenders, sender],
-      bindings: this.findBinding(userId) ? this.config.bindings : [...this.config.bindings, defaultBinding(userId)],
+      bindings: this.bindings.withDefault(userId),
     });
   }
 
@@ -394,7 +367,7 @@ export class LineService {
     const route = await this.withConfig(() => {
       const sender = this.findSender(chatId);
       if (signal.aborted || !sender) return;
-      return { sender, binding: this.findBinding(chatId) };
+      return { sender, binding: this.bindings.find(chatId) };
     });
     if (!route || signal.aborted) return;
     this.remember(event);

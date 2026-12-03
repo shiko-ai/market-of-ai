@@ -7,6 +7,8 @@ import {
 import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
 import { KeyedSerialQueue, rpcMethod, shikoIdSchema, z, type PluginServiceKit } from "@vortex-of-ai/ai-tide-core";
 import { accountSelection, accountSettings, ChannelAccount, ChannelAccountStore, type AccountConfig } from "./accounts.js";
+import type { ChannelBindingRegistry } from "./bindings.js";
+import type { channelBindingSchemas } from "./schemas.js";
 import { ChannelVault, clearState, migrateLegacyState, statePathInfo } from "./vault.js";
 
 const access = { kind: "plugin" as const, allowPlugins: ["shiko.as-ai-has-written"] };
@@ -15,6 +17,7 @@ export const PERMANENT_BRIDGE_ERRORS: ReadonlySet<string> = new Set(["NOT_FOUND"
 export type ProviderConfiguration = Omit<ChannelConfigGetResponse, "accountId" | "label" | "secretaryId">;
 
 type AccountService = {
+  bindings: Pick<ChannelBindingRegistry<AccountConfig>, "set" | "upsert" | "remove">;
   start(): void | Promise<void>;
   dispose(): void | Promise<void>;
   egressChanged?(): void | Promise<void>;
@@ -27,6 +30,7 @@ type ProviderOptions<C extends AccountConfig, S extends AccountService> = {
   displayName: string;
   config: C;
   schema: z.ZodType<C>;
+  bindingSchemas: ReturnType<typeof channelBindingSchemas>;
   credentials: readonly string[];
   legacyState?: readonly string[];
   newConfig?(accountId: string): C;
@@ -36,7 +40,7 @@ type ProviderOptions<C extends AccountConfig, S extends AccountService> = {
 export async function channelProvider<C extends AccountConfig, S extends AccountService>(
   context: PluginContext, kit: PluginServiceKit, options: ProviderOptions<C, S>,
 ) {
-  const { pluginId, dataDir } = context, { credentials, legacyState = [] } = options;
+  const { pluginId, dataDir } = context, { bindingSchemas, credentials, legacyState = [] } = options;
   const descriptor = { pluginId, displayName: options.displayName, nodeId: "local" };
   const store = new ChannelAccountStore(join(resolveShikoHome(context.homeDir), "channels", options.name + ".json"), options.schema);
   const runtimes = new Map<string, { account: ChannelAccount<C>; service: S; deleting?: boolean }>();
@@ -138,6 +142,9 @@ export async function channelProvider<C extends AccountConfig, S extends Account
         return { accountId, secretaryId };
       }),
     }),
+    "channel.bindings.set": byAccount(bindingSchemas.bindingsSetInputSchema, (service, { bindings }) => service.bindings.set(bindings)),
+    "channel.bindings.upsert": byAccount(bindingSchemas.bindingUpsertInputSchema, (service, input) => service.bindings.upsert(input)),
+    "channel.bindings.remove": byAccount(bindingSchemas.bindingRemoveInputSchema, (service, { externalChatId }) => service.bindings.remove(externalChatId)),
     "channel.config.get": rpcMethod({
       access, input: accountSelection,
       handler: async ({ accountId = DEFAULT_CHANNEL_ACCOUNT_ID }): Promise<ChannelConfigGetResponse> => {

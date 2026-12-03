@@ -1,17 +1,17 @@
-import { PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
-  alreadyExists, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound, unavailable, VortexError,
+  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, unavailable, VortexError,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
 import { AUTH_RELINK_NOTICE, WhatsAppAuthStore } from "./auth-store.js";
 import { WhatsAppConnection } from "./connection.js";
-import { CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
+import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { abortable, splitText, type WhatsAppMessage, type WhatsAppTransport } from "./transport.js";
 import {
   jidToPhoneLabel, normalizeWhatsAppJid, WHATSAPP_USER_JID_RE,
-  type BindingUpsertInput, type ChannelBinding, type ChannelDeliverInput,
+  type ChannelDeliverInput,
   type ChannelDeliverResponse, type ConfigSaveInput, type PairingSessionState,
   type WhatsAppAllowedSender, type WhatsAppConfig,
 } from "./types.js";
@@ -26,11 +26,8 @@ function remember(ids: Set<string>, id: string): void {
   if (ids.size > RECENT_ID_LIMIT) ids.delete(ids.values().next().value!);
 }
 
-function defaultBinding(externalChatId: string): ChannelBinding {
-  return { externalChatId, target: { kind: "secretary" } };
-}
-
 export class WhatsAppService {
+  readonly bindings: ChannelBindingRegistry<WhatsAppConfig>;
   private readonly configChanges = new SerialQueue();
   private readonly outbound = new SerialQueue();
   private readonly receivedIds = new Set<string>();
@@ -50,6 +47,11 @@ export class WhatsAppService {
     private readonly account: ChannelAccount<WhatsAppConfig>,
     transport: WhatsAppTransport,
   ) {
+    this.bindings = new ChannelBindingRegistry(account, events, {
+      run: work => this.withConfig(work), changed: () => this.changed(true),
+      duplicate: "该 WhatsApp 私聊已有绑定。", missing: "正在编辑的 WhatsApp 绑定已不存在。",
+      checkDuplicateFirst: true,
+    });
     this.auth = new WhatsAppAuthStore(account);
     this.connection = new WhatsAppConnection(transport, this.auth, {
       enabled: () => this.config.enabled && this.pendingStops === 0,
@@ -109,11 +111,10 @@ export class WhatsAppService {
     }
     return this.withConfig(async () => {
       const jid = this.connection.accountJid;
-      const selfBinding = fields?.selfChatEnabled === true && !this.config.selfChatEnabled && jid && !this.findBinding(jid)
-        ? defaultBinding(jid) : undefined;
-      await this.saveConfig({ ...fields, enabled: enabled ?? this.config.enabled,
-        ...(selfBinding ? { bindings: [...this.config.bindings, selfBinding] } : {}) });
-      this.changed(Boolean(selfBinding));
+      const bindings = this.bindings.withDefault(fields?.selfChatEnabled === true && !this.config.selfChatEnabled ? jid : undefined);
+      const bindingAdded = bindings !== this.config.bindings;
+      await this.saveConfig({ ...fields, enabled: enabled ?? this.config.enabled, bindings });
+      this.changed(bindingAdded);
     }).finally(() => {
       if (stopping) this.pendingStops -= 1;
       this.connection.resume();
@@ -144,12 +145,10 @@ export class WhatsAppService {
   private confirmLink(jid: string, signal: AbortSignal): Promise<void> {
     return this.configChanges.run(async () => {
       if (this.disposed || signal.aborted) return;
-      const addBinding = this.config.selfChatEnabled && !this.findBinding(jid);
+      const bindings = this.bindings.withDefault(this.config.selfChatEnabled ? jid : undefined);
+      const addBinding = bindings !== this.config.bindings;
       if (this.config.enabled && !addBinding) return;
-      await this.saveConfig({
-        enabled: true,
-        ...(addBinding ? { bindings: [...this.config.bindings, defaultBinding(jid)] } : {}),
-      });
+      await this.saveConfig({ enabled: true, bindings });
       if (this.disposed) return;
       this.changed(addBinding);
       this.connection.resume();
@@ -182,7 +181,7 @@ export class WhatsAppService {
 
   addSender(jid: string, displayName?: string): Promise<void> {
     return this.withConfig(async () => {
-      if (this.isAllowed(jid) && this.findBinding(jid)) return;
+      if (this.isAllowed(jid) && this.bindings.find(jid)) return;
       this.changed(await this.saveSender(jid, displayName));
     });
   }
@@ -191,40 +190,10 @@ export class WhatsAppService {
     return this.withConfig(async () => {
       if (!this.isAllowed(jid)) return;
       const bindings = this.isSelf(jid) ? this.config.bindings
-        : this.config.bindings.filter((binding) => binding.externalChatId !== jid);
+        : this.bindings.without(jid);
       const changed = bindings.length !== this.config.bindings.length;
       await this.saveConfig({ allowedSenders: this.config.allowedSenders.filter((sender) => sender.jid !== jid), bindings });
       this.changed(changed);
-    });
-  }
-
-  setBindings(bindings: ChannelBinding[]): Promise<void> {
-    return this.withConfig(async () => {
-      await this.saveConfig({ bindings });
-      this.changed(true);
-    });
-  }
-
-  upsertBinding({ binding, previousExternalChatId }: BindingUpsertInput): Promise<void> {
-    return this.withConfig(async () => {
-      const id = previousExternalChatId ?? binding.externalChatId;
-      const bindings = [...this.config.bindings];
-      const index = bindings.findIndex((row) => row.externalChatId === id);
-      if (id !== binding.externalChatId) {
-        if (this.findBinding(binding.externalChatId)) throw alreadyExists("该 WhatsApp 私聊已有绑定。");
-        if (index < 0) throw notFound("正在编辑的 WhatsApp 绑定已不存在。");
-      }
-      if (index < 0) bindings.push(binding);
-      else bindings[index] = binding;
-      await this.saveConfig({ bindings });
-      this.changed(true);
-    });
-  }
-
-  removeBinding(externalChatId: string): Promise<void> {
-    return this.withConfig(async () => {
-      await this.saveConfig({ bindings: this.config.bindings.filter((row) => row.externalChatId !== externalChatId) });
-      this.changed(true);
     });
   }
 
@@ -237,7 +206,7 @@ export class WhatsAppService {
       active.throwIfAborted();
       if (skipRouteCheck) return;
       if (!this.config.enabled || this.pendingStops || (!this.isAllowed(jid) && !this.isSelf(jid))
-        || (!notice && !this.findBinding(jid))) {
+        || (!notice && !this.bindings.find(jid))) {
         throw failedPrecondition("发送需要已启用的 WhatsApp 渠道及已授权的私聊路由。");
       }
     };
@@ -290,7 +259,7 @@ export class WhatsAppService {
 
   private changed(bindings = false): void {
     this.events.emit(CHANNEL_STATE_CHANGED_EVENT, { accountId: this.account.accountId, state: this.connection.state });
-    if (bindings) this.events.emit(CHANNEL_BINDINGS_CHANGED_EVENT, { accountId: this.account.accountId, bindings: this.config.bindings });
+    if (bindings) this.bindings.emitChanged();
   }
 
   private accountLabel(): string | undefined {
@@ -315,16 +284,13 @@ export class WhatsAppService {
     return this.config.allowedSenders.some((row) => row.jid === jid);
   }
 
-  private findBinding(jid: string): ChannelBinding | undefined {
-    return this.config.bindings.find((row) => row.externalChatId === jid);
-  }
-
   private async saveSender(jid: string, displayName?: string): Promise<boolean> {
     const sender: WhatsAppAllowedSender = { jid, displayName, pairedAt: new Date().toISOString() };
-    const addBinding = !this.findBinding(jid);
+    const bindings = this.bindings.withDefault(jid);
+    const addBinding = bindings !== this.config.bindings;
     await this.saveConfig({
       allowedSenders: this.isAllowed(jid) ? this.config.allowedSenders : [...this.config.allowedSenders, sender],
-      bindings: addBinding ? [...this.config.bindings, defaultBinding(jid)] : this.config.bindings,
+      bindings,
     });
     return addBinding;
   }
@@ -359,7 +325,7 @@ export class WhatsAppService {
       }
       if (!fromMe && !this.isAllowed(senderJid)) return;
       remember(this.receivedIds, key);
-      const target = this.findBinding(chatJid)?.target;
+      const target = this.bindings.find(chatJid)?.target;
       if (!target) return;
       return body ? { target } : { reply: "当前版本仅支持纯文本消息。" };
     });

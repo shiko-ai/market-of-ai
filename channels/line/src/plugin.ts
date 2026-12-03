@@ -5,7 +5,7 @@ import { CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY, PLUGIN_MANI
 import { LineApi } from "./line-api.js";
 import { LineService } from "./service.js";
 import {
-  authActionInputSchema, bindingRemoveInputSchema, bindingUpsertInputSchema, bindingsSetInputSchema,
+  authActionInputSchema, bindingSchemas,
   channelDeliverInputSchema, configSaveInputSchema, pairingManageInputSchema, secretRevealInputSchema, sendTestInputSchema,
 } from "./types.js";
 
@@ -14,7 +14,7 @@ import { configSchema, DEFAULT_CONFIG } from "./store.js";
 export function createLinePlugin({ apiBaseUrl, webhookPort }: { apiBaseUrl?: string; webhookPort?: number } = {}) {
   return definePlugin(PLUGIN_MANIFEST, async (context, kit) => {
     const provider = await channelProvider(context, kit, {
-      name: "line", displayName: "LINE", config: DEFAULT_CONFIG, schema: configSchema,
+      name: "line", displayName: "LINE", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY],
       newConfig: accountId => accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? DEFAULT_CONFIG
         : { ...DEFAULT_CONFIG, webhook: { port: 0, path: "/webhook/" + accountId } },
@@ -32,9 +32,6 @@ export function createLinePlugin({ apiBaseUrl, webhookPort }: { apiBaseUrl?: str
             if (input.action === "revoke") return service.revokeSender(input.senderId);
             return service.addSender(input.senderId, input.label);
           }),
-        "channel.bindings.set": provider.byAccount(bindingsSetInputSchema, (service, { bindings }) => service.setBindings(bindings)),
-        "channel.bindings.upsert": provider.byAccount(bindingUpsertInputSchema, (service, input) => service.upsertBinding(input)),
-        "channel.bindings.remove": provider.byAccount(bindingRemoveInputSchema, (service, { externalChatId }) => service.removeBinding(externalChatId)),
         "channel.sendTest": provider.byAccount(sendTestInputSchema, (service, { externalChatId, text }) => service.deliver({
             externalChatId, text: text ?? "LINE 渠道测试消息。",
           }, { skipRouteCheck: true })),

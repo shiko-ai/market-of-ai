@@ -3,7 +3,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 
 export {
-  CHANNEL_BINDINGS_CHANGED_EVENT, CHANNEL_BRIDGE_CAPABILITY, CHANNEL_PROVIDER_CAPABILITY, CHANNEL_PROVIDER_METHODS,
+  CHANNEL_BRIDGE_CAPABILITY, CHANNEL_PROVIDER_CAPABILITY, CHANNEL_PROVIDER_METHODS,
 } from "@vortex-of-ai/ai-law-contracts";
 
 export const PLUGIN_ID = "shiko.channel-whatsapp";
