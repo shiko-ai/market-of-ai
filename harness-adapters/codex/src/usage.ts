@@ -1,13 +1,14 @@
 import { createReadStream } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { HarnessReadUsageOptions, HarnessUsageReadResult } from "@vortex-of-ai/ai-law-contracts";
+import { walkFiles } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, asString } from "./app-server.js";
 import { codexHistoryHome } from "./history.js";
 import { CODEX_TARGET_ID } from "./location.js";
 
-const parserVersion = 1;
+const parserVersion = 1, maxBatchRecords = 4_000, maxBatchFiles = 1_000;
 const countFields = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"] as const;
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
 
@@ -67,17 +68,24 @@ async function readRows(path: string, since: number) {
 
 export async function readUsage({ since = -Infinity, knownFiles = {} }: HarnessReadUsageOptions = {}): Promise<HarnessUsageReadResult> {
   const root = resolve(process.env.SHIKO_NATIVE_CODEX_DIR ?? join(process.env.CODEX_HOME || codexHistoryHome(), "sessions"));
-  const listing = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
-  const paths = listing.flatMap(file => file.isFile() && file.name.endsWith(".jsonl") ? [join(file.parentPath, file.name)] : []).sort();
+  const paths = await walkFiles(root, ".jsonl");
   const presentFiles: string[] = [], scannedFiles = [];
+  let batchRecords = 0, truncated = false;
   for (const path of paths) {
     const file = await lstat(path).catch(() => undefined);
     if (!file?.isFile()) continue;
     presentFiles.push(path);
     const { mtimeMs, size } = file, known = knownFiles[path];
     if (known?.mtimeMs === mtimeMs && known.size === size && (known.parserVersion ?? 1) === parserVersion) continue;
+    if (scannedFiles.length > 0 && (batchRecords >= maxBatchRecords || scannedFiles.length >= maxBatchFiles)) {
+      truncated = true;
+      continue;
+    }
     const records = await readRows(path, since).catch(() => undefined);
-    if (records) scannedFiles.push({ path, mtimeMs, size, records });
+    if (records) {
+      batchRecords += records.length;
+      scannedFiles.push({ path, mtimeMs, size, records });
+    }
   }
-  return { targetId: CODEX_TARGET_ID, parserVersion, presentFiles, scannedFiles };
+  return { targetId: CODEX_TARGET_ID, parserVersion, presentFiles, scannedFiles, ...(truncated && { truncated }) };
 }
