@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.claude-code",
   "name": "Claude (Desktop / CLI) Adapter",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Harness adapter plugin for Claude Desktop / Claude Code CLI via stream-json.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -36,5 +36,29 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "claude-code-cli",
+    "displayName": "Claude (Desktop / CLI)",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "steer": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "supportedModelProtocols": [
+        "anthropic-messages"
+      ]
+    },
+    "cliVersionRange": ">=2.0.0",
+    "loginSharing": "link"
   }
 }

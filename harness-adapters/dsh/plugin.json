@@ -31,5 +31,31 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "dsh-cli",
+    "displayName": "DeepSeek Harness (dsh)",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses",
+        "anthropic-messages"
+      ]
+    },
+    "cliVersionRange": ">=0.2.0",
+    "loginSharing": "link"
   }
 }

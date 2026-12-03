@@ -364,6 +364,9 @@ export class WeChatService {
 
   private configuredBaseUrl() { return this.config.apiBaseUrl ?? DEFAULT_ILINK_BASE_URL; }
   private accountLabel() { return this.sessions.current?.ownerUserId ?? this.sessions.current?.botId; }
-  private state() { return this.qr.lastError || this.sessions.damaged ? "error" as const : this.polling.state; }
+  private state() {
+    if (this.qr.snapshot && this.qr.snapshot.status !== "expired") return "connecting" as const;
+    return this.sessions.damaged ? "error" as const : this.polling.state;
+  }
   private lastError() { return this.qr.lastError ?? this.polling.lastError ?? (this.sessions.damaged ? RESCAN_NOTICE : undefined); }
 }

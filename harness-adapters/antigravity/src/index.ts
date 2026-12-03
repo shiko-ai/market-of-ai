@@ -65,6 +65,7 @@ const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapab
   subscriptionOAuth: false,
   steer: true,
   openDesktop: process.platform === "darwin",
+  openDesktopPlatforms: ["darwin"],
   openDesktopDirectory: false,
   recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
   supportedModelProtocols: [],

@@ -69,6 +69,7 @@ const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   subscriptionOAuth: true,
   steer: true,
   openDesktop: process.platform === "darwin",
+  openDesktopPlatforms: ["darwin"],
   recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
   supportedModelProtocols: ["openai-responses"],
 });

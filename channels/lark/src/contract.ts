@@ -18,12 +18,11 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.3.3",
+  version: "0.3.4",
   kind: "capability",
   description:
     "External Lark/Feishu Bot channel plugin with official WebSocket long connection, Vault App Secret, private pairing allowlist, and async secretary routing.",
   platforms: ["any"],
-  activation: "eager",
   capabilities: [
     {
       name: CHANNEL_PROVIDER_CAPABILITY,

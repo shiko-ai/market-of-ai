@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.antigravity",
   "name": "Antigravity Desktop Adapter",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "Harness adapter plugin for Antigravity Desktop via official Sidecar, ConversationService, agentapi, and MCP bridge.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -38,5 +38,36 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "antigravity-desktop",
+    "displayName": "Antigravity Desktop",
+    "kind": "desktop",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": false,
+      "history": true,
+      "mcp": false,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": false,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": true,
+      "openDesktop": true,
+      "openDesktopDirectory": false,
+      "recoveryActions": [
+        "reload-mcp",
+        "reopen-desktop"
+      ],
+      "supportedModelProtocols": [],
+      "openDesktopPlatforms": [
+        "darwin"
+      ]
+    },
+    "cliVersionRange": ">=1.0.0",
+    "loginSharing": "link"
   }
 }

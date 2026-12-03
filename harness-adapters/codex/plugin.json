@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.codex",
   "name": "Codex (Desktop / CLI) Adapter",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "Harness adapter plugin for OpenAI Codex CLI via `codex app-server`.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -38,5 +38,59 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "codex-cli",
+    "displayName": "Codex (Desktop / CLI)",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": true,
+      "steer": true,
+      "openDesktop": true,
+      "recoveryActions": [
+        "reload-mcp",
+        "reopen-desktop"
+      ],
+      "supportedModelProtocols": [
+        "openai-responses"
+      ],
+      "openDesktopPlatforms": [
+        "darwin"
+      ]
+    },
+    "subscriptionProfile": {
+      "issuer": "https://auth.openai.com",
+      "baseUrl": "https://api.openai.com/v1",
+      "protocols": [
+        "openai-responses"
+      ],
+      "scopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "resource.invoke",
+        "chatgpt.tokens.use.direct"
+      ],
+      "requiredScopes": [
+        "chatgpt.tokens.use.direct"
+      ],
+      "resource": "https://api.openai.com/v1",
+      "dynamicClientId": "dynamic_agent_client",
+      "clientName": "Shiko",
+      "supportsQuota": false
+    },
+    "cliVersionRange": ">=0.171.0",
+    "loginSharing": "link"
   }
 }

@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.opencode",
   "name": "OpenCode CLI Adapter",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "Harness adapter plugin for OpenCode CLI via loopback `opencode serve`.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -37,5 +37,31 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "opencode-cli",
+    "displayName": "OpenCode CLI",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": true,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses",
+        "anthropic-messages"
+      ]
+    },
+    "cliVersionRange": "1.19.x",
+    "loginSharing": "link"
   }
 }

@@ -31,5 +31,30 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "trae-cli",
+    "displayName": "Trae CLI",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": false,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": true,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    },
+    "cliVersionRange": ">=0.218.0",
+    "loginSharing": "link"
   }
 }

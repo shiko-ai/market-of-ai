@@ -31,5 +31,30 @@
   ],
   "entry": {
     "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "zcode-cli",
+    "displayName": "ZCode (Desktop / CLI)",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": false,
+      "skills": false,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    },
+    "cliVersionRange": ">=0.16.0",
+    "loginSharing": "link"
   }
 }
