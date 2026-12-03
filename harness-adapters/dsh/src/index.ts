@@ -204,6 +204,7 @@ export class DshAdapter implements HarnessAdapter {
         throw error;
       }
 
+      const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
       return new DshAcpSession(
         connection,
         nativeSessionId,
@@ -214,6 +215,7 @@ export class DshAdapter implements HarnessAdapter {
           nativeSessionId,
         },
         configOptions,
+        configuredMcpServers,
       );
     } catch (error) {
       await connection.stop();

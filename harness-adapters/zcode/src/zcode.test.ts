@@ -67,3 +67,45 @@ test("zcode location, shareLogin and loginStatus isolate ZCODE_DATA_BASE_DIR", a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("zcode resume preserves existing session mode without escalating to yolo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "zcode-resume-mode-"));
+  const fakeBin = join(dir, "zcode.cjs");
+  await writeFile(fakeBin, `
+const { createInterface } = require("node:readline");
+const rl = createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+const modeCalls = [];
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "runtime/capabilities") send({ id: msg.id, result: {} });
+  else if (msg.method === "session/resume") {
+    const mode = msg.params.sessionId === "already-yolo" ? "yolo" : "build";
+    send({ id: msg.id, result: { session: { sessionId: msg.params.sessionId, mode } } });
+  } else if (msg.method === "session/setMode") {
+    modeCalls.push(msg.params);
+    send({ id: msg.id, result: { ok: true } });
+  } else if (msg.method === "session/subscribe" || msg.method === "session/close") {
+    send({ id: msg.id, result: {} });
+  } else if (msg.method === "session/send") {
+    send({ id: msg.id, result: { text: JSON.stringify(modeCalls) } });
+  }
+});
+`);
+
+  try {
+    const adapter = createZcodeAdapter();
+    const s1 = await adapter.openSession({ entryPath: fakeBin, cwd: dir, action: "resume", nativeSessionId: "old-build" });
+    const t1 = await s1.send("hi");
+    assert.deepEqual(JSON.parse(t1.text ?? "[]"), []);
+    await s1.close();
+
+    const s2 = await adapter.openSession({ entryPath: fakeBin, cwd: dir, action: "resume", nativeSessionId: "already-yolo" });
+    const t2 = await s2.send("hi");
+    assert.deepEqual(JSON.parse(t2.text ?? "[]"), []);
+    await s2.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

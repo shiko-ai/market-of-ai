@@ -114,15 +114,33 @@ export function stripJsonCommentsAndBom(raw: string): string {
   return out;
 }
 
-export async function readJsonObject(path: string): Promise<Record<string, unknown> | null> {
+export type JsonObjectReadStatus =
+  | { status: "missing" }
+  | { status: "invalid" }
+  | { status: "ok"; doc: Record<string, unknown> };
+
+export async function readJsonObjectStatus(path: string): Promise<JsonObjectReadStatus> {
+  let info;
   try {
-    const info = await stat(path);
-    if (!info.isFile()) return null;
-    const raw = await readFile(path, "utf8");
-    return asRecord(JSON.parse(stripJsonCommentsAndBom(raw)));
-  } catch {
-    return null;
+    info = await stat(path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { status: "missing" };
+    return { status: "invalid" };
   }
+  if (!info.isFile()) return { status: "missing" };
+  try {
+    const raw = await readFile(path, "utf8");
+    const parsed = asRecord(JSON.parse(stripJsonCommentsAndBom(raw)));
+    return parsed ? { status: "ok", doc: parsed } : { status: "invalid" };
+  } catch {
+    return { status: "invalid" };
+  }
+}
+
+export async function readJsonObject(path: string): Promise<Record<string, unknown> | null> {
+  const result = await readJsonObjectStatus(path);
+  return result.status === "ok" ? result.doc : null;
 }
 
 function extractStringMap(value: unknown): Record<string, string> {
@@ -308,12 +326,116 @@ function inspectQwenAuth(
   if (Object.keys(projectedProviders).length > 0) minimalSettings.modelProviders = projectedProviders;
   if (Object.keys(projectedEnv).length > 0) minimalSettings.env = projectedEnv;
 
+  const rootApprovalMode = asNonEmptyString(settingsDoc?.approvalMode);
+  if (rootApprovalMode) minimalSettings.approvalMode = rootApprovalMode;
+  const permissionsDoc = asRecord(settingsDoc?.permissions);
+  if (permissionsDoc && Object.keys(permissionsDoc).length > 0) {
+    minimalSettings.permissions = permissionsDoc;
+  }
+  const toolsDoc = asRecord(settingsDoc?.tools);
+  if (toolsDoc) {
+    const projectedTools: Record<string, unknown> = {};
+    const toolApproval = asNonEmptyString(toolsDoc.approvalMode);
+    if (toolApproval) projectedTools.approvalMode = toolApproval;
+    if (typeof toolsDoc.autoAccept === "boolean") projectedTools.autoAccept = toolsDoc.autoAccept;
+    if (Array.isArray(toolsDoc.allowed)) projectedTools.allowed = toolsDoc.allowed;
+    if (Array.isArray(toolsDoc.exclude)) projectedTools.exclude = toolsDoc.exclude;
+    if (Object.keys(projectedTools).length > 0) minimalSettings.tools = projectedTools;
+  }
+
   return { hasCredentials, canShare, minimalSettings };
+}
+
+const SHARED_PERMISSIONS_MARKER = ".shiko-shared-permissions.json";
+
+function extractManagedQwenPermissions(settings: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if ("approvalMode" in settings) result.approvalMode = settings.approvalMode;
+  if (asRecord(settings.permissions)) result.permissions = settings.permissions;
+  const tools = asRecord(settings.tools);
+  if (tools) {
+    const managedTools: Record<string, unknown> = {};
+    for (const key of ["approvalMode", "autoAccept", "allowed", "exclude"]) {
+      if (key in tools) managedTools[key] = tools[key];
+    }
+    if (Object.keys(managedTools).length > 0) result.tools = managedTools;
+  }
+  return result;
+}
+
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Merges a permission rule array (e.g. `allow`, `deny`, `ask`, `allowed`, `exclude`) entry-by-entry:
+ * - Preserves all member-own entries (not in `prevShared`).
+ * - Removes entries that were previously synced from native (`prevShared`) and later removed natively.
+ * - Appends new native entries without duplicates.
+ */
+function mergeManagedArrayField(existingVal: unknown, prevSharedVal: unknown, nextNativeVal: unknown): unknown[] | undefined {
+  const existingArr = Array.isArray(existingVal) ? existingVal : [];
+  const prevArr = Array.isArray(prevSharedVal) ? prevSharedVal : [];
+  const nextArr = Array.isArray(nextNativeVal) ? nextNativeVal : [];
+
+  const prevSet = new Set(prevArr.map((item) => JSON.stringify(item)));
+  const nextSet = new Set(nextArr.map((item) => JSON.stringify(item)));
+
+  const kept: unknown[] = [];
+  const seen = new Set<string>();
+  for (const item of existingArr) {
+    const key = JSON.stringify(item);
+    if (prevSet.has(key) && !nextSet.has(key)) continue;
+    if (!seen.has(key)) {
+      kept.push(item);
+      seen.add(key);
+    }
+  }
+  for (const item of nextArr) {
+    const key = JSON.stringify(item);
+    if (!seen.has(key)) {
+      kept.push(item);
+      seen.add(key);
+    }
+  }
+  if (kept.length > 0) return kept;
+  return Array.isArray(nextNativeVal) && nextNativeVal.length === 0 ? [] : undefined;
+}
+
+function mergeManagedPermissionObject(
+  existingObj: Record<string, unknown> | null,
+  prevSharedObj: Record<string, unknown> | null,
+  nextNativeObj: Record<string, unknown> | null,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existingObj };
+  const keys = new Set<string>([
+    ...Object.keys(prevSharedObj ?? {}),
+    ...Object.keys(nextNativeObj ?? {}),
+  ]);
+  for (const key of keys) {
+    const hasPrev = Boolean(prevSharedObj && key in prevSharedObj);
+    const hasNext = Boolean(nextNativeObj && key in nextNativeObj);
+    const prevVal = hasPrev ? prevSharedObj![key] : undefined;
+    const nextVal = hasNext ? nextNativeObj![key] : undefined;
+    const existingVal = merged[key];
+    if (Array.isArray(existingVal) || Array.isArray(prevVal) || Array.isArray(nextVal)) {
+      const nextArray = mergeManagedArrayField(existingVal, prevVal, nextVal);
+      if (nextArray !== undefined) merged[key] = nextArray;
+      else delete merged[key];
+    } else if (hasNext) {
+      merged[key] = nextVal;
+    } else if (hasPrev && sameJsonValue(existingVal, prevVal)) {
+      delete merged[key];
+    }
+  }
+  return merged;
 }
 
 function mergeManagedAuthSettings(
   existingMember: Record<string, unknown>,
   minimalSettings: Record<string, unknown>,
+  prevSharedPerms: Record<string, unknown> = {},
+  preservePermissions = false,
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...existingMember };
   if ("apiKey" in minimalSettings) merged.apiKey = minimalSettings.apiKey;
@@ -355,6 +477,35 @@ function mergeManagedAuthSettings(
   Object.assign(env, asRecord(minimalSettings.env));
   if (Object.keys(env).length) merged.env = env;
   else delete merged.env;
+
+  if (preservePermissions) {
+    return merged;
+  }
+
+  // Permission fields: sync native keys, revoke only what Shiko previously synced, and never delete member-own restrictions.
+  if ("approvalMode" in minimalSettings) {
+    merged.approvalMode = minimalSettings.approvalMode;
+  } else if ("approvalMode" in prevSharedPerms && sameJsonValue(existingMember.approvalMode, prevSharedPerms.approvalMode)) {
+    delete merged.approvalMode;
+  }
+
+  const nextPerms = asRecord(minimalSettings.permissions);
+  const prevPerms = asRecord(prevSharedPerms.permissions);
+  const existingPerms = asRecord(existingMember.permissions);
+  if (nextPerms || prevPerms) {
+    const perms = mergeManagedPermissionObject(existingPerms, prevPerms, nextPerms);
+    if (Object.keys(perms).length) merged.permissions = perms;
+    else delete merged.permissions;
+  }
+
+  const nextTools = asRecord(minimalSettings.tools);
+  const prevTools = asRecord(prevSharedPerms.tools);
+  const existingTools = asRecord(existingMember.tools);
+  if (nextTools || prevTools) {
+    const tools = mergeManagedPermissionObject(existingTools, prevTools, nextTools);
+    if (Object.keys(tools).length) merged.tools = tools;
+    else delete merged.tools;
+  }
 
   return merged;
 }
@@ -437,7 +588,9 @@ export async function shareQwenLogin({
   const dotEnvSource = join(sourceDir, DOT_ENV_FILE);
 
   const hasOauth = hasOauthCredentials(await readJsonObject(oauthSource));
-  const settingsDoc = await readJsonObject(settingsSource);
+  const settingsStatus = await readJsonObjectStatus(settingsSource);
+  const settingsDoc = settingsStatus.status === "ok" ? settingsStatus.doc : null;
+  const preservePermissions = settingsStatus.status === "invalid";
   const dotEnvVars = await readDotEnv(dotEnvSource);
   const projection = inspectQwenAuth(settingsDoc, dotEnvVars, {}, hasOauth);
 
@@ -459,6 +612,9 @@ export async function shareQwenLogin({
   }
 
   const targetSettings = join(harnessDir, SETTINGS_FILE);
+  const markerPath = join(harnessDir, SHARED_PERMISSIONS_MARKER);
+  const prevSharedPerms = (await readJsonObject(markerPath)) ?? {};
+  const nextSharedPerms = extractManagedQwenPermissions(projection.minimalSettings);
   const existingTarget = await lstat(targetSettings).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
     throw error;
@@ -467,11 +623,22 @@ export async function shareQwenLogin({
   if (existingTarget?.isFile()) {
     const existingMemberDoc = await readJsonObject(targetSettings);
     if (!existingMemberDoc) throw failedPrecondition("Cannot merge Qwen credentials into unreadable member settings.");
-    await writeJsonAtomic(targetSettings, mergeManagedAuthSettings(existingMemberDoc, projection.minimalSettings), { mode: 0o600 });
+    await writeJsonAtomic(
+      targetSettings,
+      mergeManagedAuthSettings(existingMemberDoc, projection.minimalSettings, prevSharedPerms, preservePermissions),
+      { mode: 0o600 },
+    );
   } else if (Object.keys(projection.minimalSettings).length) {
     await writeJsonAtomic(targetSettings, projection.minimalSettings, { mode: 0o600 });
   } else {
     await removeIfSymlink(targetSettings);
+  }
+  if (!preservePermissions) {
+    if (Object.keys(nextSharedPerms).length > 0) {
+      await writeJsonAtomic(markerPath, nextSharedPerms, { mode: 0o600 });
+    } else {
+      await rm(markerPath, { force: true }).catch(() => undefined);
+    }
   }
 }
 

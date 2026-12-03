@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -278,10 +278,89 @@ test("Trae finds both generations of history and replays a moved project's rollo
     await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: legacyMember });
     assert.equal((await stat(join(legacyMember, "cli", "auth.json"))).isFile(), true);
     assert.equal((await stat(join(legacyMember, "auth.json"))).isFile(), true);
+
+    // Both dotfile sources and links recorded by the old adapter become independent files.
+    const dotfilesToml = join(dir, "dotfiles-traecli.toml");
+    await writeFile(dotfilesToml, 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n');
+    await symlink(dotfilesToml, join(nativeAuthDir, "traecli.toml"));
+    const oldTarget = await realpath(dotfilesToml);
+    await symlink(oldTarget, join(legacyMember, "traecli.toml"));
+    await writeFile(join(legacyMember, ".shiko-shared-config.json"), JSON.stringify({ "traecli.toml": oldTarget }));
+    await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: legacyMember });
+    assert.ok((await lstat(join(legacyMember, "traecli.toml"))).isFile());
+    assert.deepEqual(await readFile(join(legacyMember, "traecli.toml")), await readFile(dotfilesToml));
+
+    // Member with its own traecli.toml file is never overwritten.
+    const memberOwnFile = join(dir, "member-own-file");
+    await mkdir(memberOwnFile, { recursive: true });
+    await writeFile(join(memberOwnFile, "traecli.toml"), 'approval_policy = "on-request"\n');
+    await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: memberOwnFile });
+    assert.equal((await lstat(join(memberOwnFile, "traecli.toml"))).isSymbolicLink(), false);
+    assert.equal(await readFile(join(memberOwnFile, "traecli.toml"), "utf8"), 'approval_policy = "on-request"\n');
+
+    // Even a link to the exact same dotfile belongs to the member when it has no ownership record.
+    const memberOwnLink = join(dir, "member-own-link");
+    const memberCliLink = join(memberOwnLink, "cli", "traecli.toml");
+    const customToml = join(dir, "member-custom.toml");
+    await writeFile(customToml, 'model = "custom"\n');
+    await mkdir(join(memberOwnLink, "cli"), { recursive: true });
+    await symlink(oldTarget, join(memberOwnLink, "traecli.toml"));
+    await symlink(oldTarget, join(nativeAuthDir, "cli", "traecli.toml"));
+    await symlink(customToml, memberCliLink);
+    await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: memberOwnLink });
+    assert.equal(await readlink(join(memberOwnLink, "traecli.toml")), oldTarget);
+    assert.equal(await readlink(memberCliLink), customToml);
+
+    // Removing the native alias removes the clean copy and preserves the member's own link.
+    await rm(join(nativeAuthDir, "traecli.toml"));
+    await rm(join(nativeAuthDir, "cli", "traecli.toml"));
+    await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: legacyMember });
+    await adapter.shareLogin({ nativeDir: nativeAuthDir, harnessDir: memberOwnLink });
+    await assert.rejects(lstat(join(legacyMember, "traecli.toml")), { code: "ENOENT" });
+    assert.equal(await readlink(join(memberOwnLink, "traecli.toml")), oldTarget);
+    assert.equal(await readlink(memberCliLink), customToml);
   } finally {
     if (prevTraeHome === undefined) delete process.env.TRAE_HOME;
     else process.env.TRAE_HOME = prevTraeHome;
     if (prevTraeCliHome === undefined) delete process.env.TRAECLI_HOME;
     else process.env.TRAECLI_HOME = prevTraeCliHome;
   }
+});
+
+test("Trae refreshes untouched native config copies and keeps member edits local", async t => {
+  const root = await mkdtemp(join(tmpdir(), "shiko-trae-config-"));
+  const nativeDir = join(root, "native"), cliHome = join(root, "custom-cli"), harnessDir = join(root, "member");
+  const previousCliHome = process.env.TRAECLI_HOME;
+  t.after(async () => {
+    if (previousCliHome === undefined) delete process.env.TRAECLI_HOME;
+    else process.env.TRAECLI_HOME = previousCliHome;
+    await rm(root, { recursive: true, force: true });
+  });
+  process.env.TRAECLI_HOME = cliHome;
+  await Promise.all([mkdir(nativeDir), mkdir(cliHome)]);
+  await writeFile(join(cliHome, "auth.json"), '{"access_token":"fixture"}');
+  const nativeRoot = join(nativeDir, "traecli.toml"), memberRoot = join(harnessDir, "traecli.toml");
+  const nativeCli = join(cliHome, "traecli.toml"), memberCli = join(harnessDir, "cli", "traecli.toml");
+  const rootConfig = '# preferences\r\nmodel = "first"\r\n';
+  const cliConfig = 'model_reasoning_effort = "low"\n';
+  const localEdit = 'model_reasoning_effort = "high"\n';
+  await Promise.all([writeFile(nativeRoot, rootConfig), writeFile(nativeCli, cliConfig)]);
+  const adapter = createTraeAdapter();
+  const share = () => adapter.shareLogin({ nativeDir, harnessDir });
+
+  await Promise.all([share(), share()]);
+  assert.deepEqual(await Promise.all([readFile(memberRoot, "utf8"), readFile(memberCli, "utf8")]), [rootConfig, cliConfig]);
+  assert.ok((await lstat(memberCli)).isFile());
+  await writeFile(memberCli, localEdit);
+  assert.equal(await readFile(nativeCli, "utf8"), cliConfig);
+
+  const updatedRoot = 'model = "second"\n';
+  await Promise.all([writeFile(nativeRoot, updatedRoot), writeFile(nativeCli, 'model_reasoning_effort = "medium"\n')]);
+  await share();
+  assert.equal(await readFile(memberRoot, "utf8"), updatedRoot);
+  assert.equal(await readFile(memberCli, "utf8"), localEdit);
+  await Promise.all([rm(nativeRoot), rm(nativeCli)]);
+  await share();
+  await assert.rejects(lstat(memberRoot), { code: "ENOENT" });
+  assert.equal(await readFile(memberCli, "utf8"), localEdit);
 });

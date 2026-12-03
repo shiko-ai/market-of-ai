@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
@@ -11,7 +11,7 @@ import {
   type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { linkLoginFile } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import {
   CODEBUDDY_TARGET_ID,
   codebuddyEnv,
@@ -308,6 +308,129 @@ export async function shareCodebuddyLogin({
   }
   if (source !== target) {
     await linkLoginFile(source, target, { replaceSymlink: true });
+  }
+  if (!identityProfileDir) {
+    await syncCodebuddyPermissions(nativeDir, harnessDir);
+  }
+}
+
+type JsonRecordReadStatus =
+  | { status: "missing" }
+  | { status: "invalid" }
+  | { status: "ok"; doc: Record<string, unknown> };
+
+async function readJsonRecordStatus(filePath: string): Promise<JsonRecordReadStatus> {
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { status: "missing" };
+    return { status: "invalid" };
+  }
+  if (!info.isFile()) return { status: "missing" };
+  try {
+    const raw = (await readFile(filePath, "utf8")).replace(/^\uFEFF/, "");
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? { status: "ok", doc: parsed as Record<string, unknown> }
+      : { status: "invalid" };
+  } catch {
+    return { status: "invalid" };
+  }
+}
+
+function mergeManagedArrayField(existingVal: unknown, prevSharedVal: unknown, nextNativeVal: unknown): unknown[] | undefined {
+  const existingArr = Array.isArray(existingVal) ? existingVal : [];
+  const prevArr = Array.isArray(prevSharedVal) ? prevSharedVal : [];
+  const nextArr = Array.isArray(nextNativeVal) ? nextNativeVal : [];
+
+  const prevSet = new Set(prevArr.map((item) => JSON.stringify(item)));
+  const nextSet = new Set(nextArr.map((item) => JSON.stringify(item)));
+
+  const kept: unknown[] = [];
+  const seen = new Set<string>();
+  for (const item of existingArr) {
+    const key = JSON.stringify(item);
+    if (prevSet.has(key) && !nextSet.has(key)) continue;
+    if (!seen.has(key)) {
+      kept.push(item);
+      seen.add(key);
+    }
+  }
+  for (const item of nextArr) {
+    const key = JSON.stringify(item);
+    if (!seen.has(key)) {
+      kept.push(item);
+      seen.add(key);
+    }
+  }
+  if (kept.length > 0) return kept;
+  return Array.isArray(nextNativeVal) && nextNativeVal.length === 0 ? [] : undefined;
+}
+
+const SHARED_PERMISSIONS_MARKER = ".shiko-shared-permissions.json";
+
+/** Project only `permissions` from native `settings.json`, merging rule arrays per-entry and revoking only previously synced values. */
+async function syncCodebuddyPermissions(nativeDir: string, harnessDir: string): Promise<void> {
+  if (resolve(nativeDir) === resolve(harnessDir)) return;
+  const nativeStatus = await readJsonRecordStatus(join(nativeDir, "settings.json"));
+  // If native settings.json exists but fails to parse, do NOT revoke previously synced permissions.
+  if (nativeStatus.status === "invalid") return;
+  const rawNativePerms = nativeStatus.status === "ok" ? nativeStatus.doc.permissions : undefined;
+  const nativePerms =
+    rawNativePerms && typeof rawNativePerms === "object" && !Array.isArray(rawNativePerms) && Object.keys(rawNativePerms).length > 0
+      ? (rawNativePerms as Record<string, unknown>)
+      : null;
+
+  const markerPath = join(harnessDir, SHARED_PERMISSIONS_MARKER);
+  const markerStatus = await readJsonRecordStatus(markerPath);
+  const prevSharedPerms = markerStatus.status === "ok" ? markerStatus.doc : null;
+  if (!nativePerms && !prevSharedPerms) return;
+
+  const targetSettingsPath = join(harnessDir, "settings.json");
+  const targetStatus = await readJsonRecordStatus(targetSettingsPath);
+  if (targetStatus.status === "invalid") {
+    throw failedPrecondition("Cannot merge CodeBuddy permissions into unreadable member settings.");
+  }
+  const existing = targetStatus.status === "ok" ? targetStatus.doc : {};
+  const existingPerms =
+    existing.permissions && typeof existing.permissions === "object" && !Array.isArray(existing.permissions)
+      ? ({ ...(existing.permissions as Record<string, unknown>) })
+      : {};
+
+  const keys = new Set<string>([
+    ...Object.keys(prevSharedPerms ?? {}),
+    ...Object.keys(nativePerms ?? {}),
+  ]);
+  for (const key of keys) {
+    const hasPrev = Boolean(prevSharedPerms && key in prevSharedPerms);
+    const hasNext = Boolean(nativePerms && key in nativePerms);
+    const prevVal = hasPrev ? prevSharedPerms![key] : undefined;
+    const nextVal = hasNext ? nativePerms![key] : undefined;
+    const currentVal = existingPerms[key];
+    if (Array.isArray(currentVal) || Array.isArray(prevVal) || Array.isArray(nextVal)) {
+      const nextArray = mergeManagedArrayField(currentVal, prevVal, nextVal);
+      if (nextArray !== undefined) existingPerms[key] = nextArray;
+      else delete existingPerms[key];
+    } else if (hasNext) {
+      existingPerms[key] = nextVal;
+    } else if (hasPrev && JSON.stringify(currentVal) === JSON.stringify(prevVal)) {
+      delete existingPerms[key];
+    }
+  }
+
+  const nextDoc: Record<string, unknown> = { ...existing };
+  if (Object.keys(existingPerms).length > 0) nextDoc.permissions = existingPerms;
+  else delete nextDoc.permissions;
+
+  if (Object.keys(nextDoc).length > 0 || targetStatus.status === "ok") {
+    await writeJsonAtomic(targetSettingsPath, nextDoc, { mode: 0o600 });
+  }
+  if (nativePerms) {
+    await writeJsonAtomic(markerPath, nativePerms, { mode: 0o600 });
+  } else {
+    await rm(markerPath, { force: true }).catch(() => undefined);
   }
 }
 

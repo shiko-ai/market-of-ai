@@ -1,6 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
+import { link, lstat, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
   failedPrecondition,
   invalidArgument,
@@ -10,7 +12,7 @@ import {
   type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, linkLoginFile } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, KeyedSerialQueue, linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { hasTraeRollouts } from "./archive.js";
 import { nativeTraeCliHome, nativeTraeHome, TRAE_TARGET_ID, traeEnv } from "./shared.js";
 
@@ -146,6 +148,112 @@ export async function shareTraeLogin({
       code: "LOGIN_REQUIRED",
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
+  }
+
+  if (!identityProfileDir && resolve(nativeDir) !== resolve(harnessDir)) {
+    await configSyncQueue.run(resolve(harnessDir), () => syncTraeConfigFiles(nativeDir, harnessDir));
+  }
+}
+
+const SHARED_CONFIG_MARKER = ".shiko-shared-config.json";
+const configSyncQueue = new KeyedSerialQueue();
+
+async function readManagedConfigs(markerPath: string): Promise<Record<string, string>> {
+  try {
+    const raw = await readFile(markerPath, "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "string" && v.length > 0) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function configDigest(bytes: Buffer): string {
+  return "sha256:" + createHash("sha256").update(bytes).digest("hex");
+}
+
+function missingFile(error: NodeJS.ErrnoException): undefined {
+  if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+  throw error;
+}
+
+async function sameConfigEntry(target: string, previous: Stats): Promise<boolean> {
+  const entry = await lstat(target).catch(missingFile);
+  return entry?.dev === previous.dev && entry.ino === previous.ino && entry.ctimeMs === previous.ctimeMs;
+}
+
+async function syncTraeConfigFile(source: string, target: string, recorded?: string): Promise<string | undefined> {
+  const current = await lstat(target).catch(missingFile);
+  if (current) {
+    if (!recorded) return;
+    if (current.isSymbolicLink()) {
+      // Older members recorded the absolute destination of links created by this adapter.
+      if (!isAbsolute(recorded) || (await readlink(target)) !== recorded) return;
+    } else {
+      if (!current.isFile() || !recorded.startsWith("sha256:")) return;
+      if (configDigest(await readFile(target)) !== recorded) return;
+    }
+  }
+
+  const native = await stat(source).catch(missingFile);
+  if (!native?.isFile()) {
+    if (current && await sameConfigEntry(target, current)) await rm(target, { force: true });
+    return;
+  }
+  const bytes = await readFile(source);
+  const digest = configDigest(bytes);
+  if (current?.isFile() && digest === recorded) return recorded;
+
+  // Publish a complete member-owned file. Replacing the directory entry also detaches legacy links.
+  const parent = await ensureDir(dirname(target));
+  const temp = join(parent, `.${randomUUID()}.tmp`);
+  const mode = (current?.isFile() ? current.mode : native.mode) & 0o777;
+  try {
+    await writeFile(temp, bytes, { mode, flag: "wx" });
+    if (current) {
+      // A running Trae session can edit or replace the member file while the new copy is staged.
+      if (!(await sameConfigEntry(target, current))) return;
+      await rename(temp, target);
+    } else {
+      // Publish exclusively so a member config created in the meantime keeps its ownership.
+      try {
+        await link(temp, target);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") return;
+        throw error;
+      }
+    }
+    return digest;
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+async function syncTraeConfigFiles(nativeDir: string, harnessDir: string): Promise<void> {
+  const markerPath = join(harnessDir, SHARED_CONFIG_MARKER);
+  const managed = await readManagedConfigs(markerPath);
+  const sources = [
+    ["traecli.toml", nativeDir],
+    [join("cli", "traecli.toml"), nativeTraeCliHome()],
+  ] as const;
+  for (const [relKey, sourceDir] of sources) {
+    const source = join(sourceDir, "traecli.toml");
+    const target = join(harnessDir, relKey);
+    if (resolve(source) === resolve(target)) continue;
+    const updated = await syncTraeConfigFile(source, target, managed[relKey]);
+    if (updated === managed[relKey]) continue;
+    if (updated === undefined) delete managed[relKey];
+    else managed[relKey] = updated;
+    if (Object.keys(managed).length > 0) {
+      await writeJsonAtomic(markerPath, managed, { mode: 0o600 });
+    } else {
+      await rm(markerPath, { force: true });
+    }
   }
 }
 

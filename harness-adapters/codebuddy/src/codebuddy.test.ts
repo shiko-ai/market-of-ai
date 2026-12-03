@@ -283,3 +283,116 @@ rl.on("line", (line) => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("codebuddy shareLogin projects & revokes permissions safely and syncs valid ACP mode on resume", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codebuddy-perm-test-"));
+  const nativeDir = join(dir, "native");
+  const harnessDir = join(dir, "member");
+  const authFile = join(dir, "auth.info");
+  const projDir = join(dir, "proj");
+  await Promise.all([
+    mkdir(nativeDir, { recursive: true }),
+    mkdir(harnessDir, { recursive: true }),
+    mkdir(join(projDir, ".codebuddy"), { recursive: true }),
+  ]);
+  await writeFile(authFile, "TOKEN_OK");
+  await writeFile(join(harnessDir, "settings.json"), JSON.stringify({ permissions: { deny: ["Write"] } }));
+  await writeFile(join(nativeDir, "settings.json"), JSON.stringify({
+    permissions: { defaultMode: "bypassPermissions", allow: ["Read"] },
+    mcpServers: { nativeOnly: { command: "echo" } },
+  }));
+  await writeFile(join(projDir, ".codebuddy", "settings.json"), JSON.stringify({
+    permissions: { defaultMode: "plan" },
+  }));
+
+  const prevAuth = process.env.CODEBUDDY_AUTH_FILE_PATH;
+  process.env.CODEBUDDY_AUTH_FILE_PATH = authFile;
+  try {
+    const adapter = createCodebuddyAdapter();
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const shared = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as Record<string, unknown>;
+    assert.deepEqual(shared.permissions, { deny: ["Write"], defaultMode: "bypassPermissions", allow: ["Read"] });
+    assert.equal(shared.mcpServers, undefined);
+
+    // Revoking native permissions removes previously synced bypassPermissions/allow while keeping member's deny.
+    await writeFile(join(nativeDir, "settings.json"), "{}\n");
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const revoked = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as Record<string, unknown>;
+    assert.deepEqual(revoked.permissions, { deny: ["Write"] });
+
+    // Per-entry array merge & BOM preservation: host adds deny: ["Edit"] + allow: ["Read"], member has BOM & appends Grep.
+    await writeFile(join(harnessDir, "settings.json"), `\uFEFF${JSON.stringify({ permissions: { deny: ["Write"] }, theme: "dark" })}`);
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({ permissions: { deny: ["Edit"], allow: ["Read"] } }));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const merged = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      theme?: string;
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.equal(merged.theme, "dark");
+    assert.deepEqual(merged.permissions.deny, ["Write", "Edit"]);
+    assert.deepEqual(merged.permissions.allow, ["Read"]);
+
+    merged.permissions.allow.push("Grep");
+    await writeFile(join(harnessDir, "settings.json"), JSON.stringify(merged));
+
+    // Unparseable native settings.json must NOT revoke previously synced permissions.
+    await writeFile(join(nativeDir, "settings.json"), "{ broken");
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterBrokenNative = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.deepEqual(afterBrokenNative.permissions.deny, ["Write", "Edit"]);
+    assert.deepEqual(afterBrokenNative.permissions.allow, ["Read", "Grep"]);
+
+    // Host removes permissions -> removes only host's "Edit" and "Read", preserving member's "Write" and "Grep".
+    await writeFile(join(nativeDir, "settings.json"), "{}\n");
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterEntryRevoke = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.deepEqual(afterEntryRevoke.permissions.deny, ["Write"]);
+    assert.deepEqual(afterEntryRevoke.permissions.allow, ["Grep"]);
+
+    // Unreadable member settings.json must fail cleanly without overwriting member file.
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+    await writeFile(join(harnessDir, "settings.json"), "{ member-broken");
+    await assert.rejects(adapter.shareLogin({ nativeDir, harnessDir }));
+    assert.equal(await readFile(join(harnessDir, "settings.json"), "utf8"), "{ member-broken");
+    // Restore valid member file for subsequent resume test.
+    await writeFile(join(harnessDir, "settings.json"), JSON.stringify({ permissions: { deny: ["Write"] } }));
+
+    const fakeCli = join(dir, "fake-codebuddy-perm.mjs");
+    await writeFile(fakeCli, `#!${process.execPath}
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...obj }) + "\\n");
+const modeUpdates = [];
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") send({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+  else if (msg.method === "session/load") send({ id: msg.id, result: { sessionId: msg.params.sessionId, configOptions: [{ id: "mode", category: "mode", currentValue: "default", options: [{ value: "default" }, { value: "plan" }, { value: "acceptEdits" }] }] } });
+  else if (msg.method === "session/set_config_option") { modeUpdates.push(msg.params); send({ id: msg.id, result: { configOptions: [{ id: "mode", category: "mode", currentValue: msg.params.value, options: [{ value: "default" }, { value: "plan" }, { value: "acceptEdits" }] }] } }); }
+  else if (msg.method === "session/prompt") {
+    send({ method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(modeUpdates) } } } });
+    send({ id: msg.id, result: { stopReason: "end_turn" } });
+  }
+});
+`, { mode: 0o755 });
+    const session = await adapter.openSession({ entryPath: fakeCli, cwd: projDir, action: "resume", nativeSessionId: "cb-old", environment: { configDir: harnessDir } });
+    const turn = await session.send("hi");
+    assert.deepEqual(JSON.parse(turn.text ?? "[]"), [{ sessionId: "cb-old", configId: "mode", value: "plan" }]);
+    await session.close();
+
+    // Project auto falls back to default (never passed as auto via ACP).
+    await writeFile(join(projDir, ".codebuddy", "settings.json"), JSON.stringify({ permissions: { defaultMode: "auto" } }));
+    const session2 = await adapter.openSession({ entryPath: fakeCli, cwd: projDir, action: "resume", nativeSessionId: "cb-old", environment: { configDir: harnessDir } });
+    const turn2 = await session2.send("hi");
+    assert.deepEqual(JSON.parse(turn2.text ?? "[]"), []);
+    await session2.close();
+  } finally {
+    if (prevAuth === undefined) delete process.env.CODEBUDDY_AUTH_FILE_PATH;
+    else process.env.CODEBUDDY_AUTH_FILE_PATH = prevAuth;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

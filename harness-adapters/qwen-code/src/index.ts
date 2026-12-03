@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
@@ -30,7 +30,7 @@ import {
   runProcess,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core";
-import { qwenLocation, qwenLoginStatus, shareQwenLogin } from "./location.js";
+import { qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv, qwenExtraDirs } from "./shared.js";
 
 import { discoverQwenProjectCwds, locateQwenArchive, qwenArchiveRoots } from "./archive.js";
@@ -129,6 +129,57 @@ function buildConfiguredMcpServerNames(mcpServers: HarnessSessionOptions["mcpSer
     names.add(server.name);
   }
   return names;
+}
+
+function systemQwenSettingsPath(env: Record<string, string>): string {
+  const override = env.QWEN_CODE_SYSTEM_SETTINGS_PATH?.trim() || process.env.QWEN_CODE_SYSTEM_SETTINGS_PATH?.trim();
+  if (override) return override;
+  if (process.platform === "darwin") return "/Library/Application Support/QwenCode/settings.json";
+  if (process.platform === "win32") return "C:\\ProgramData\\qwen-code\\settings.json";
+  return "/etc/qwen-code/settings.json";
+}
+
+interface QwenLayerApproval {
+  parseError: boolean;
+  explicitMode?: string;
+  autoAccept?: boolean;
+}
+
+async function readQwenApprovalFromFile(filePath: string): Promise<QwenLayerApproval> {
+  const result = await readJsonObjectStatus(filePath);
+  if (result.status === "missing") return { parseError: false };
+  if (result.status === "invalid") return { parseError: true };
+  const doc = result.doc;
+  const tools = doc.tools && typeof doc.tools === "object" && !Array.isArray(doc.tools)
+    ? (doc.tools as Record<string, unknown>)
+    : undefined;
+  const rawExplicit =
+    (typeof tools?.approvalMode === "string" ? tools.approvalMode : undefined) ??
+    (typeof doc.approvalMode === "string" ? doc.approvalMode : undefined);
+  const explicitMode = rawExplicit?.trim() || undefined;
+  const autoAccept = typeof tools?.autoAccept === "boolean" ? tools.autoAccept : undefined;
+  return { parseError: false, explicitMode, autoAccept };
+}
+
+async function readEffectiveQwenApprovalMode(plan: HarnessLaunchPlan): Promise<string | undefined> {
+  // Qwen 0.29.2 resolves settings layers as system > project > user.
+  // Explicit `approvalMode` from any layer takes precedence over fallback `tools.autoAccept`.
+  const layers = [
+    await readQwenApprovalFromFile(systemQwenSettingsPath(plan.env)),
+    await readQwenApprovalFromFile(join(plan.cwd, ".qwen", "settings.json")),
+    await readQwenApprovalFromFile(join(plan.env.QWEN_HOME || nativeQwenHome(), "settings.json")),
+  ];
+  for (const layer of layers) {
+    if (layer.parseError) return undefined;
+    if (layer.explicitMode) return layer.explicitMode;
+  }
+  for (const layer of layers) {
+    if (layer.autoAccept !== undefined) {
+      // Qwen 0.29.2 defines tools.autoAccept as auto-approving safe tools ("auto"), never "yolo".
+      return layer.autoAccept ? "auto" : undefined;
+    }
+  }
+  return undefined;
 }
 
 function resolveTargetModel(options: HarnessSessionOptions): { provider?: string; model: string } | undefined {
@@ -288,6 +339,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = buildConfiguredMcpServerNames(options.mcpServers);
+    const mode = await readEffectiveQwenApprovalMode(plan);
     const connection = await connectAcpStdio(plan, {
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
@@ -305,6 +357,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       extraDirs: options.extraDirs,
       model: resolveTargetModel(options),
       reasoningEffort: options.reasoningEffort,
+      mode,
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredQwenMcpPermission(params, configuredMcpServers),
     });

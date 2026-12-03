@@ -4,6 +4,7 @@ import {
   type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
   type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
+import { isConfiguredAcpMcpPermission } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
 import type { DshAcpConnection } from "./connection.js";
 import { readDshHistory } from "./history.js";
@@ -36,6 +37,7 @@ export class DshAcpSession implements HarnessSession {
   readonly id = randomUUID();
   readonly targetId = DSH_TARGET_ID;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
+  private readonly toolCallNames = new Map<string, string>();
   private activeTurn?: Turn;
   private closing?: Promise<void>;
   private servedModel?: string;
@@ -45,6 +47,7 @@ export class DshAcpSession implements HarnessSession {
     readonly nativeSessionId: string,
     private readonly historyOptions: HarnessReadHistoryOptions,
     configOptions: unknown,
+    configuredMcpServers: ReadonlySet<string> = new Set(),
   ) {
     this.updateModel(configOptions);
     connection.peer.onNotification("session/update", (params) => {
@@ -52,11 +55,24 @@ export class DshAcpSession implements HarnessSession {
       const update = asRecord(params.update);
       if (!update) return;
       if (update.sessionUpdate === "config_option_update") this.updateModel(update.configOptions);
+      if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+        const callId = asString(update.toolCallId);
+        const meta = asRecord(update._meta);
+        const name = asString(meta?.toolName) ?? asString(update.name) ?? asString(update.title);
+        if (callId && name) this.toolCallNames.set(callId, name);
+      }
       this.activeTurn?.stream.update(update);
     });
     connection.peer.onRequest("session/request_permission", (params) => {
-      const options = Array.isArray(params.options) ? params.options : [];
-      const reject = options.map(asRecord).find((option) => option?.kind === "reject_once");
+      const options = Array.isArray(params.options) ? params.options.map(asRecord) : [];
+      const callId = asString(asRecord(params.toolCall)?.toolCallId);
+      const trackedName = callId ? this.toolCallNames.get(callId) : undefined;
+      if (isConfiguredAcpMcpPermission(params, configuredMcpServers, trackedName)) {
+        const allow = options.find((option) => option?.kind === "allow_once");
+        const optionId = asString(allow?.optionId);
+        return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
+      }
+      const reject = options.find((option) => option?.kind === "reject_once");
       const optionId = asString(reject?.optionId);
       this.emit({
         type: "notice",

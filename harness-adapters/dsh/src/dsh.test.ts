@@ -188,3 +188,142 @@ test("DshAcpTurn merges streaming text, reasoning, and tool call updates", () =>
   assert.equal(events[2]?.type, "tool-update");
   assert.equal(events[3]?.type, "text-delta");
 });
+
+test("dsh shareLogin links root and ACP cordis.patch.yml (replacing empty boilerplate) and dshEnv preserves DSH_PERMISSION_MODE", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dsh-perm-test-"));
+  const prevPerm = process.env.DSH_PERMISSION_MODE;
+  process.env.DSH_PERMISSION_MODE = "danger-full-access";
+  try {
+    const nativeDir = join(dir, "native");
+    const harnessDir = join(dir, "member");
+    await mkdir(join(nativeDir, "profiles", "acp"), { recursive: true });
+    await mkdir(join(harnessDir, "profiles", "acp"), { recursive: true });
+    await writeFile(join(nativeDir, ".credentials.yaml"), "refs:\n  DEEPSEEK_API_KEY: test\n");
+    await writeFile(join(nativeDir, "cordis.patch.yml"), "- id: sandbox-policy\n  config:\n    mode: read-only\n");
+    await writeFile(join(nativeDir, "profiles", "acp", "cordis.patch.yml"), "- id: approval\n  config:\n    policy: never\n");
+    // Simulate auto-generated empty boilerplate from an older member profile.
+    await writeFile(join(harnessDir, "profiles", "acp", "cordis.patch.yml"), "# Your patch layer\n[]\n");
+
+    const adapter = createDshAdapter();
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const plan = await adapter.prepareLaunch({
+      entryPath: "/opt/homebrew/bin/dsh",
+      cwd: dir,
+      action: "resume",
+      nativeSessionId: "s1",
+      environment: { configDir: harnessDir, dataDir: harnessDir },
+    });
+    assert.equal(plan.env.DSH_PERMISSION_MODE, "danger-full-access");
+    const fs = await import("node:fs/promises");
+    assert.equal((await fs.lstat(join(harnessDir, "cordis.patch.yml"))).isSymbolicLink(), true);
+    assert.equal((await fs.lstat(join(harnessDir, "profiles", "acp", "cordis.patch.yml"))).isSymbolicLink(), true);
+
+    // Native dotfiles symlink is followed and linked; removing native unlinks only Shiko-managed symlinks.
+    const dotfilesPatch = join(dir, "dotfiles-patch.yml");
+    await writeFile(dotfilesPatch, "- id: sandbox-policy\n  config:\n    mode: workspace-write\n");
+    await rm(join(nativeDir, "cordis.patch.yml"));
+    await fs.symlink(dotfilesPatch, join(nativeDir, "cordis.patch.yml"));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    assert.equal(await fs.readlink(join(harnessDir, "cordis.patch.yml")), await fs.realpath(dotfilesPatch));
+
+    // Member-own symlink must NEVER be overwritten or deleted (whether native is present or absent).
+    const memberCustomPatch = join(dir, "member-custom.yml");
+    await writeFile(memberCustomPatch, "- id: custom\n");
+    const memberWithOwnLink = join(dir, "member-own-link");
+    await mkdir(join(memberWithOwnLink, "profiles", "acp"), { recursive: true });
+    const sameNativeTarget = await fs.realpath(dotfilesPatch);
+    await fs.symlink(sameNativeTarget, join(memberWithOwnLink, "cordis.patch.yml"));
+    await fs.symlink(memberCustomPatch, join(memberWithOwnLink, "profiles", "acp", "cordis.patch.yml"));
+    await adapter.shareLogin({ nativeDir, harnessDir: memberWithOwnLink });
+    assert.equal(await fs.readlink(join(memberWithOwnLink, "cordis.patch.yml")), sameNativeTarget);
+    assert.equal(await fs.readlink(join(memberWithOwnLink, "profiles", "acp", "cordis.patch.yml")), memberCustomPatch);
+
+    // Removing native patches unlinks managed symlinks on `harnessDir` while keeping `memberWithOwnLink` intact.
+    await rm(join(nativeDir, "cordis.patch.yml"));
+    await rm(join(nativeDir, "profiles", "acp", "cordis.patch.yml"));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    await adapter.shareLogin({ nativeDir, harnessDir: memberWithOwnLink });
+    await assert.rejects(fs.lstat(join(harnessDir, "cordis.patch.yml")));
+    await assert.rejects(fs.lstat(join(harnessDir, "profiles", "acp", "cordis.patch.yml")));
+    assert.equal(await fs.readlink(join(memberWithOwnLink, "cordis.patch.yml")), sameNativeTarget);
+    assert.equal(await fs.readlink(join(memberWithOwnLink, "profiles", "acp", "cordis.patch.yml")), memberCustomPatch);
+  } finally {
+    if (prevPerm === undefined) delete process.env.DSH_PERMISSION_MODE;
+    else process.env.DSH_PERMISSION_MODE = prevPerm;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("dsh session approves configured MCP tools identified via tool_call update.title", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dsh-mcp-title-"));
+  const fakeDsh = join(dir, "dsh");
+  await writeFile(fakeDsh, `#!${process.execPath}
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...obj }) + "\\n");
+let pendingPrompt = null;
+const outcomes = [];
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id && !msg.method && pendingPrompt) {
+    outcomes.push(msg.result);
+    if (outcomes.length === 1) {
+      send({ method: "session/update", params: { sessionId: "dsh-s1", update: { sessionUpdate: "tool_call", toolCallId: "tc-bash", title: "bash" } } });
+      send({
+        id: 802,
+        method: "session/request_permission",
+        params: {
+          sessionId: "dsh-s1",
+          toolCall: { toolCallId: "tc-bash" },
+          options: [{ optionId: "allow_once", kind: "allow_once" }, { optionId: "reject_once", kind: "reject_once" }],
+        },
+      });
+    } else {
+      send({ method: "session/update", params: { sessionId: "dsh-s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(outcomes) } } } });
+      send({ id: pendingPrompt, result: { stopReason: "end_turn" } });
+      pendingPrompt = null;
+    }
+    return;
+  }
+  if (msg.method === "initialize") {
+    send({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} } } } });
+  } else if (msg.method === "session/new") {
+    send({ id: msg.id, result: { sessionId: "dsh-s1", configOptions: [] } });
+  } else if (msg.method === "session/prompt") {
+    pendingPrompt = msg.id;
+    outcomes.length = 0;
+    // Real dsh 0.2.1-rc.2 puts the MCP tool name in update.title, then asks permission with only toolCallId.
+    send({ method: "session/update", params: { sessionId: "dsh-s1", update: { sessionUpdate: "tool_call", toolCallId: "tc-mcp", title: "mcp__shiko-group-chat__send_message" } } });
+    send({
+      id: 801,
+      method: "session/request_permission",
+      params: {
+        sessionId: "dsh-s1",
+        toolCall: { toolCallId: "tc-mcp" },
+        options: [{ optionId: "allow_once", kind: "allow_once" }, { optionId: "reject_once", kind: "reject_once" }],
+      },
+    });
+  } else if (msg.method === "session/close") {
+    send({ id: msg.id, result: {} });
+  }
+});
+`, { mode: 0o755 });
+
+  try {
+    const adapter = createDshAdapter();
+    const session = await adapter.openSession({
+      entryPath: fakeDsh,
+      cwd: dir,
+      action: "new",
+      mcpServers: [{ name: "shiko-group-chat", transport: "stdio", command: process.execPath, args: ["-v"] }],
+    });
+    const turn = await session.send("ping");
+    const parsed = JSON.parse(turn.text ?? "[]") as Array<{ outcome: { outcome: string; optionId?: string } }>;
+    assert.deepEqual(parsed[0], { outcome: { outcome: "selected", optionId: "allow_once" } });
+    assert.deepEqual(parsed[1], { outcome: { outcome: "selected", optionId: "reject_once" } });
+    await session.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -478,3 +478,147 @@ rl.on("line", (line) => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("qwen shareLogin projects permissions, preserves member-own restrictions, and cleans up revoked native keys", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-perm-share-"));
+  try {
+    const nativeDir = join(dir, "native");
+    const harnessDir = join(dir, "member");
+    await Promise.all([mkdir(nativeDir, { recursive: true }), mkdir(harnessDir, { recursive: true })]);
+    await writeFile(join(nativeDir, ".env"), "OPENAI_API_KEY=sk-test\n");
+    await writeFile(join(harnessDir, "settings.json"), JSON.stringify({
+      permissions: { deny: ["Bash"] },
+      tools: { exclude: ["rm"] },
+    }));
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({
+      security: { auth: { selectedType: "openai" } },
+      mcpServers: { secret: { command: "echo" } },
+      plugins: ["native-plugin"],
+    }));
+
+    const adapter = createQwenCodeAdapter();
+    // Native has no permissions -> member's own permissions.deny & tools.exclude must stay intact.
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterEmptyNative = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as Record<string, unknown>;
+    assert.deepEqual(afterEmptyNative.permissions, { deny: ["Bash"] });
+    assert.deepEqual(afterEmptyNative.tools, { exclude: ["rm"] });
+    assert.equal(afterEmptyNative.mcpServers, undefined);
+    assert.equal(afterEmptyNative.plugins, undefined);
+
+    // Native adds approvalMode + tools.autoAccept -> synced alongside member-own fields; revoking cleans only native keys.
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({
+      security: { auth: { selectedType: "openai" } },
+      approvalMode: "auto",
+      tools: { autoAccept: true, allowed: ["Bash(git status)"] },
+    }));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterAdd = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as Record<string, unknown>;
+    assert.equal(afterAdd.approvalMode, "auto");
+    assert.deepEqual(afterAdd.tools, { exclude: ["rm"], autoAccept: true, allowed: ["Bash(git status)"] });
+
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({ security: { auth: { selectedType: "openai" } } }));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterRevoke = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as Record<string, unknown>;
+    assert.equal(afterRevoke.approvalMode, undefined);
+    assert.deepEqual(afterRevoke.tools, { exclude: ["rm"] });
+    assert.deepEqual(afterRevoke.permissions, { deny: ["Bash"] });
+
+    // Per-entry array merge: host adds deny: ["Edit"] and allow: ["Read"], member adds Grep to allow -> revoking host keeps Write & Grep.
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({
+      security: { auth: { selectedType: "openai" } },
+      permissions: { deny: ["Edit"], allow: ["Read"] },
+    }));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const mergedPerms = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.deepEqual(mergedPerms.permissions.deny, ["Bash", "Edit"]);
+    assert.deepEqual(mergedPerms.permissions.allow, ["Read"]);
+
+    // Member appends "Grep" to allow.
+    mergedPerms.permissions.allow.push("Grep");
+    await writeFile(join(harnessDir, "settings.json"), JSON.stringify(mergedPerms));
+
+    // Unparseable native settings.json must NOT revoke previously synced permissions.
+    await writeFile(join(nativeDir, "settings.json"), "{ invalid json");
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterBrokenNative = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.deepEqual(afterBrokenNative.permissions.deny, ["Bash", "Edit"]);
+    assert.deepEqual(afterBrokenNative.permissions.allow, ["Read", "Grep"]);
+
+    // Host clears permissions cleanly -> removes only host-synced "Edit" and "Read", keeping member's "Bash" and "Grep".
+    await writeFile(join(nativeDir, "settings.json"), JSON.stringify({ security: { auth: { selectedType: "openai" } } }));
+    await adapter.shareLogin({ nativeDir, harnessDir });
+    const afterEntryRevoke = JSON.parse(await readFile(join(harnessDir, "settings.json"), "utf8")) as {
+      permissions: { deny: string[]; allow: string[] };
+    };
+    assert.deepEqual(afterEntryRevoke.permissions.deny, ["Bash"]);
+    assert.deepEqual(afterEntryRevoke.permissions.allow, ["Grep"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("qwen resume keeps explicit user approvalMode over project tools.autoAccept and respects system layer", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-mode-precedence-"));
+  const qwenHome = join(dir, "qwen-home");
+  const projDir = join(dir, "proj");
+  const sysSettings = join(dir, "sys-settings.json");
+  await Promise.all([
+    mkdir(qwenHome, { recursive: true }),
+    mkdir(join(projDir, ".qwen"), { recursive: true }),
+  ]);
+  const fakeCli = join(dir, "fake-qwen-mode.mjs");
+  await writeFile(fakeCli, `#!${process.execPath}
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...obj }) + "\\n");
+const modeUpdates = [];
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") send({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+  else if (msg.method === "session/load") send({ id: msg.id, result: { sessionId: msg.params.sessionId, configOptions: [{ id: "mode", category: "mode", currentValue: "default", options: [{ value: "default" }, { value: "plan" }, { value: "auto" }, { value: "yolo" }] }] } });
+  else if (msg.method === "session/set_config_option") { modeUpdates.push(msg.params.value); send({ id: msg.id, result: { configOptions: [{ id: "mode", category: "mode", currentValue: msg.params.value, options: [{ value: "default" }, { value: "plan" }, { value: "auto" }, { value: "yolo" }] }] } }); }
+  else if (msg.method === "session/prompt") {
+    send({ method: "session/update", params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(modeUpdates) } } } });
+    send({ id: msg.id, result: { stopReason: "end_turn" } });
+  }
+});
+`, { mode: 0o755 });
+
+  try {
+    const adapter = createQwenCodeAdapter();
+    // User explicit plan + project tools.autoAccept: true -> explicit plan wins over fallback autoAccept.
+    await writeFile(join(qwenHome, "settings.json"), JSON.stringify({ tools: { approvalMode: "plan" } }));
+    await writeFile(join(projDir, ".qwen", "settings.json"), JSON.stringify({ tools: { autoAccept: true } }));
+    const s1 = await adapter.openSession({
+      entryPath: fakeCli,
+      cwd: projDir,
+      action: "resume",
+      nativeSessionId: "q-1",
+      environment: { env: { QWEN_HOME: qwenHome, QWEN_CODE_SYSTEM_SETTINGS_PATH: sysSettings } },
+    });
+    const t1 = await s1.send("hi");
+    assert.deepEqual(JSON.parse(t1.text ?? "[]"), ["plan"]);
+    await s1.close();
+
+    // System explicit plan overrides project yolo.
+    await writeFile(sysSettings, JSON.stringify({ tools: { approvalMode: "plan" } }));
+    await writeFile(join(projDir, ".qwen", "settings.json"), JSON.stringify({ tools: { approvalMode: "yolo" } }));
+    const s2 = await adapter.openSession({
+      entryPath: fakeCli,
+      cwd: projDir,
+      action: "resume",
+      nativeSessionId: "q-2",
+      environment: { env: { QWEN_HOME: qwenHome, QWEN_CODE_SYSTEM_SETTINGS_PATH: sysSettings } },
+    });
+    const t2 = await s2.send("hi");
+    assert.deepEqual(JSON.parse(t2.text ?? "[]"), ["plan"]);
+    await s2.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

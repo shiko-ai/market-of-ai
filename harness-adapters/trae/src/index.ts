@@ -24,6 +24,7 @@ import {
   connectAcpStdio,
   ensureDir,
   findPathExecutables,
+  isConfiguredAcpMcpPermission,
   isExecutableFile,
   linkLoginFile,
   listAcpNativeSessions,
@@ -261,6 +262,7 @@ export class TraeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
+    const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
     const connection = await connectAcpStdio(plan, {
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
@@ -279,6 +281,7 @@ export class TraeAdapter implements HarnessAdapter {
       model: resolveTargetModel(options),
       reasoningEffort: options.reasoningEffort,
       usingGateway: Boolean(options.modelEndpoint),
+      approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
     });
   }
 

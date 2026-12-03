@@ -1,6 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
@@ -22,6 +23,7 @@ import {
   connectAcpStdio,
   ensureDir,
   findPathExecutables,
+  isConfiguredAcpMcpPermission,
   isExecutableFile,
   listAcpNativeSessions,
   openAcpSession,
@@ -92,6 +94,44 @@ function mapEffort(effort: string | undefined): string | undefined {
   if (!effort || effort === "default") return undefined;
   if (effort === "none") return "minimal";
   return effort;
+}
+
+const CODEBUDDY_PROJECT_SAFE_MODES = new Set(["default", "acceptEdits", "plan", "dontAsk"]);
+const CODEBUDDY_USER_MODES = new Set(["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"]);
+
+async function readCodebuddyModeFromFile(filePath: string): Promise<string | undefined> {
+  try {
+    const raw = (await readFile(filePath, "utf8")).replace(/^\uFEFF/, "");
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const doc = parsed as Record<string, unknown>;
+    const perms = doc.permissions && typeof doc.permissions === "object" && !Array.isArray(doc.permissions)
+      ? (doc.permissions as Record<string, unknown>)
+      : undefined;
+    const rawMode =
+      (typeof perms?.defaultMode === "string" ? perms.defaultMode : undefined) ??
+      (typeof doc.permissionMode === "string" ? doc.permissionMode : undefined);
+    return rawMode?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readEffectiveCodebuddyMode(plan: HarnessLaunchPlan): Promise<string | undefined> {
+  for (const candidate of [
+    join(plan.cwd, ".codebuddy", "settings.local.json"),
+    join(plan.cwd, ".codebuddy", "settings.json"),
+  ]) {
+    const mode = await readCodebuddyModeFromFile(candidate);
+    if (mode) {
+      // Per CodeBuddy docs, project/local auto & bypassPermissions fall back to default.
+      return CODEBUDDY_PROJECT_SAFE_MODES.has(mode) ? mode : "default";
+    }
+  }
+  const userMode = await readCodebuddyModeFromFile(
+    join(plan.env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir(), "settings.json"),
+  );
+  return userMode && CODEBUDDY_USER_MODES.has(userMode) ? userMode : undefined;
 }
 
 export class CodebuddyAdapter implements HarnessAdapter {
@@ -199,6 +239,8 @@ export class CodebuddyAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
+    const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
+    const mode = await readEffectiveCodebuddyMode(plan);
     const connection = await connectAcpStdio(plan, {
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
@@ -216,7 +258,9 @@ export class CodebuddyAdapter implements HarnessAdapter {
       extraDirs: options.extraDirs,
       model: resolveTargetModel(options),
       reasoningEffort: mapEffort(options.reasoningEffort),
+      mode,
       usingGateway: Boolean(options.modelEndpoint),
+      approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
     });
   }
 

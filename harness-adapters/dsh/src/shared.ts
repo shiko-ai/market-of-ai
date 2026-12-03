@@ -34,10 +34,12 @@ export function nativeDshHome(): string {
 
 export function dshEnv(environment?: HarnessEnvironmentSpec): Record<string, string> {
   const dshHome = environment?.env?.DSH_HOME ?? environment?.dataDir ?? environment?.configDir;
+  const permissionMode = environment?.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE?.trim();
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
     ...(dshHome ? { DSH_HOME: dshHome } : {}),
+    ...(permissionMode ? { DSH_PERMISSION_MODE: permissionMode } : {}),
     ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
   });
 }
