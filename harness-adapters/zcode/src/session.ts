@@ -6,7 +6,7 @@ import {
   type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult,
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { pageHistory } from "@vortex-of-ai/ai-tide-core";
+import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import type { ZcodeProtocolClient } from "./protocol.js";
 import { asRecord, asString, ZCODE_TARGET_ID } from "./shared.js";
 

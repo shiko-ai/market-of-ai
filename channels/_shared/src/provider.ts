@@ -5,7 +5,8 @@ import {
   type ChannelAccountStatus, type ChannelConfigGetResponse, type ChannelStatusResponse, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { resolveShikoHome } from "@vortex-of-ai/ai-scroll-spec";
-import { KeyedSerialQueue, rpcMethod, shikoIdSchema, z, type PluginServiceKit } from "@vortex-of-ai/ai-tide-core";
+import { KeyedSerialQueue, shikoIdSchema, z } from "@vortex-of-ai/ai-tide-core";
+import { rpcMethod, type PluginServiceKit } from "@vortex-of-ai/ai-tide-core/plugin";
 import { accountSelection, accountSettings, ChannelAccount, ChannelAccountStore, type AccountConfig } from "./accounts.js";
 import type { ChannelBindingRegistry } from "./bindings.js";
 import type { channelBindingSchemas } from "./schemas.js";

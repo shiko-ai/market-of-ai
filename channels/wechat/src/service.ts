@@ -6,7 +6,8 @@ import {
   failedPrecondition, isVortexError, unavailable, VortexError, type ChannelBridgeInboundResponse,
   type ChannelDeliverInput, type ChannelDeliverResponse, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
+import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
+import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import { DEFAULT_ILINK_BASE_URL, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { WeChatPolling, WeChatQrLogin } from "./polling.js";
 import { RESCAN_NOTICE, WeChatSessionStore, type WeChatLogin } from "./session-store.js";

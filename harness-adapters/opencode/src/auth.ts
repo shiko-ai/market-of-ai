@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessAuthLogoutOptions, HarnessAuthStartOptions } from "@vortex-of-ai/ai-law-contracts";
-import { isolatedAuthDirectory } from "@vortex-of-ai/ai-tide-core";
+import { isolatedAuthDirectory } from "@vortex-of-ai/ai-tide-core/adapter";
 
 const nativeData = () => join(homedir(), ".local", "share");
 

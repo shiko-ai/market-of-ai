@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, limitHistory, limitToolFields, pageHistory, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
+import { limitToolFields, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId, limitHistory, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityDataDir } from "./location.js";
 
 export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigravityDataDir(), full?: boolean) {

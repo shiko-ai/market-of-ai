@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessNativeAssets } from "@vortex-of-ai/ai-law-contracts";
-import { nativeMcpEntries, readJsonFile, scanNativePlugins, scanNativeSkills } from "@vortex-of-ai/ai-tide-core";
+import { readJsonFile } from "@vortex-of-ai/ai-tide-core";
+import { nativeMcpEntries, scanNativePlugins, scanNativeSkills } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const openCodeConfigDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode");
 

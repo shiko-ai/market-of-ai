@@ -1,4 +1,4 @@
-import { pageHistory } from "@vortex-of-ai/ai-tide-core";
+import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   asRecord,
   asString,

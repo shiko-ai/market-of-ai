@@ -5,7 +5,8 @@ import {
   invalidArgument, unavailable,
   type HarnessListNativeSessionsOptions, type HarnessNativeSessionSummary, type HarnessReadHistoryOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, isPathWithin, pageHistory } from "@vortex-of-ai/ai-tide-core";
+import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID, dshEnv, nativeDshHome } from "./shared.js";
 import { dateTime, mapDshSessionEvents } from "./transcript.js";
 

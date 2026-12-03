@@ -6,7 +6,8 @@ import {
   type HarnessLocation, type HarnessLocationOptions,
   type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, linkLoginFile } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ZCODE_TARGET_ID, zcodeEnv } from "./shared.js";
 
 export async function zcodeLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {

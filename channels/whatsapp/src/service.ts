@@ -4,7 +4,8 @@ import {
   CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, unavailable, VortexError,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
+import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
+import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import { AUTH_RELINK_NOTICE, WhatsAppAuthStore } from "./auth-store.js";
 import { WhatsAppConnection } from "./connection.js";
 import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";

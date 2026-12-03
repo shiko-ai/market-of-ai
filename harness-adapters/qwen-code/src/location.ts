@@ -10,7 +10,8 @@ import {
   type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv } from "./shared.js";
 
 const OAUTH_CREDS_FILE = "oauth_creds.json";

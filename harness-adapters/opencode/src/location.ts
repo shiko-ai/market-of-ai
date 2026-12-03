@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 import { openCodeConfigDir } from "./native.js";
 
 export const OPENCODE_TARGET_ID = "opencode-cli" as const;

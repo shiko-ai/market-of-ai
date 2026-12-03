@@ -18,19 +18,11 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods,
-  connectAcpStdio,
-  ensureDir,
-  findPathExecutables,
-  isConfiguredAcpMcpPermission,
-  isExecutableFile,
-  listAcpNativeSessions,
-  openAcpSession,
-  readAcpHistory,
-  runProcess,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+  adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, openAcpSession,
+  readAcpHistory, serveHarnessAdapter,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { codebuddyLocation, codebuddyLoginStatus, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
 

@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { failedPrecondition, type HarnessAuthStartOptions, type HarnessAuthLogoutOptions } from "@vortex-of-ai/ai-law-contracts";
-import { AuthProcesses, buildIsolatedEnv, isolatedAuthDirectory, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { AuthProcesses, isolatedAuthDirectory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { FILE_AUTH } from "./location.js";
 
 export class CodexAuth extends AuthProcesses {

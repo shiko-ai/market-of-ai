@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessNativeAssets } from "@vortex-of-ai/ai-law-contracts";
-import { nativeMcpEntries, readJsonFile, scanNativePlugins, scanNativePluginSkills, scanNativeSkills } from "@vortex-of-ai/ai-tide-core";
+import { readJsonFile } from "@vortex-of-ai/ai-tide-core";
+import {
+  nativeMcpEntries, scanNativePlugins, scanNativePluginSkills, scanNativeSkills,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityConfigDir, defaultAntigravityDataDir, isolatedShikoHome } from "./location.js";
 
 export async function discoverAntigravityNativeAssets(

@@ -1,6 +1,6 @@
 import { discoverOpenCodeNativeAssets } from "./native.js";
 import { logoutOpenCode, startOpenCodeAuth } from "./auth.js";
-import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, mapOpenCodeMessages } from "./transcript.js";
 import { OPENCODE_TARGET_ID, openCodeLocation, openCodeLoginStatus, shareOpenCodeLogin } from "./location.js";
 import { createRequire } from "node:module";

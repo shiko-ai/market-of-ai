@@ -29,15 +29,8 @@ import {
   type HostMcpSyncResult,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import {
-  adapterMethods,
-  buildIsolatedEnv,
-  isPathWithin,
-  quitMacApp,
-  runProcess,
-  SerialQueue,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, isPathWithin, quitMacApp, runProcess, SerialQueue } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   ANTIGRAVITY_BUNDLE_ID,
   ANTIGRAVITY_TARGET_ID,

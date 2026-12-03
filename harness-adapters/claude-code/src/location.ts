@@ -11,13 +11,9 @@ import {
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
-  buildIsolatedEnv,
-  findPathExecutables,
-  isExecutableFile,
-  linkLoginFile,
-  runProcess,
-  syncNativeExtensionLinks,
+  buildIsolatedEnv, findPathExecutables, isExecutableFile, runProcess,
 } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const CLAUDE_TARGET_ID = "claude-code-cli" as const;
 

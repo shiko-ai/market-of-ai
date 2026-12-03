@@ -1,5 +1,5 @@
 import { DEFAULT_CHANNEL_ACCOUNT_ID } from "@vortex-of-ai/ai-law-contracts";
-import { definePlugin } from "@vortex-of-ai/ai-tide-core";
+import { definePlugin } from "@vortex-of-ai/ai-tide-core/plugin";
 import { channelProvider } from "@shiko-ai/channel-shared";
 import { CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY, PLUGIN_MANIFEST } from "./contract.js";
 import { LineApi } from "./line-api.js";

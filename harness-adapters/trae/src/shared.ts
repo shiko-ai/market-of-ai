@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const TRAE_TARGET_ID = "trae-cli" as const;
 export const TRAE_MODEL_KEY_ENV = "VORTEX_TRAE_MODEL_KEY" as const;

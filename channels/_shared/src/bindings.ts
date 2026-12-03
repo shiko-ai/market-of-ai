@@ -1,5 +1,5 @@
 import { alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, notFound, type ChannelBinding } from "@vortex-of-ai/ai-law-contracts";
-import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core";
+import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import type { AccountConfig, ChannelAccount } from "./accounts.js";
 
 type BindingOptions = {

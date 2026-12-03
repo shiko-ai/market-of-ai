@@ -18,15 +18,8 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import {
-  adapterMethods,
-  ensureDir,
-  findPathExecutables,
-  isExecutableFile,
-  pageHistory,
-  runProcess,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { mapZcodeMessages, ZcodeSession } from "./session.js";

@@ -1,4 +1,4 @@
-import { pageHistory } from "@vortex-of-ai/ai-tide-core";
+import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, codexRolloutOffset, readCodexRollout, threadMessages } from "./history.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";

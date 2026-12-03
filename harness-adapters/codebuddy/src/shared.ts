@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const CODEBUDDY_TARGET_ID = "codebuddy-cli" as const;
 export const DEFAULT_CODEBUDDY_AUTH_ID = "Tencent-Cloud.coding-copilot" as const;

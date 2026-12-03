@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 import { readDotEnv, readJsonObject } from "./location.js";
 import { nativeQwenHome, qwenEnv } from "./shared.js";
 

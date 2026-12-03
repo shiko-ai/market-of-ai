@@ -12,7 +12,8 @@ import {
   type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, KeyedSerialQueue, linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, KeyedSerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { hasTraeRollouts } from "./archive.js";
 import { nativeTraeCliHome, nativeTraeHome, TRAE_TARGET_ID, traeEnv } from "./shared.js";
 

@@ -19,21 +19,11 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods,
-  connectAcpStdio,
-  ensureDir,
-  findPathExecutables,
-  isConfiguredAcpMcpPermission,
-  isExecutableFile,
-  linkLoginFile,
-  listAcpNativeSessions,
-  mergeNativeSessionLists,
-  openAcpSession,
-  readAcpHistory,
-  runProcess,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+  adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
+  mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { isDirectory, locateTraeArchive, traeArchiveHomes, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
 import { nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";

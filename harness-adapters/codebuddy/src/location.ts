@@ -11,7 +11,8 @@ import {
   type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   CODEBUDDY_TARGET_ID,
   codebuddyEnv,

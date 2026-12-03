@@ -1,5 +1,5 @@
 import { invalidArgument } from "@vortex-of-ai/ai-law-contracts";
-import { definePlugin } from "@vortex-of-ai/ai-tide-core";
+import { definePlugin } from "@vortex-of-ai/ai-tide-core/plugin";
 import { channelProvider } from "@shiko-ai/channel-shared";
 import { BaileysTransport } from "./baileys-transport.js";
 import { AUTH_KEY_SECRET_NAME, PLUGIN_MANIFEST } from "./contract.js";

@@ -21,16 +21,8 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import {
-  LineTransport,
-  adapterMethods,
-  ensureDir,
-  isExecutableFile,
-  runProcess,
-  serveHarnessAdapter,
-  spawnOwned,
-  stopOwned,
-} from "@vortex-of-ai/ai-tide-core";
+import { LineTransport, ensureDir, isExecutableFile, runProcess, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   appendExtraDirArgs,
   buildClaudeEnv,

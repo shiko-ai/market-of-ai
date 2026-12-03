@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessNativeAssets, NativePluginAsset } from "@vortex-of-ai/ai-law-contracts";
-import { nativeMcpEntries, readJsonFile, scanNativePlugins, scanNativePluginSkills, scanNativeSkills } from "@vortex-of-ai/ai-tide-core";
+import { readJsonFile } from "@vortex-of-ai/ai-tide-core";
+import {
+  nativeMcpEntries, scanNativePlugins, scanNativePluginSkills, scanNativeSkills,
+} from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
 

@@ -3,7 +3,8 @@ import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isVortexError, notFound, unavailable, type HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, isPathWithin, JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { isPathWithin, JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export async function isDirectory(path: string): Promise<boolean> {
   return (await stat(path).catch(() => undefined))?.isDirectory() === true;

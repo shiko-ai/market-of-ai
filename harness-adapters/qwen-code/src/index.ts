@@ -17,19 +17,11 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods,
-  connectAcpStdio,
-  ensureDir,
-  findPathExecutables,
-  isExecutableFile,
-  mergeNativeSessionLists,
-  listAcpNativeSessions,
-  openAcpSession,
-  readAcpHistory,
-  runProcess,
+  adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+} from "@vortex-of-ai/ai-tide-core/adapter";
 import { qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv, qwenExtraDirs } from "./shared.js";
 

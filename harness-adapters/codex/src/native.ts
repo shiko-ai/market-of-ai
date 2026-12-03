@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessNativeAssets } from "@vortex-of-ai/ai-law-contracts";
-import { nativeMcpEntries, scanNativePlugins, scanNativeSkills } from "@vortex-of-ai/ai-tide-core";
+import { nativeMcpEntries, scanNativePlugins, scanNativeSkills } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const codexConfigDir = () => process.env.CODEX_HOME || join(homedir(), ".codex");
 

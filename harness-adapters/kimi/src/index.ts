@@ -15,14 +15,8 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import {
-  adapterMethods,
-  ensureDir,
-  findPathExecutables,
-  isExecutableFile,
-  runProcess,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession, KimiDaimonSession } from "./session.js";
 import {

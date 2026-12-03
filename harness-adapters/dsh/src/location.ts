@@ -6,7 +6,8 @@ import {
   type HarnessLocation, type HarnessLocationOptions,
   type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, KeyedSerialQueue, linkLoginFile, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, KeyedSerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { DSH_TARGET_ID, dshEnv, nativeDshHome } from "./shared.js";
 
 const CREDENTIALS_FILE = ".credentials.yaml";

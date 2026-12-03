@@ -2,7 +2,7 @@ import { request as httpRequest } from "node:http";
 import { Agent, request as httpsRequest, type RequestOptions } from "node:https";
 import { Readable, type Duplex } from "node:stream";
 import { failedPrecondition, type NetworkEgressEndpoint, type PluginHostBridge } from "@vortex-of-ai/ai-law-contracts";
-import { openProxyConnection, stripIpv6Brackets } from "@vortex-of-ai/ai-tide-core";
+import { openProxyConnection, stripIpv6Brackets } from "@vortex-of-ai/ai-tide-core/net";
 
 const egressMethod = "network.egress.endpoint";
 const corePluginId = "vortex.core";

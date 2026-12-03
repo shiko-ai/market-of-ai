@@ -4,7 +4,8 @@ import type { Stats } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, findPathExecutables, linkLoginFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexConfigDir } from "./native.js";
 
 export const CODEX_TARGET_ID = "codex-cli" as const;

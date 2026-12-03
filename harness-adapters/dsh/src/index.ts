@@ -16,13 +16,8 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import {
-  adapterMethods,
-  findPathExecutables,
-  isExecutableFile,
-  runProcess,
-  serveHarnessAdapter,
-} from "@vortex-of-ai/ai-tide-core";
+import { findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { connectDshAcp } from "./connection.js";
 import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";

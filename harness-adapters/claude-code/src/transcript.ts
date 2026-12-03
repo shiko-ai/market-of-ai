@@ -2,7 +2,8 @@ import { lstat, open, readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { HarnessEnvironmentSpec, HarnessHistoryOptions, HarnessListNativeSessionsOptions, HarnessMessage, HarnessMessagePart, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, isPathWithin, pageHistory } from "@vortex-of-ai/ai-tide-core";
+import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
 
 export function asRecord(value: unknown): Record<string, unknown> | null {

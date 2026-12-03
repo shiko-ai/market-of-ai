@@ -2,7 +2,8 @@ import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { HarnessEnvironmentSpec, HarnessHistoryOptions, HarnessHistoryResult, HarnessListNativeSessionsOptions, HarnessMessage, HarnessMessagePart } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId, isPathWithin, pageHistory, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
+import { isPathWithin, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 
 function configuredHome(environment?: HarnessEnvironmentSpec) {
   return environment?.configDir ?? environment?.homeDir ?? environment?.env?.CODEX_HOME;

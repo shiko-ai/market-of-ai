@@ -1,6 +1,6 @@
 import { discoverCodexNativeAssets } from "./native.js";
 import { CodexAuth } from "./auth.js";
-import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core";
+import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, listCodexRollouts, readCodexRollout } from "./history.js";
 import {
   CODEX_TARGET_ID,

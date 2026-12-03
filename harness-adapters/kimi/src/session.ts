@@ -7,7 +7,8 @@ import {
   type HarnessSession, type HarnessSessionStatus, type HarnessSteerOptions,
   type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { JsonRpcPeer, LineTransport, pageHistory, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, KIMI_TARGET_ID } from "./shared.js";
 
 type ToolPart = Extract<HarnessMessagePart, { type: "tool" }>;

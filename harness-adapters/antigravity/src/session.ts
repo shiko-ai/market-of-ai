@@ -17,7 +17,7 @@ import {
   type HarnessTurnEvent,
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
 import type { AntigravityBridgeHost } from "./bridge-host.js";

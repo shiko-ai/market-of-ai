@@ -5,7 +5,8 @@ import {
   CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
-import { SerialQueue, type PluginEventBus } from "@vortex-of-ai/ai-tide-core";
+import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
+import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { LineApi, redactSecrets, type LineAuthorization, type LineBot, type LineCredentials } from "./line-api.js";
 import { LineStore } from "./store.js";

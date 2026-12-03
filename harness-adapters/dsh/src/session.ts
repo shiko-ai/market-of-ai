@@ -4,7 +4,7 @@ import {
   type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
   type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { isConfiguredAcpMcpPermission } from "@vortex-of-ai/ai-tide-core";
+import { isConfiguredAcpMcpPermission } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
 import type { DshAcpConnection } from "./connection.js";
 import { readDshHistory } from "./history.js";

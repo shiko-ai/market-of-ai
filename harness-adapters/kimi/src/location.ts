@@ -6,7 +6,7 @@ import {
   type HarnessLocation, type HarnessLocationOptions,
   type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { linkLoginFile } from "@vortex-of-ai/ai-tide-core";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KIMI_TARGET_ID, kimiEnv, nativeKimiDir } from "./shared.js";
 
 const CONFIG_FILE = "config.toml";
