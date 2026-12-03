@@ -1,0 +1,79 @@
+import { lstat, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import {
+  failedPrecondition, invalidArgument,
+  type HarnessLocation, type HarnessLocationOptions,
+  type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
+} from "@vortex-of-ai/ai-law-contracts";
+import { linkLoginFile } from "@vortex-of-ai/ai-tide-core";
+import { KIMI_TARGET_ID, kimiEnv, nativeKimiDir } from "./shared.js";
+
+const CONFIG_FILE = "config.toml";
+
+export async function kimiLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
+  if (!installation || installation.targetId !== KIMI_TARGET_ID) {
+    throw invalidArgument("Expected a Kimi installation.");
+  }
+  const home = homedir();
+  const nativeDir = nativeKimiDir();
+  harnessDir ??= identityProfileDir;
+  if (harnessDir === undefined) {
+    return { nativeDir, environment: { env: { HOME: home } } };
+  }
+  if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) {
+    throw invalidArgument("harnessDir must be absolute.");
+  }
+  const tempDir = join(harnessDir, "tmp");
+  return {
+    nativeDir,
+    environment: {
+      homeDir: home,
+      configDir: harnessDir,
+      dataDir: harnessDir,
+      stateDir: harnessDir,
+      cacheDir: join(harnessDir, "cache"),
+      tempDir,
+      env: {
+        HOME: home,
+        KIMI_SHARE_DIR: harnessDir,
+        TMPDIR: tempDir,
+      },
+    },
+  };
+}
+
+export async function shareKimiLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
+  if (typeof nativeDir !== "string" || typeof harnessDir !== "string") {
+    throw invalidArgument("Expected login directories.");
+  }
+  if (identityProfileDir === harnessDir) return;
+  const sourceDir = identityProfileDir ?? nativeDir;
+  const source = join(sourceDir, CONFIG_FILE);
+  const info = await lstat(source).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!info?.isFile()) {
+    throw failedPrecondition("Configure or log in with Kimi before sharing credentials.", {
+      code: "LOGIN_REQUIRED",
+      ...(identityProfileDir ? { loginMode: "identity" } : {}),
+    });
+  }
+  await linkLoginFile(source, join(harnessDir, CONFIG_FILE));
+}
+
+export async function kimiLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
+  if (!environment || typeof environment !== "object") {
+    throw invalidArgument("Expected a login environment.");
+  }
+  const env = kimiEnv(installation?.entryPath ?? "kimi", environment);
+  if (env.KIMI_API_KEY?.trim() || env.MOONSHOT_API_KEY?.trim()) return { state: "logged-in" };
+  const root = env.KIMI_SHARE_DIR ?? nativeKimiDir();
+  const info = await stat(join(root, CONFIG_FILE)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (info?.isFile() && info.size > 0) return { state: "logged-in" };
+  return { state: "logged-out" };
+}

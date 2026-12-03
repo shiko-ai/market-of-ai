@@ -199,3 +199,53 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.deepEqual([recovered.startsWith(userConfig), recovered.includes('[mcp_servers."shiko-group-chat"]'),
     recovered.includes('[mcp_servers."shiko-secretary"]')], [true, true, false]);
 });
+
+test("Codex resume syncs effective permissions and preserves unspecified thread defaults", { timeout: 8_000 }, async (t) => {
+  const root = await temporary(t), configFile = join(root, "effective.json");
+  const entryPath = await appServer(root, `
+let resume;
+const target = { threadId: "thread", turnId: "turn" };
+read((msg) => {
+  if (msg.method === "thread/read" || msg.method === "thread/resume") {
+    if (msg.method === "thread/resume") resume = msg.params;
+    return reply(msg, { thread: { id: msg.params.threadId, turns: [] } });
+  }
+  if (msg.method === "config/read") {
+    const config = JSON.parse(fs.readFileSync(${JSON.stringify(configFile)}, "utf8"));
+    if (!config) return send({ id: msg.id, error: { code: -32601, message: "Method not found" } });
+    return reply(msg, config);
+  }
+  if (msg.method === "turn/start") {
+    reply(msg, { turn: { id: "turn", status: "inProgress" } });
+    notify("item/agentMessage/delta", { ...target, delta: JSON.stringify(resume) });
+    notify("turn/completed", { ...target, turn: { id: "turn", status: "completed" } });
+  }
+});
+`);
+  const session = await new CodexAdapter().openSession({ entryPath, cwd: root, action: "resume",
+    nativeSessionId: "thread", environment: { configDir: join(root, "config") } });
+  t.after(() => session.close());
+  const named = { default_permissions: ":read-only" }, sandbox = { sandbox_mode: "workspace-write" };
+  const granular = { granular: { sandbox_approval: true, rules: true, skill_approval: false, request_permissions: false, mcp_elicitations: false } };
+  const layer = (type: string, config: object, disabledReason?: string) => ({ name: { type }, config, disabledReason });
+  const cases = [
+    { name: "explicit", config: { approval_policy: "never", sandbox_mode: "danger-full-access" }, expected: { approvalPolicy: "never", sandbox: "danger-full-access" } },
+    { name: "unset", config: { approval_policy: null, sandbox_mode: null } },
+    { name: "RPC unavailable", config: null },
+    { name: "project named permissions win", config: { ...named, ...sandbox, approval_policy: "on-request" },
+      layers: [layer("project", named), layer("user", sandbox)], expected: { approvalPolicy: "on-request" } },
+    { name: "project sandbox wins", config: { ...named, sandbox_mode: "danger-full-access" },
+      layers: [layer("project", { sandbox_mode: "danger-full-access" }), layer("user", named)], expected: { sandbox: "danger-full-access" } },
+    { name: "same layer and granular approval", config: { ...named, ...sandbox, approval_policy: granular },
+      layers: [layer("project", { ...named, ...sandbox })], expected: { config: { approval_policy: granular } } },
+    { name: "disabled project", config: { sandbox_mode: "read-only" },
+      layers: [layer("project", named, "untrusted project"), layer("user", { sandbox_mode: "read-only" })], expected: { sandbox: "read-only" } },
+  ];
+  for (const { name, config, layers, expected } of cases) {
+    await writeFile(configFile, JSON.stringify(config ? { config, layers } : null));
+    const actual = JSON.parse((await session.send(name)).text ?? "");
+    const permissionFields = Object.fromEntries(["approvalPolicy", "sandbox", "config"]
+      .filter(key => Object.hasOwn(actual, key)).map(key => [key, actual[key]]));
+    assert.deepEqual(permissionFields, expected ?? {}, name);
+  }
+});

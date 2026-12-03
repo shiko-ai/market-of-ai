@@ -23,11 +23,71 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { CODEX_TARGET_ID } from "./location.js";
-import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
+import {
+  CODEX_EXPERIMENTAL_API,
+  asRecord,
+  asString,
+  isActiveWriterError,
+  spawnCodexAppServer,
+  type AppServerConn,
+} from "./app-server.js";
 import { queueCodexMessage, readQueuedTurn } from "./desktop-queue.js";
 import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
 
 const TERMINAL_TURN_STATUSES = new Set(["completed", "failed", "interrupted"]);
+
+function resolveEffectiveSandboxOverride(raw: Record<string, unknown> | null): string | undefined {
+  const config = asRecord(raw?.config);
+  const layers = Array.isArray(raw?.layers) ? raw.layers : null;
+  if (layers && layers.length > 0) {
+    for (const entry of layers) {
+      const layer = asRecord(entry);
+      if (!layer || layer.disabledReason != null) continue;
+      const layerConfig = asRecord(layer.config);
+      if (!layerConfig) continue;
+      // Within the same layer, named default_permissions takes precedence over legacy sandbox_mode.
+      // Across layers, higher-precedence layers come first in config/read({ includeLayers: true }).
+      if (asString(layerConfig.default_permissions)) return undefined;
+      const sandboxMode = asString(layerConfig.sandbox_mode);
+      if (sandboxMode) return sandboxMode;
+    }
+    return undefined;
+  }
+  if (asString(config?.default_permissions)) return undefined;
+  return asString(config?.sandbox_mode) ?? undefined;
+}
+
+async function readCodexPermissionOverrides(
+  peer: JsonRpcPeer,
+  cwd: string,
+  baseConfig?: Record<string, unknown>,
+  timeoutMs?: number,
+  experimentalApi = CODEX_EXPERIMENTAL_API,
+): Promise<Record<string, unknown>> {
+  try {
+    const raw = asRecord(
+      await peer.call("config/read", { cwd, includeLayers: true }, Math.min(timeoutMs ?? 5_000, 5_000)),
+    );
+    const config = asRecord(raw?.config);
+    if (!config) return {};
+    const overrides: Record<string, unknown> = {};
+    const approvalPolicy = config.approval_policy;
+    if (asString(approvalPolicy) || (experimentalApi && asRecord(approvalPolicy))) {
+      overrides.approvalPolicy = approvalPolicy;
+    } else if (asRecord(approvalPolicy)) {
+      // Under experimentalApi: false, passing granular via top-level approvalPolicy fails with -32600,
+      // while merging it into config.approval_policy applies the granular policy cleanly.
+      overrides.config = { ...(baseConfig ?? {}), approval_policy: approvalPolicy };
+    }
+    const sandboxMode = resolveEffectiveSandboxOverride(raw);
+    if (sandboxMode) {
+      overrides.sandbox = sandboxMode;
+    }
+    return overrides;
+  } catch {
+    return {};
+  }
+}
 
 export class CodexAppServerSession implements HarnessSession {
   readonly id: string;
@@ -127,8 +187,15 @@ export class CodexAppServerSession implements HarnessSession {
     });
     let externalWriter = false;
     try {
+      const permissionOverrides = await readCodexPermissionOverrides(
+        peer,
+        this.launch.cwd,
+        asRecord(this.threadSettings.config) ?? undefined,
+        this.timeoutMs,
+      );
       await peer.call("thread/resume", {
         ...this.threadSettings,
+        ...permissionOverrides,
         threadId: this.nativeSessionId,
       });
     } catch (error) {

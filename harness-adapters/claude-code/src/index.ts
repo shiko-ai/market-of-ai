@@ -31,7 +31,12 @@ import {
   spawnOwned,
   stopOwned,
 } from "@vortex-of-ai/ai-tide-core";
-import { appendExtraDirArgs, buildClaudeEnv, prepareSessionArtifacts } from "./artifacts.js";
+import {
+  appendExtraDirArgs,
+  buildClaudeEnv,
+  prepareSessionArtifacts,
+  resolveClaudePermissionModeFlag,
+} from "./artifacts.js";
 import { CLAUDE_TARGET_ID, claudeLocation, claudeLoginStatus, discoverClaudeExecutables, shareClaudeLogin } from "./location.js";
 import { ClaudeStreamSession } from "./session.js";
 import { claudeConfigDir, listClaudeSessions, readClaudeHistory } from "./transcript.js";
@@ -136,7 +141,10 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     return listClaudeSessions(options);
   }
 
-  private resolveSessionArgs(options: HarnessSessionOptions): { nativeSessionId: string; args: string[] } {
+  private async resolveSessionArgs(
+    options: HarnessSessionOptions,
+    configDir = claudeConfigDir(options.environment),
+  ): Promise<{ nativeSessionId: string; args: string[] }> {
     const nativeSessionId =
       options.action === "resume" ? options.nativeSessionId?.trim() : randomUUID();
     if (!nativeSessionId) {
@@ -152,12 +160,16 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       "--replay-user-messages",
       "--include-partial-messages",
       "--setting-sources",
-      "user",
-      "--permission-mode",
-      "acceptEdits",
-      options.action === "resume" ? "--resume" : "--session-id",
-      nativeSessionId,
+      "user,project,local",
     ];
+    const permissionModeFlag = await resolveClaudePermissionModeFlag(configDir, options.cwd);
+    if (permissionModeFlag) {
+      args.push("--permission-mode", permissionModeFlag);
+    }
+    if (options.mcpServers !== undefined && options.mcpServers.length === 0) {
+      args.push("--strict-mcp-config");
+    }
+    args.push(options.action === "resume" ? "--resume" : "--session-id", nativeSessionId);
     if (options.model) args.push("--model", options.model);
     if (options.reasoningEffort) args.push("--effort", options.reasoningEffort);
     appendExtraDirArgs(args, options.cwd, options.extraDirs);
@@ -165,7 +177,14 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
-    const { args } = this.resolveSessionArgs(options);
+    const { args } = await this.resolveSessionArgs(options);
+    if (options.modelEndpoint?.baseUrl) {
+      // Protect gateway routing in standalone launch plans without placing API keys in process argv.
+      args.push(
+        "--settings",
+        JSON.stringify({ env: { ANTHROPIC_BASE_URL: options.modelEndpoint.baseUrl, ANTHROPIC_AUTH_TOKEN: "" } }),
+      );
+    }
     return {
       command: resolve(options.entryPath),
       args,
@@ -175,11 +194,14 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    const { nativeSessionId, args } = this.resolveSessionArgs(options);
     const configDir = claudeConfigDir(options.environment);
+    const { nativeSessionId, args } = await this.resolveSessionArgs(options, configDir);
     await ensureDir(configDir);
 
     const artifacts = await prepareSessionArtifacts(options);
+    if (artifacts.settingsPath) {
+      args.push("--settings", artifacts.settingsPath);
+    }
     if (artifacts.mcpConfigPath) {
       args.push("--mcp-config", artifacts.mcpConfigPath, "--strict-mcp-config");
       if (artifacts.allowedTools.length > 0) {
