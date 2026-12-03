@@ -23,6 +23,7 @@
         "adapter.auth.logout",
         "adapter.session.open",
         "adapter.session.status",
+        "adapter.session.tuiConnection",
         "adapter.session.send",
         "adapter.session.steer",
         "adapter.session.interrupt",
