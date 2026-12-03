@@ -1,14 +1,11 @@
 import { lstat, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import type { HarnessReadUsageOptions, HarnessUsageReadResult } from "@vortex-of-ai/ai-law-contracts";
 import { readJsonFile } from "@vortex-of-ai/ai-tide-core";
 import { OPENCODE_TARGET_ID } from "./location.js";
 import { asRecord, asString } from "./transcript.js";
 
-type ReadUsageOptions = {
-  since?: number;
-  knownFiles?: Record<string, { mtimeMs: number; size: number; parserVersion?: number; records?: number }>;
-};
 const parserVersion = 2;
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
 
@@ -25,7 +22,7 @@ function usageRecord(raw: unknown, path: string, since: number) {
     cacheReadTokens: count(cache?.read), cacheWriteTokens: count(cache?.write) };
 }
 
-export async function readUsage({ since = -Infinity, knownFiles = {} }: ReadUsageOptions = {}) {
+export async function readUsage({ since = -Infinity, knownFiles = {} }: HarnessReadUsageOptions = {}): Promise<HarnessUsageReadResult> {
   const root = resolve(process.env.SHIKO_NATIVE_OPENCODE_DIR ?? join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode"));
   const messages = join(root, "storage", "message");
   const directory = (await stat(messages).catch(() => undefined))?.isDirectory() ? messages : root;

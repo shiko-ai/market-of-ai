@@ -245,9 +245,7 @@ export const claudeCodeAdapterPlugin: PluginModule = {
     ],
   },
   activate(context) {
-    const adapter = createClaudeCodeAdapter();
-    const instance = serveHarnessAdapter(adapter, context);
-    return { ...instance, methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage } };
+    return serveHarnessAdapter(createClaudeCodeAdapter(), context);
   },
 };
 

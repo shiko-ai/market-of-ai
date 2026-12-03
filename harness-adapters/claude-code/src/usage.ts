@@ -2,14 +2,11 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { HarnessReadUsageOptions, HarnessUsageReadResult } from "@vortex-of-ai/ai-law-contracts";
 import { CLAUDE_TARGET_ID } from "./location.js";
 import { claudeConfigDir } from "./native.js";
 import { asRecord, asString } from "./transcript.js";
 
-type ReadUsageOptions = {
-  since?: number;
-  knownFiles?: Record<string, { mtimeMs: number; size: number; parserVersion?: number }>;
-};
 const parserVersion = 1;
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
 
@@ -38,7 +35,7 @@ async function readRows(path: string, since: number) {
   return records;
 }
 
-export async function readUsage({ since = -Infinity, knownFiles = {} }: ReadUsageOptions = {}) {
+export async function readUsage({ since = -Infinity, knownFiles = {} }: HarnessReadUsageOptions = {}): Promise<HarnessUsageReadResult> {
   const root = resolve(process.env.SHIKO_NATIVE_CLAUDE_DIR ?? join(claudeConfigDir(), "projects"));
   const listing = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
   const paths = listing.flatMap(file => file.isFile() && file.name.endsWith(".jsonl") ? [join(file.parentPath, file.name)] : []).sort();

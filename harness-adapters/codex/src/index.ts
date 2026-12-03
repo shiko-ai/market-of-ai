@@ -439,7 +439,6 @@ export const codexAdapterPlugin: PluginModule = {
     const originalDispose = instance.dispose;
     return {
       ...instance,
-      methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage },
       async dispose() {
         try {
           await originalDispose?.();

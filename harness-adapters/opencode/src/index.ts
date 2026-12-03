@@ -352,11 +352,7 @@ export const openCodeAdapterPlugin: PluginModule = {
       },
     ],
   },
-  activate(context) {
-    const adapter = createOpenCodeAdapter();
-    const instance = serveHarnessAdapter(adapter, context);
-    return { ...instance, methods: { ...instance.methods, "adapter.usage.read": adapter.readUsage } };
-  },
+  activate(context) { return serveHarnessAdapter(createOpenCodeAdapter(), context); },
 };
 
 export default openCodeAdapterPlugin;
