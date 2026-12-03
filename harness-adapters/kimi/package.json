@@ -1,0 +1,33 @@
+{
+  "name": "@vortex-of-ai/adapter-kimi",
+  "version": "0.1.0",
+  "description": "AI的密径 · AI Passage — Kimi (Desktop / CLI) harness adapter plugin (ACP & Kimi.app daimon).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"for (const path of ['dist', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
+    "test": "node --test dist/*.test.js",
+    "pack:release": "pnpm run build && node ../../scripts/pack-adapter.mjs --dir ."
+  },
+  "dependencies": {
+    "@vortex-of-ai/ai-law-contracts": "link:../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../vortex-of-ai/packages/ai-tide-core"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "tar": "^7.5.24",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,68 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
+import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+
+export const ZCODE_TARGET_ID = "zcode-cli" as const;
+
+export const MACOS_ZCODE_BUNDLE_PATHS = [
+  "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs",
+];
+
+export function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export function asString(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+export function zcodeExtraDirs(): string[] {
+  if (process.platform === "win32") return [];
+  const home = homedir();
+  return [
+    join(home, ".local", "bin"),
+    join(home, ".bun", "bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ];
+}
+
+export function isZcodeScript(entryPath: string): boolean {
+  return entryPath.endsWith(".cjs") || entryPath.endsWith(".js") || entryPath.endsWith(".mjs");
+}
+
+export function resolveZcodeBuiltinProviderConfig(entryPath: string): string | undefined {
+  const candidates = [
+    resolve(dirname(entryPath), "..", "config", "provider", "zcode-builtin.json"),
+    "/Applications/ZCode.app/Contents/Resources/config/provider/zcode-builtin.json",
+  ];
+  return candidates.find((p) => existsSync(p));
+}
+
+export function zcodeCommandAndArgs(entryPath: string, extraArgs: string[]): { command: string; args: string[] } {
+  const target = resolve(entryPath);
+  if (isZcodeScript(target)) {
+    return { command: process.execPath, args: [target, ...extraArgs] };
+  }
+  return { command: target, args: extraArgs };
+}
+
+export function zcodeEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
+  const dataBaseDir = environment?.env?.ZCODE_DATA_BASE_DIR ?? environment?.dataDir ?? environment?.configDir ?? homedir();
+  const builtinConfig = resolveZcodeBuiltinProviderConfig(entryPath);
+  const personalConfig = join(dataBaseDir, ".zcode", "v2", "provider_config.json");
+  return buildIsolatedEnv(process.env, {
+    ...environment?.env,
+    HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
+    ZCODE_DATA_BASE_DIR: dataBaseDir,
+    ...(builtinConfig ? { ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinConfig } : {}),
+    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalConfig,
+    ...(isZcodeScript(entryPath) && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+    // ZCode creates Unix domain sockets (znr-<uuid>.sock) in TMPDIR; keep TMPDIR short on macOS (<104-byte sun_path limit).
+    ...(process.platform !== "win32" ? { TMPDIR: "/tmp" } : environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+  });
+}

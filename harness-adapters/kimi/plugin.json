@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.kimi",
+  "name": "Kimi (Desktop / CLI) Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Kimi Code CLI (ACP) and Kimi Desktop bundled daimon.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  }
+}

@@ -1,0 +1,322 @@
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  HARNESS_ADAPTER_CAPABILITY,
+  PLUGIN_MANIFEST_VERSION,
+  PLUGIN_PROTOCOL_MAJOR,
+  type HarnessAdapter,
+  type HarnessCapabilities,
+  type HarnessHistoryResult,
+  type HarnessInstallation,
+  type HarnessLaunchPlan,
+  type HarnessListNativeSessionsOptions,
+  type HarnessNativeSessionSummary,
+  type HarnessReadHistoryOptions,
+  type HarnessSession,
+  type HarnessSessionOptions,
+  type PluginModule,
+} from "@vortex-of-ai/ai-law-contracts";
+import {
+  adapterMethods,
+  connectAcpStdio,
+  ensureDir,
+  findPathExecutables,
+  isConfiguredAcpMcpPermission,
+  isExecutableFile,
+  listAcpNativeSessions,
+  openAcpSession,
+  readAcpHistory,
+  runProcess,
+  serveHarnessAdapter,
+} from "@vortex-of-ai/ai-tide-core";
+import { codebuddyLocation, codebuddyLoginStatus, shareCodebuddyLogin } from "./location.js";
+import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
+
+export { CODEBUDDY_TARGET_ID };
+
+const CLI_VERSION_RANGE = ">=2.188.0";
+
+// CodeBuddy Code's ACP server unconditionally requires Tencent account authentication before session/new;
+// it does not accept unauthenticated Shiko gateway endpoints.
+const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  detect: true,
+  launch: true,
+  resume: true,
+  interrupt: true,
+  history: true,
+  mcp: true,
+  skills: false,
+  modelOverride: true,
+  isolatedProfile: true,
+  identityLogin: false,
+  subscriptionOAuth: false,
+  steer: false,
+  supportedModelProtocols: [],
+});
+
+export function parseCodebuddyVersion(output: string): string | null {
+  if (/\b(?:codex(?:-cli)?|claude|opencode|qwen|trae|kimi|zcode|git\s+version|node\.js|GitHub Copilot CLI)\b/i.test(output)) {
+    return null;
+  }
+  const match = /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(output);
+  return match?.[1] ?? null;
+}
+
+export function isSupportedCodebuddyVersion(version: string): boolean {
+  const [major, minor] = version.split(".").map((n) => Number.parseInt(n, 10));
+  return Number.isFinite(major) && Number.isFinite(minor) && (major > 2 || (major === 2 && minor >= 188));
+}
+
+export function isSupportedCodebuddyHelp(helpOutput: string): boolean {
+  return (
+    /\bcodebuddy\b/i.test(helpOutput) &&
+    /(?:^|\s)--acp(?:\s|,|$)/m.test(helpOutput) &&
+    /(?:^|\s)--append-system-prompt(?:\s|,|$)/m.test(helpOutput) &&
+    /(?:^|\s)--add-dir(?:\s|,|$)/m.test(helpOutput)
+  );
+}
+
+function resolveTargetModel(options: HarnessSessionOptions): { provider?: string; model: string } | undefined {
+  const raw =
+    options.model?.trim() ||
+    options.modelEndpoint?.defaultModelId?.trim() ||
+    options.modelEndpoint?.models?.[0]?.id?.trim();
+  if (!raw) return undefined;
+  return {
+    provider: options.modelEndpoint?.providerId?.trim() || undefined,
+    model: raw,
+  };
+}
+
+function mapEffort(effort: string | undefined): string | undefined {
+  if (!effort || effort === "default") return undefined;
+  if (effort === "none") return "minimal";
+  return effort;
+}
+
+const CODEBUDDY_PROJECT_SAFE_MODES = new Set(["default", "acceptEdits", "plan", "dontAsk"]);
+const CODEBUDDY_USER_MODES = new Set(["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"]);
+
+async function readCodebuddyModeFromFile(filePath: string): Promise<string | undefined> {
+  try {
+    const raw = (await readFile(filePath, "utf8")).replace(/^\uFEFF/, "");
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const doc = parsed as Record<string, unknown>;
+    const perms = doc.permissions && typeof doc.permissions === "object" && !Array.isArray(doc.permissions)
+      ? (doc.permissions as Record<string, unknown>)
+      : undefined;
+    const rawMode =
+      (typeof perms?.defaultMode === "string" ? perms.defaultMode : undefined) ??
+      (typeof doc.permissionMode === "string" ? doc.permissionMode : undefined);
+    return rawMode?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readEffectiveCodebuddyMode(plan: HarnessLaunchPlan): Promise<string | undefined> {
+  for (const candidate of [
+    join(plan.cwd, ".codebuddy", "settings.local.json"),
+    join(plan.cwd, ".codebuddy", "settings.json"),
+  ]) {
+    const mode = await readCodebuddyModeFromFile(candidate);
+    if (mode) {
+      // Per CodeBuddy docs, project/local auto & bypassPermissions fall back to default.
+      return CODEBUDDY_PROJECT_SAFE_MODES.has(mode) ? mode : "default";
+    }
+  }
+  const userMode = await readCodebuddyModeFromFile(
+    join(plan.env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir(), "settings.json"),
+  );
+  return userMode && CODEBUDDY_USER_MODES.has(userMode) ? userMode : undefined;
+}
+
+export class CodebuddyAdapter implements HarnessAdapter {
+  readonly cliVersionRange = CLI_VERSION_RANGE;
+  readonly targetId = CODEBUDDY_TARGET_ID;
+  readonly displayName = "CodeBuddy Code";
+  readonly kind = "cli" as const;
+  readonly capabilities = CODEBUDDY_CAPABILITIES;
+  readonly loginSharing = "link" as const;
+
+  resolveLocation = codebuddyLocation;
+  shareLogin = shareCodebuddyLogin;
+  loginStatus = codebuddyLoginStatus;
+
+  async discover(): Promise<HarnessInstallation[]> {
+    const executables = await findPathExecutables(["codebuddy", "codebuddy-code", "cbc"], {
+      extraDirs: codebuddyExtraDirs(),
+    });
+    return Promise.all(executables.map((entryPath) => this.probe(entryPath)));
+  }
+
+  async probe(entryPath: string): Promise<HarnessInstallation> {
+    const target = resolve(entryPath);
+    const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
+    if (!(await isExecutableFile(target))) {
+      return { ...base, version: null, available: false, reason: "ENTRY_NOT_EXECUTABLE" };
+    }
+    const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
+    const version = result.code === 0 ? parseCodebuddyVersion(`${result.stdout}\n${result.stderr}`) : null;
+    if (!version) {
+      return {
+        ...base,
+        version: null,
+        available: false,
+        reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
+      };
+    }
+    if (!isSupportedCodebuddyVersion(version)) {
+      return {
+        ...base,
+        version,
+        available: false,
+        reason: "Supported CLI versions: " + this.cliVersionRange,
+      };
+    }
+    const help = await runProcess(target, ["--help"], { timeoutMs: 5_000 });
+    const helpText = `${help.stdout}\n${help.stderr}`;
+    if (help.code !== 0 || !isSupportedCodebuddyHelp(helpText)) {
+      return {
+        ...base,
+        version,
+        available: false,
+        reason: help.timedOut
+          ? "HELP_PROBE_TIMEOUT"
+          : "Executable is not a supported standalone CodeBuddy Code CLI with --acp support.",
+      };
+    }
+    return {
+      ...base,
+      version,
+      available: true,
+      configDir: nativeCodebuddyConfigDir(),
+    };
+  }
+
+  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    const environment = options.environment;
+    for (const dir of new Set([
+      environment?.homeDir,
+      environment?.configDir,
+      environment?.dataDir,
+      environment?.stateDir,
+      environment?.cacheDir,
+      environment?.tempDir,
+    ])) {
+      if (dir) await ensureDir(dir);
+    }
+
+    const env = codebuddyEnv(environment);
+    const targetModel = resolveTargetModel(options);
+    const args = ["--acp"];
+    if (targetModel?.model) {
+      args.push("--model", targetModel.model);
+    }
+    const effort = mapEffort(options.reasoningEffort);
+    if (effort) {
+      args.push("--effort", effort);
+    }
+    if (options.systemPrompt?.trim()) {
+      args.push("--append-system-prompt", options.systemPrompt.trim());
+    }
+    if (options.extraDirs?.length) {
+      for (const dir of options.extraDirs) {
+        args.push("--add-dir", resolve(dir));
+      }
+    }
+
+    return {
+      command: resolve(options.entryPath),
+      args,
+      cwd: resolve(options.cwd),
+      env,
+    };
+  }
+
+  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const plan = await this.prepareLaunch(options);
+    const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
+    const mode = await readEffectiveCodebuddyMode(plan);
+    const connection = await connectAcpStdio(plan, {
+      label: this.displayName,
+      timeoutMs: options.timeoutMs ?? 15_000,
+    });
+    return openAcpSession(connection, {
+      label: this.displayName,
+      targetId: this.targetId,
+      cwd: plan.cwd,
+      resume: options.action === "resume",
+      nativeSessionId: options.nativeSessionId,
+      rawMcpServers: options.mcpServers,
+      mcpEnv: plan.env,
+      mcpExtraDirs: codebuddyExtraDirs(),
+      systemPrompt: options.systemPrompt,
+      extraDirs: options.extraDirs,
+      model: resolveTargetModel(options),
+      reasoningEffort: mapEffort(options.reasoningEffort),
+      mode,
+      usingGateway: Boolean(options.modelEndpoint),
+      approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
+    });
+  }
+
+  async readHistory(options: HarnessReadHistoryOptions): Promise<HarnessHistoryResult> {
+    const plan: HarnessLaunchPlan = {
+      command: resolve(options.entryPath),
+      args: ["--acp"],
+      cwd: resolve(options.cwd ?? homedir()),
+      env: codebuddyEnv(options.environment),
+    };
+    return readAcpHistory(plan, {
+      ...options,
+      label: this.displayName,
+    });
+  }
+
+  async listNativeSessions(options: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
+    const plan: HarnessLaunchPlan = {
+      command: resolve(options.entryPath),
+      args: ["--acp"],
+      cwd: resolve(options.cwd ?? homedir()),
+      env: codebuddyEnv(options.environment),
+    };
+    return listAcpNativeSessions(plan, {
+      ...options,
+      label: this.displayName,
+      targetId: this.targetId,
+      filterCwdLocally: true,
+    });
+  }
+}
+
+export function createCodebuddyAdapter(): CodebuddyAdapter {
+  return new CodebuddyAdapter();
+}
+
+export const codebuddyAdapterPlugin: PluginModule = {
+  manifest: {
+    manifestVersion: PLUGIN_MANIFEST_VERSION,
+    protocolMajor: PLUGIN_PROTOCOL_MAJOR,
+    id: "vortex.adapter.codebuddy",
+    name: "CodeBuddy Code Adapter",
+    version: createRequire(import.meta.url)("../plugin.json").version,
+    description: "Harness adapter plugin for Tencent CodeBuddy Code CLI via ACP stdio.",
+    kind: "harness-adapter",
+    capabilities: [
+      {
+        name: HARNESS_ADAPTER_CAPABILITY,
+        version: 1,
+        methods: adapterMethods,
+      },
+    ],
+  },
+  activate(context) {
+    return serveHarnessAdapter(createCodebuddyAdapter(), context);
+  },
+};
+
+export default codebuddyAdapterPlugin;
