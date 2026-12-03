@@ -25,6 +25,8 @@ jobs:
           repository: ${{ github.repository_owner }}/vortex-of-ai
           ref: ${{ steps.vortex.outputs.ref }}
           path: vortex-of-ai
+          token: ${{ secrets.VORTEX_READ_TOKEN }}
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
         with:
