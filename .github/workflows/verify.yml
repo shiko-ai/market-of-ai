@@ -1,0 +1,43 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Read vortex.ref
+        id: vortex
+        shell: bash
+        run: |
+          REF=$(tr -d '[:space:]' < repo/vortex.ref)
+          echo "ref=${REF:-main}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/vortex-of-ai
+          ref: ${{ steps.vortex.outputs.ref }}
+          path: vortex-of-ai
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build vortex-of-ai
+        working-directory: vortex-of-ai
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - name: Verify plugin
+        working-directory: repo
+        run: pnpm install --frozen-lockfile && pnpm verify
