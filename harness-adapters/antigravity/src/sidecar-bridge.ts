@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
 
@@ -98,11 +99,14 @@ function bindHandlers(peer: JsonRpcPeer): void {
     return { submitted: true };
   });
 
-  const transcriptFor = (p: Record<string, unknown>) =>
-    transcriptFile(String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined);
+  const transcriptFor = (p: Record<string, unknown>, full?: boolean) =>
+    transcriptFile(String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined, full);
   peer.onRequest("conversation.transcript", async (p) => {
     const offset = typeof p.offset === "number" ? p.offset : undefined;
-    return readTranscriptRange(transcriptFor(p), offset, p.statOnly === true);
+    const full = typeof p.full === "boolean" ? p.full : undefined;
+    const file = transcriptFor(p, full);
+    const result = await readTranscriptRange(file, offset, p.statOnly === true);
+    return { ...result, full: full ?? (result.size > 0 || existsSync(file) ? basename(file) === "transcript_full.jsonl" : undefined) };
   });
   peer.onRequest("conversation.history", (p) => readTranscriptHistory(transcriptFor(p), {
     limit: typeof p.limit === "number" ? p.limit : undefined,

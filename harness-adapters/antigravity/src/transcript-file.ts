@@ -1,11 +1,14 @@
+import { existsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart } from "@vortex-of-ai/ai-law-contracts";
 import { checkNativeSessionId, limitHistory, limitToolFields, pageHistory, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
 import { defaultAntigravityDataDir } from "./location.js";
 
-export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigravityDataDir()) {
-  return join(dataDir, "brain", checkNativeSessionId(nativeSessionId), ".system_generated", "logs", "transcript.jsonl");
+export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigravityDataDir(), full?: boolean) {
+  const logs = join(dataDir, "brain", checkNativeSessionId(nativeSessionId), ".system_generated", "logs");
+  const fullFile = join(logs, "transcript_full.jsonl");
+  return (full ?? existsSync(fullFile)) ? fullFile : join(logs, "transcript.jsonl");
 }
 
 const MAX_TRANSCRIPT_RESPONSE_BYTES = 2 * 1024 * 1024;

@@ -36,6 +36,8 @@ function matchesTranscriptPayload(extracted: string, payload: string): boolean {
     && payload.startsWith(head) && payload.endsWith(tail);
 }
 
+type TranscriptCursor = { offset: number; full?: boolean };
+
 export class AntigravityDesktopSession implements HarnessSession {
   readonly id: string;
   readonly targetId = ANTIGRAVITY_TARGET_ID;
@@ -70,21 +72,23 @@ export class AntigravityDesktopSession implements HarnessSession {
     return conv?.state?.runState;
   }
 
-  private async transcriptOffset(conversationId: string): Promise<number> {
-    const result = await this.host.callBridge<{ content?: string; size?: number }>("conversation.transcript", {
+  private async transcriptCursor(conversationId: string): Promise<TranscriptCursor> {
+    const result = await this.host.callBridge<{ content?: string; size?: number; full?: boolean }>("conversation.transcript", {
       conversationId,
       dataDir: this.transcriptDir,
       statOnly: true,
     });
-    return typeof result.size === "number" ? result.size : Buffer.byteLength(result.content ?? "", "utf8");
+    return { offset: typeof result.size === "number" ? result.size : Buffer.byteLength(result.content ?? "", "utf8"), full: result.full };
   }
 
-  private readTranscript(conversationId: string, offset: number, timeoutMs?: number) {
-    return this.host.callBridge<{ content?: string; size?: number; start?: number; truncated?: boolean }>(
+  private async readTranscript(conversationId: string, offset: number, cursor: TranscriptCursor, timeoutMs?: number) {
+    const result = await this.host.callBridge<{ content?: string; size?: number; start?: number; truncated?: boolean; full?: boolean }>(
       "conversation.transcript",
-      { conversationId, dataDir: this.transcriptDir, offset },
+      { conversationId, dataDir: this.transcriptDir, offset, full: cursor.full },
       timeoutMs,
     );
+    cursor.full ??= result.full;
+    return result;
   }
 
   async status(): Promise<HarnessSessionStatus> {
@@ -115,11 +119,11 @@ export class AntigravityDesktopSession implements HarnessSession {
     this.activeTurn = true;
 
     try {
-      let beforeOffset = 0;
+      let cursor: TranscriptCursor = { offset: 0 };
       let conversationId = this._nativeSessionId;
       if (conversationId) {
         try {
-          beforeOffset = await this.transcriptOffset(conversationId);
+          cursor = await this.transcriptCursor(conversationId);
         } catch (error) {
           throw unavailable(error instanceof Error ? error.message : String(error), { code: "NOT_SENT" });
         }
@@ -166,6 +170,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       let idleSince: number | undefined;
       let confirmed = false;
       let latestReply: HarnessMessage | undefined;
+      const beforeOffset = cursor.offset;
       let streamOffset = beforeOffset;
       const streamed = new Map<string, string>();
       const pending: PendingToolCall[] = [];
@@ -203,7 +208,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         await delay(this.pollIntervalMs);
         if (this.closed) break;
         const rs = await this.runState(conversationId);
-        const live = await this.readTranscript(conversationId, streamOffset).catch(() => undefined);
+        const live = await this.readTranscript(conversationId, streamOffset, cursor).catch(() => undefined);
         stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset), Boolean(live?.truncated));
         if (live?.size !== undefined) streamOffset = live.size;
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
@@ -214,7 +219,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (rs === "RUN_STATE_IDLE") {
           idleSince ??= Date.now();
-          const appended = await this.readTranscript(conversationId, beforeOffset).catch(() => undefined);
+          const appended = await this.readTranscript(conversationId, beforeOffset, cursor).catch(() => undefined);
           if (appended?.content) {
             const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
             const inputIndex = messages.findIndex((message) => message.role === "user"
@@ -275,9 +280,9 @@ export class AntigravityDesktopSession implements HarnessSession {
     }
     if (this.closed || state !== "RUN_STATE_RUNNING") return ended;
 
-    let beforeOffset: number;
+    let cursor: TranscriptCursor;
     try {
-      beforeOffset = await this.transcriptOffset(conversationId);
+      cursor = await this.transcriptCursor(conversationId);
     } catch {
       return this.closed ? ended : unknown;
     }
@@ -300,11 +305,12 @@ export class AntigravityDesktopSession implements HarnessSession {
     }
 
     const deadline = Date.now() + 5_000;
+    const beforeOffset = cursor.offset;
     while (!this.closed) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       options.signal?.throwIfAborted();
-      const appended = await this.readTranscript(conversationId, beforeOffset, remaining).catch(() => undefined);
+      const appended = await this.readTranscript(conversationId, beforeOffset, cursor, remaining).catch(() => undefined);
       if (appended?.content) {
         const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
         if (messages.some((message) => message.role === "user"
