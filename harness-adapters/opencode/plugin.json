@@ -18,7 +18,6 @@
         "adapter.location.resolve",
         "adapter.login.share",
         "adapter.login.status",
-        "adapter.auth.status",
         "adapter.auth.start",
         "adapter.auth.cancel",
         "adapter.auth.logout",

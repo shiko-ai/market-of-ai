@@ -7,7 +7,7 @@ import {
   type HarnessLocation,
   type HarnessLocationOptions,
   type HarnessLoginShareOptions,
-  type HarnessAuthStatusResult,
+  type HarnessLoginStatus,
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
@@ -138,7 +138,7 @@ function parseJsonObject(output: string): Record<string, unknown> | null {
 export async function claudeLoginStatus({
   installation,
   environment,
-}: HarnessLoginStatusOptions): Promise<HarnessAuthStatusResult> {
+}: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") {
     throw invalidArgument("Expected a login environment.");
   }
