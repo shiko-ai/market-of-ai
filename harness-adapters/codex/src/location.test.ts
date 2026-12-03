@@ -199,3 +199,102 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.deepEqual([recovered.startsWith(userConfig), recovered.includes('[mcp_servers."shiko-group-chat"]'),
     recovered.includes('[mcp_servers."shiko-secretary"]')], [true, true, false]);
 });
+
+test("Codex resume syncs explicit effective config permissions and preserves thread defaults when unset", { timeout: 8_000 }, async (t) => {
+  const root = await temporary(t);
+  const modeFile = join(root, "config-mode.json");
+  const entryPath = await appServer(root, `
+let resumedParams = null;
+const target = { threadId: "thread", turnId: "turn" };
+read((msg) => {
+  if (msg.method === "thread/read") return reply(msg, { thread: { id: msg.params.threadId, turns: [] } });
+  if (msg.method === "config/read") {
+    const mode = JSON.parse(fs.readFileSync(${JSON.stringify(modeFile)}, "utf8"));
+    if (mode.error) return send({ id: msg.id, error: { code: -32601, message: "Method not found" } });
+    return reply(msg, { config: mode.config, ...(mode.layers ? { layers: mode.layers } : {}) });
+  }
+  if (msg.method === "thread/resume") {
+    resumedParams = msg.params;
+    return reply(msg, { thread: { id: msg.params.threadId } });
+  }
+  if (msg.method === "turn/start") {
+    reply(msg, { turn: { id: "turn", status: "inProgress" } });
+    notify("item/agentMessage/delta", { ...target, delta: JSON.stringify(resumedParams) });
+    notify("turn/completed", { ...target, turn: { id: "turn", status: "completed" } });
+  }
+});
+`);
+  const session = await new CodexAdapter().openSession({
+    entryPath, cwd: root, action: "resume", nativeSessionId: "thread",
+    environment: { configDir: join(root, "config") },
+  });
+  t.after(() => session.close());
+
+  await writeFile(modeFile, JSON.stringify({ config: { approval_policy: "never", sandbox_mode: "danger-full-access" } }));
+  const synced = JSON.parse((await session.send("turn 1")).text ?? "{}");
+  assert.equal(synced.approvalPolicy, "never");
+  assert.equal(synced.sandbox, "danger-full-access");
+
+  await writeFile(modeFile, JSON.stringify({ config: { approval_policy: null, sandbox_mode: null } }));
+  const inherited = JSON.parse((await session.send("turn 2")).text ?? "{}");
+  assert.equal("approvalPolicy" in inherited, false);
+  assert.equal("sandbox" in inherited, false);
+
+  await writeFile(modeFile, JSON.stringify({ error: true }));
+  const fallback = JSON.parse((await session.send("turn 3")).text ?? "{}");
+  assert.equal("approvalPolicy" in fallback, false);
+  assert.equal("sandbox" in fallback, false);
+
+  // Project default_permissions=":read-only" beats global sandbox_mode="workspace-write".
+  await writeFile(modeFile, JSON.stringify({
+    config: { approval_policy: "on-request", sandbox_mode: "workspace-write", default_permissions: ":read-only" },
+    layers: [
+      { name: { type: "project" }, config: { default_permissions: ":read-only" } },
+      { name: { type: "user" }, config: { sandbox_mode: "workspace-write" } },
+    ],
+  }));
+  const namedWins = JSON.parse((await session.send("turn 4")).text ?? "{}");
+  assert.equal(namedWins.approvalPolicy, "on-request");
+  assert.equal("sandbox" in namedWins, false);
+
+  // Higher-precedence project sandbox_mode beats lower-precedence global default_permissions.
+  await writeFile(modeFile, JSON.stringify({
+    config: { sandbox_mode: "danger-full-access", default_permissions: ":read-only" },
+    layers: [
+      { name: { type: "project" }, config: { sandbox_mode: "danger-full-access" } },
+      { name: { type: "user" }, config: { default_permissions: ":read-only" } },
+    ],
+  }));
+  const projectSandboxWins = JSON.parse((await session.send("turn 5")).text ?? "{}");
+  assert.equal(projectSandboxWins.sandbox, "danger-full-access");
+
+  // Same-layer default_permissions wins over sandbox_mode; granular approval_policy merges into config.approval_policy.
+  const granularPolicy = {
+    granular: { sandbox_approval: true, rules: true, skill_approval: false, request_permissions: false, mcp_elicitations: false },
+  };
+  await writeFile(modeFile, JSON.stringify({
+    config: {
+      approval_policy: granularPolicy,
+      sandbox_mode: "workspace-write",
+      default_permissions: ":read-only",
+    },
+    layers: [
+      { name: { type: "project" }, config: { sandbox_mode: "workspace-write", default_permissions: ":read-only" } },
+    ],
+  }));
+  const granularAndSameLayer = JSON.parse((await session.send("turn 6")).text ?? "{}");
+  assert.equal("approvalPolicy" in granularAndSameLayer, false);
+  assert.deepEqual(granularAndSameLayer.config?.approval_policy, granularPolicy);
+  assert.equal("sandbox" in granularAndSameLayer, false);
+
+  // Disabled layers (e.g. untrusted project) must be skipped so user layer wins.
+  await writeFile(modeFile, JSON.stringify({
+    config: { sandbox_mode: "read-only" },
+    layers: [
+      { name: { type: "project" }, disabledReason: "untrusted project", config: { sandbox_mode: "workspace-write" } },
+      { name: { type: "user" }, config: { sandbox_mode: "read-only" } },
+    ],
+  }));
+  const disabledSkipped = JSON.parse((await session.send("turn 7")).text ?? "{}");
+  assert.equal(disabledSkipped.sandbox, "read-only");
+});

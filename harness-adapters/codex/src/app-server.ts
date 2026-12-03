@@ -17,6 +17,8 @@ export function isActiveWriterError(error: unknown): boolean {
   return /already has an active writer/i.test(msg);
 }
 
+export const CODEX_EXPERIMENTAL_API = false;
+
 export interface AppServerConn {
   child: ChildProcess;
   peer: JsonRpcPeer;
@@ -55,7 +57,7 @@ export async function spawnCodexAppServer(params: {
   try {
     await peer.call("initialize", {
       clientInfo: { name: "vortex-of-ai", title: "Vortex of AI", version: "0.1.0" },
-      capabilities: { experimentalApi: false },
+      capabilities: { experimentalApi: CODEX_EXPERIMENTAL_API },
     });
     peer.notify("initialized", {});
     return { child, peer };

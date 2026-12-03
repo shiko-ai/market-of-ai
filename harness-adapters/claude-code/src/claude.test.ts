@@ -201,3 +201,155 @@ read((msg) => {
   assert.equal((await stopped).error, "Turn interrupted.");
   assert.equal((await session.send("next")).text, "fresh");
 });
+
+test("Claude loads project settings, resolves git/worktree/BOM modes safely, and handles empty MCP", async (t) => {
+  const root = await temporary(t), cwd = join(root, "work"), configDir = join(root, "config");
+  const entryPath = join(root, "claude");
+  await Promise.all([mkdir(join(cwd, ".claude"), { recursive: true }), mkdir(configDir, { recursive: true })]);
+  const adapter = new ClaudeCodeAdapter();
+  const launchArgs = async (overrides: Partial<Parameters<typeof adapter.prepareLaunch>[0]> = {}) => (await adapter.prepareLaunch({
+    entryPath, cwd, action: "resume", nativeSessionId: "session-1", environment: { configDir }, ...overrides,
+  })).args;
+
+  // 1. No configured mode -> acceptEdits fallback + user,project,local; explicit empty mcpServers -> --strict-mcp-config.
+  const defaultArgs = await launchArgs({ mcpServers: [] });
+  assert.equal(defaultArgs[defaultArgs.indexOf("--setting-sources") + 1], "user,project,local");
+  assert.equal(defaultArgs[defaultArgs.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(defaultArgs.includes("--strict-mcp-config"), true);
+
+  // 2. Valid project mode (dontAsk) -> omit --permission-mode.
+  await writeFile(join(cwd, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "dontAsk" } }));
+  assert.equal((await launchArgs()).includes("--permission-mode"), false);
+
+  // 3. Project auto / bypassPermissions / typo -> do not leave unguarded; fall back to acceptEdits.
+  for (const invalidProjectMode of ["auto", "bypassPermissions", "acceptEditz"]) {
+    await writeFile(join(cwd, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: invalidProjectMode } }));
+    const args = await launchArgs();
+    assert.equal(args[args.indexOf("--permission-mode") + 1], "acceptEdits", invalidProjectMode);
+  }
+
+  // 4. User=plan + local=bypassPermissions -> pin --permission-mode plan (safe across Claude 2.1.185 and 2.1.333).
+  await rm(join(cwd, ".claude", "settings.json"));
+  await writeFile(join(configDir, "settings.json"), "\uFEFF" + JSON.stringify({ permissions: { defaultMode: "plan" } }));
+  assert.equal((await launchArgs()).includes("--permission-mode"), false);
+  await writeFile(join(cwd, ".claude", "settings.local.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+  const pinnedArgs = await launchArgs();
+  assert.equal(pinnedArgs[pinnedArgs.indexOf("--permission-mode") + 1], "plan");
+
+  // 5. User=bypassPermissions / auto without escalating local/project override -> omit --permission-mode; typo -> acceptEdits.
+  await rm(join(cwd, ".claude", "settings.local.json"));
+  await writeFile(join(configDir, "settings.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+  assert.equal((await launchArgs()).includes("--permission-mode"), false);
+  await writeFile(join(configDir, "settings.json"), JSON.stringify({ permissions: { defaultMode: "auto" } }));
+  assert.equal((await launchArgs()).includes("--permission-mode"), false);
+  await writeFile(join(configDir, "settings.json"), JSON.stringify({ permissions: { defaultMode: "bogusMode" } }));
+  assert.equal((await launchArgs())[defaultArgs.indexOf("--permission-mode") + 1], "acceptEdits");
+
+  // 6. Git subdir and linked worktree inherit repo/main checkout .claude/settings.local.json (plan).
+  await rm(join(configDir, "settings.json"));
+  const repo = join(root, "repo"), sub = join(repo, "packages", "app"), wt = join(root, "wt"), wtSub = join(wt, "sub");
+  await Promise.all([
+    mkdir(join(repo, ".git", "worktrees", "wt"), { recursive: true }),
+    mkdir(join(repo, ".claude"), { recursive: true }),
+    mkdir(sub, { recursive: true }),
+    mkdir(wtSub, { recursive: true }),
+  ]);
+  await writeFile(join(repo, ".git", "worktrees", "wt", "commondir"), "../..\n");
+  await writeFile(join(wt, ".git"), `gitdir: ${join(repo, ".git", "worktrees", "wt")}\n`);
+  await writeFile(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+  await mkdir(join(sub, ".claude"), { recursive: true });
+  await writeFile(join(sub, ".claude", "settings.local.json"), JSON.stringify({ permissions: { defaultMode: "auto" } }));
+  assert.equal((await launchArgs({ cwd: sub })).includes("--permission-mode"), false);
+  assert.equal((await launchArgs({ cwd: wtSub })).includes("--permission-mode"), false);
+  // Subdir local bypassPermissions with repo root plan -> pin plan so Claude 2.1.185 does not escalate.
+  await writeFile(join(sub, ".claude", "settings.local.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+  const pinnedSubArgs = await launchArgs({ cwd: sub });
+  assert.equal(pinnedSubArgs[pinnedSubArgs.indexOf("--permission-mode") + 1], "plan");
+  await rm(join(sub, ".claude", "settings.local.json"));
+  await writeFile(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { defaultMode: "manual" } }));
+  assert.equal((await launchArgs({ cwd: sub })).includes("--permission-mode"), false);
+  // Repo root shared settings.json is not loaded when launched from a subdir -> keep acceptEdits fallback.
+  await rm(join(repo, ".claude", "settings.local.json"));
+  await writeFile(join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+  const subSharedArgs = await launchArgs({ cwd: sub });
+  assert.equal(subSharedArgs[subSharedArgs.indexOf("--permission-mode") + 1], "acceptEdits");
+  // User=manual + invalid project mode -> map CLI flag to "default" (2.1.185 rejects --permission-mode manual).
+  await writeFile(join(configDir, "settings.json"), JSON.stringify({ permissions: { defaultMode: "manual" } }));
+  await writeFile(join(sub, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "bogus" } }));
+  const manualFallbackArgs = await launchArgs({ cwd: sub });
+  assert.equal(manualFallbackArgs[manualFallbackArgs.indexOf("--permission-mode") + 1], "default");
+});
+
+test("Claude uses the explicit gateway for launch plans and live sessions", async (t) => {
+  const root = await temporary(t), cwd = join(root, "work"), configDir = join(root, "config");
+  await mkdir(cwd);
+  const adapter = new ClaudeCodeAdapter();
+  const entryPath = join(root, "claude");
+  const environment = { configDir, env: {
+    CLAUDE_CODE_USE_BEDROCK: "1",
+    CLAUDE_CODE_USE_POWERSHELL_TOOL: "1",
+    ANTHROPIC_BASE_URL: "https://native.example.invalid",
+    ANTHROPIC_API_KEY: "native-key",
+    ANTHROPIC_AUTH_TOKEN: "native-bearer",
+    CLAUDE_CODE_OAUTH_TOKEN: "native-oauth",
+  } };
+  const nativePlan = await adapter.prepareLaunch({ entryPath, cwd, action: "new", environment });
+  assert.equal(nativePlan.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST, undefined);
+  for (const [key, value] of Object.entries(environment.env)) assert.equal(nativePlan.env[key], value);
+
+  // Both gateway entry points use host-managed routing and keep credentials out of the command line.
+  const modelEndpoint = { baseUrl: "http://127.0.0.1:4321", apiKey: "gw-secret-key" };
+  const gwPlan = await adapter.prepareLaunch({
+    entryPath, cwd, action: "new", environment, modelEndpoint,
+  });
+  assert.equal(gwPlan.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST, "1");
+  assert.equal(gwPlan.env.ANTHROPIC_BASE_URL, modelEndpoint.baseUrl);
+  assert.equal(gwPlan.env.ANTHROPIC_API_KEY, modelEndpoint.apiKey);
+  assert.equal(gwPlan.env.ANTHROPIC_AUTH_TOKEN, undefined);
+  assert.equal(gwPlan.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  assert.equal(gwPlan.env.CLAUDE_CODE_USE_BEDROCK, undefined);
+  assert.equal(gwPlan.env.CLAUDE_CODE_USE_POWERSHELL_TOOL, "1");
+  assert.ok(!gwPlan.args.join(" ").includes(modelEndpoint.apiKey));
+  const inlineSettings = JSON.parse(gwPlan.args[gwPlan.args.indexOf("--settings") + 1] ?? "{}") as { env?: Record<string, string> };
+  assert.deepEqual(inlineSettings, { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:4321", ANTHROPIC_AUTH_TOKEN: "" } });
+
+  // Live sessions also retain the private settings file used by earlier CLI versions.
+  const gwBin = await fakeClaude(root, `
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const settingsPath = args[args.indexOf("--settings") + 1];
+const strict = args.includes("--strict-mcp-config");
+emit({ type: "system", subtype: "init", session_id: "gw-sess" });
+read((msg) => {
+  const payload = {
+    settingsPath, strict, settings: JSON.parse(fs.readFileSync(settingsPath, "utf8")),
+    hostManaged: process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST,
+    hostKey: process.env.ANTHROPIC_API_KEY === "gw-secret-key",
+    otherRoute: Boolean(process.env.CLAUDE_CODE_USE_BEDROCK || process.env.ANTHROPIC_AUTH_TOKEN || process.env.CLAUDE_CODE_OAUTH_TOKEN),
+  };
+  result([msg.uuid], { result: JSON.stringify(payload) });
+});
+`);
+  const gwSession = await adapter.openSession({
+    entryPath: gwBin,
+    cwd,
+    action: "new",
+    environment,
+    mcpServers: [],
+    modelEndpoint,
+  });
+  t.after(() => gwSession.close());
+  const gwTurn = await gwSession.send("check gateway");
+  const gwInfo = JSON.parse(gwTurn.text ?? "{}") as {
+    settingsPath: string; strict: boolean; settings: { env: Record<string, string> };
+    hostManaged?: string; hostKey: boolean; otherRoute: boolean;
+  };
+  assert.equal(gwInfo.hostManaged, "1");
+  assert.equal(gwInfo.hostKey, true);
+  assert.equal(gwInfo.otherRoute, false);
+  assert.equal(gwInfo.strict, true);
+  assert.equal((await lstat(gwInfo.settingsPath)).mode & 0o777, 0o600);
+  assert.deepEqual(gwInfo.settings, {
+    env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:4321", ANTHROPIC_API_KEY: "gw-secret-key", ANTHROPIC_AUTH_TOKEN: "" },
+  });
+});
