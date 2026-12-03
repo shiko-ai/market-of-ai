@@ -25,6 +25,7 @@ import {
   type HarnessSteerResult,
   type HarnessTurnEvent,
   type HarnessTurnResult,
+  type HarnessTuiConnection,
 } from "@vortex-of-ai/ai-law-contracts";
 import { stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { OPENCODE_TARGET_ID } from "./location.js";
@@ -61,6 +62,8 @@ export class OpenCodeHttpSession implements HarnessSession {
 
   private readonly child: ChildProcess;
   private readonly baseUrl: string;
+  private readonly username: string;
+  private readonly password: string;
   private readonly authHeader: string;
   private readonly requestTimeoutMs: number;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
@@ -85,6 +88,8 @@ export class OpenCodeHttpSession implements HarnessSession {
     this.id = `opencode-${randomUUID()}`;
     this.child = params.child;
     this.baseUrl = params.baseUrl;
+    this.username = params.username;
+    this.password = params.password;
     this.authHeader = `Basic ${Buffer.from(`${params.username}:${params.password}`, "utf8").toString("base64")}`;
     this.nativeSessionId = params.nativeSessionId;
     this.requestTimeoutMs = params.requestTimeoutMs;
@@ -105,6 +110,13 @@ export class OpenCodeHttpSession implements HarnessSession {
         reason: `OpenCode server exited (code=${String(code)}, signal=${String(signal)})`,
       });
     });
+  }
+
+  tuiConnection(): HarnessTuiConnection | null {
+    if (this.closed || this.child.exitCode !== null || this.child.signalCode !== null) return null;
+    return { mode: "attach", url: this.baseUrl, env: {
+      OPENCODE_SERVER_USERNAME: this.username, OPENCODE_SERVER_PASSWORD: this.password,
+    } };
   }
 
   async request<T = unknown>(
