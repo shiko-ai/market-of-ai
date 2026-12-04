@@ -195,13 +195,20 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
   const qrStatus = await fQr.get();
   assert.equal(qrStatus.state, "connecting");
   assert.deepEqual(qrStatus.authFlow?.qr, qrMatrix("qr-1"));
-  const f405 = await fixture(t, (e) => setImmediate(() => e.onDisconnected("lost", { statusCode: 405, message: "Connection Failure" })));
-  await assert.rejects(f405.call("channel.auth.action", { action: "startQr" }), /405/);
-  assert.deepEqual([(await f405.get()).state, /405/.test((await f405.get()).lastError ?? "")], ["error", true]);
-  const conn = new WhatsAppConnection({ async connect() {
-    return { requestPairingCode: async () => "", sendText: async () => "", logout: async () => undefined, close: async () => { closed += 1; } };
-  } }, store, { enabled: () => false, changed() {}, linked: async () => undefined, message: async () => undefined }, 40);
-  t.after(() => conn.dispose());
-  await assert.rejects(conn.link({ kind: "qr" }), /超时/);
-  assert.deepEqual([conn.state, closed, /超时/.test(conn.lastError ?? "")], ["error", 1, true]);
+  for (const [reason, code, state] of [["lost", 405, "error"], ["loggedOut", 401, "stopped"], ["invalidAuth", 401, "stopped"]] as const) {
+    const failed = await fixture(t, ev => setImmediate(() => ev.onDisconnected(reason, { statusCode: code, message: "Connection Failure" })));
+    await assert.rejects(failed.call("channel.auth.action", { action: "startQr" }), new RegExp(String(code)));
+    const status = await failed.get();
+    assert.deepEqual([status.state, status.lastError?.includes(String(code))], [state, true]);
+  }
+  for (const stallConnect of [true, false]) {
+    const conn = new WhatsAppConnection({ async connect(_store, _events, signal) {
+      if (stallConnect) await delay(120, undefined, { signal });
+      const close = async () => { closed += 1; await new Promise<void>(() => {}); };
+      return { requestPairingCode: async () => "", sendText: async () => "", logout: async () => undefined, close };
+    } }, store, { enabled: () => false, changed() {}, linked: async () => undefined, message: async () => undefined }, 40);
+    t.after(() => conn.dispose());
+    await Promise.all([assert.rejects(conn.link({ kind: "qr" }), /超时/), delay(60)]);
+    assert.deepEqual([conn.state, closed, /超时/.test(conn.lastError ?? "")], ["error", stallConnect ? 0 : 1, true]);
+  }
 });

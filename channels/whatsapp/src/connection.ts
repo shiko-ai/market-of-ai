@@ -57,27 +57,24 @@ export class WhatsAppConnection {
   async link(request: LinkRequest): Promise<void> {
     const attempt = this.open({ request, linking: true });
     const signal = attempt.controller.signal;
+    const timeout = request.kind === "qr" ? new AbortController() : undefined;
+    const timer = timeout && setTimeout(() => timeout.abort(unavailable("获取 WhatsApp 二维码超时，请检查网络或代理设置后重试。")), this.qrTimeoutMs);
+    timer?.unref?.();
+    const active = timeout ? AbortSignal.any([signal, timeout.signal]) : signal;
     try {
-      const session = await abortable(attempt.session, signal);
-      if (request.kind === "qr") {
-        const timeout = new AbortController();
-        const timer = setTimeout(() => timeout.abort(unavailable("获取 WhatsApp 二维码超时，请检查网络或代理设置后重试。")), this.qrTimeoutMs);
-        try {
-          await abortable(attempt.firstQr, AbortSignal.any([signal, timeout.signal]));
-        } finally {
-          clearTimeout(timer);
-        }
-        return;
-      }
+      const session = await abortable(attempt.session, active);
+      if (request.kind === "qr") return await abortable(attempt.firstQr, active);
       const pairingCode = await abortable(session.requestPairingCode(request.phoneNumber), signal);
       if (this.state === "connected" || this.accountJid) return;
       this.linkChallenge = { ...request, pairingCode, updatedAt: new Date().toISOString() };
       this.hooks.changed();
     } catch (error) {
       const detailMessage = error instanceof Error && error.message ? error.message : undefined;
-      if (!signal.aborted) await this.disconnected(attempt, "lost", detailMessage ? { message: detailMessage } : undefined);
+      if (!signal.aborted) void this.disconnected(attempt, "lost", detailMessage ? { message: detailMessage } : undefined);
       if (isVortexError(error)) throw error;
       throw unavailable(this.lastError ?? detailMessage ?? "暂时无法获取 WhatsApp 设备关联信息，请重试。");
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -191,7 +188,7 @@ export class WhatsAppConnection {
     const codeSuffix = detail?.statusCode !== undefined
       ? `（状态码 ${detail.statusCode}${detail.message ? `：${detail.message}` : ""}）` : "";
     if (reason === "restricted") return `设备协议不兼容或账号受限${codeSuffix}，请重新关联。`;
-    if (reason === "loggedOut" || reason === "invalidAuth") return AUTH_RELINK_NOTICE;
+    if (reason === "loggedOut" || reason === "invalidAuth") return AUTH_RELINK_NOTICE + codeSuffix;
     if (detail?.statusCode !== undefined) return `WhatsApp 连接被拒绝${codeSuffix}，请检查网络或代理后重试。`;
     if (detail?.message) return detail.message;
     return "WhatsApp 设备关联未完成，请重试。";
@@ -213,7 +210,7 @@ export class WhatsAppConnection {
       if (reason === "loggedOut") {
         void this.auth.clear().catch(() => this.update("stopped", "无法清除本机认证状态，请重试登出。"));
       }
-      this.update("stopped", AUTH_RELINK_NOTICE);
+      this.update("stopped", errorMessage);
     } else if (attempt.temporary) {
       this.update("stopped", "WhatsApp 连接中断，测试消息暂未送达。");
     } else if (shouldRetry) {
