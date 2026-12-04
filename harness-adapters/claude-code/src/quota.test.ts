@@ -13,31 +13,32 @@ import { ClaudeStreamSession } from "./session.js";
 import { ClaudeTurnStream } from "./transcript.js";
 
 const now = Date.UTC(2026, 0, 1);
+const monthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly, resets in 5d 17h)";
 const limit = (rateLimitType: string, status: string, utilization?: number, resetsAt?: number) =>
   ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType, utilization, resetsAt } });
 
 test("Claude merges native windows and expires structured rejections independently of healthy windows", () => {
-  const tracker = new ClaudeQuotaTracker(), cooldown = now + 60_000;
+  const tracker = new ClaudeQuotaTracker(), cooldown = now + 60_000, nextFrame = now + 1_000;
   const weeklyReset = now + 7 * 86_400_000, blockedUntil = now + 4 * 3_600_000;
-  const limits = { five_hour: { utilization: 0.425, resets_at: cooldown }, seven_day: { utilization: 35 } };
+  const limits = { five_hour: { utilization: 0.425, resets_at: cooldown },
+    seven_day: { status: "allowed_warning", utilization: 35, resets_at: weeklyReset } };
   for (const [frame, at, state, deadline, usage] of [
     [{ rate_limit_info: { status: "allowed", utilization: 0.85 } }, now, "low", undefined, ["rate-limit:85"]],
-    [{ rate_limits: limits }, now, "ok", cooldown, ["5h:42.5", "7d:35"]],
-    [limit("seven_day", "allowed_warning", 0.35, weeklyReset), now, "low", weeklyReset, ["5h:42.5", "7d:35"]],
+    [{ rate_limits: limits }, now, "low", weeklyReset, ["5h:42.5", "7d:35"]],
+    [limit("seven_day", "allowed", 0.35, weeklyReset), now, "ok", cooldown, ["5h:42.5", "7d:35"]],
     [limit("five_hour", "rejected"), now, "exhausted", cooldown, ["5h:100", "7d:35"]],
+    [{ status: "rejected", resets_at: blockedUntil }, nextFrame, "exhausted", blockedUntil, ["5h:100", "7d:35"]],
+    ["HTTP 429", nextFrame, "exhausted", blockedUntil, ["5h:100", "7d:35"]],
+    ["HTTP 429", nextFrame, null, undefined, undefined],
     [limit("seven_day", "allowed", 0.35, weeklyReset), cooldown, "ok", weeklyReset, ["7d:35"]],
-    [{ status: "rejected", resets_at: blockedUntil }, cooldown, "exhausted", blockedUntil, ["7d:35"]],
+    ["HTTP 429", blockedUntil, "exhausted", blockedUntil + 60_000, ["7d:35"]],
   ] as const) {
-    const quota = tracker.consumeRateLimitEvent(frame, at);
-    assert.deepEqual([quota?.state, quota?.resetsAt, quota?.windows?.map(window => `${window.key}:${window.usedPercent}`)],
+    const quota = typeof frame === "string" ? tracker.consumeRateLimitError({}, frame, at) : tracker.consumeRateLimitEvent(frame, at);
+    assert.deepEqual([quota && quota.state, quota?.resetsAt, quota?.windows?.map(window => `${window.key}:${window.usedPercent}`)],
       [state, deadline === undefined ? undefined : new Date(deadline).toISOString(), usage]);
   }
-  for (const [at, deadline] of [[cooldown, blockedUntil], [cooldown, null], [blockedUntil, blockedUntil + 60_000]] as const)
-    assert.equal(tracker.consumeRateLimitError({}, "HTTP 429", at)?.resetsAt ?? null, deadline === null ? null : new Date(deadline).toISOString());
   assert.equal(tracker.consumeRateLimitError({ error: "overloaded" }, "HTTP 529", now), null);
 });
-
-const monthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly, resets in 5d 17h)";
 
 test("Claude reports the actual upstream reason and uses a finite cooldown", () => {
   for (const [message, cooldown] of [

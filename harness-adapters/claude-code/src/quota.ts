@@ -112,7 +112,10 @@ export class ClaudeQuotaTracker {
       : unassignedStatus === "allowed_warning" || low.length ? "low" : "ok";
     const stateReset = windowReset(state === "exhausted" ? exhausted : low);
     const rejectionReset = rejected && state === "exhausted"
-      ? futureReset(stateReset, nowMs) ?? futureReset(eventReset, nowMs) ?? fallbackReset : undefined;
+      ? (unassignedStatus === "rejected"
+        ? futureReset(eventReset, nowMs) ?? futureReset(stateReset, nowMs)
+        : futureReset(stateReset, nowMs) ?? futureReset(eventReset, nowMs)) ?? fallbackReset
+      : undefined;
     if (rejectionReset) this.rejection = { resetsAt: rejectionReset };
     const resetsAt = rejectionReset ?? stateReset ?? windowReset(windows) ?? (windows.length ? undefined : eventReset);
     return { state, source: "harness-event", checkedAt: new Date(nowMs).toISOString(),
