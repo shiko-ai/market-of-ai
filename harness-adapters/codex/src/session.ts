@@ -13,6 +13,7 @@ import {
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
   type HarnessLaunchPlan,
+  type HarnessQuotaUpdate,
   type HarnessSendOptions,
   type HarnessSession,
   type HarnessSessionMetrics,
@@ -34,6 +35,7 @@ import {
 } from "./app-server.js";
 import { queueCodexMessage, readQueuedTurn } from "./desktop-queue.js";
 import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
+import { parseCodexRateLimits, readCodexOfflineQuota } from "./quota.js";
 
 const TERMINAL_TURN_STATUSES = new Set(["completed", "failed", "interrupted"]);
 const METRICS_THROTTLE_MS = 500;
@@ -115,6 +117,7 @@ export class CodexAppServerSession implements HarnessSession {
 
   private conn: AppServerConn | null;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
+  private readonly quotaListeners = new Set<(quota: HarnessQuotaUpdate) => void>();
   private readonly launch: HarnessLaunchPlan;
   private readonly threadSettings: Record<string, unknown>;
   private readonly configuredMcpServers: ReadonlySet<string>;
@@ -135,6 +138,7 @@ export class CodexAppServerSession implements HarnessSession {
   private threadState: "idle" | "error" = "idle";
   private threadErrorReason?: string;
   private closed = false;
+  private turnSawQuota = false;
   private servedModel?: string;
   private nativeContextWindow?: number;
   private lastMetrics?: HarnessSessionMetrics;
@@ -270,7 +274,11 @@ export class CodexAppServerSession implements HarnessSession {
     conn.peer.onAnyNotification((method, payload) => {
       if (this.conn === conn) handleTurnNotification(method, payload, this.nativeSessionId, this.pendingTurn,
         event => this.emit(event), (status, detail) => this.finishTurn(status, detail), () => this.interrupt(),
-        params => this.handleTokenUsage(params), model => this.handleModelRerouted(model));
+        params => this.handleTokenUsage(params), model => this.handleModelRerouted(model), params => {
+          if (this.isGateway) return;
+          const quota = parseCodexRateLimits(params);
+          if (quota) this.emitQuota(quota);
+        });
     });
     conn.child.once("exit", (code, signal) => {
       if (conn.releasing) return;
@@ -360,6 +368,16 @@ export class CodexAppServerSession implements HarnessSession {
     };
   }
 
+  async readQuota(): Promise<HarnessQuotaUpdate | null> {
+    const conn = this.conn;
+    if (this.closed || this.isGateway || !conn || conn.peer.isClosed || conn.child.exitCode !== null) return null;
+    const raw = await conn.peer.call("account/rateLimits/read", {}).catch(() => null);
+    if (this.closed || this.conn !== conn) return null;
+    const quota = parseCodexRateLimits(raw, undefined, "adapter-query");
+    if (quota) this.emitQuota(quota);
+    return quota;
+  }
+
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
     options.signal?.throwIfAborted();
     const trimmed = text.trim();
@@ -372,10 +390,12 @@ export class CodexAppServerSession implements HarnessSession {
     }
 
     this.pendingAcquiringInterrupt = false;
+    this.turnSawQuota = false;
     const messageId = options.messageId ?? randomUUID();
     const acquiring = this.acquireForTurn();
     this.acquiringConn = acquiring;
     let acquired: AppServerConn | undefined;
+    let settled = false;
     try {
       const conn = await acquiring;
       acquired = conn;
@@ -388,7 +408,9 @@ export class CodexAppServerSession implements HarnessSession {
             { code: "GATEWAY_DESKTOP_CONFLICT" },
           );
         }
-        return await this.sendViaQueue(conn.peer, trimmed, messageId, options);
+        const result = await this.sendViaQueue(conn.peer, trimmed, messageId, options);
+        settled = true;
+        return result;
       }
       const input = [{ type: "text", text: trimmed }];
 
@@ -448,6 +470,7 @@ export class CodexAppServerSession implements HarnessSession {
       };
       try {
         const [, result] = await Promise.all([start(), turnPromise]);
+        settled = true;
         return result;
       } catch (error) {
         if (this.pendingTurn === pending) {
@@ -463,7 +486,13 @@ export class CodexAppServerSession implements HarnessSession {
         this.pendingAcquiringInterrupt = false;
       }
       // Release app-server immediately when idle so Codex Desktop never sees "This is open in another app".
+      const shouldReadQuota = settled && !this.isGateway && !this.turnSawQuota && !this.closed;
       if (acquired) await this.releaseConn(acquired);
+      if (shouldReadQuota && !this.closed) {
+        const quota = await readCodexOfflineQuota({ environment: { env: this.launch.env }, nativeSessionId: this.nativeSessionId })
+          .catch(() => null);
+        if (quota && !this.closed) this.emitQuota(quota);
+      }
     }
   }
 
@@ -570,6 +599,18 @@ export class CodexAppServerSession implements HarnessSession {
   onEvent(listener: (event: HarnessTurnEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  onQuota(listener: (quota: HarnessQuotaUpdate) => void): () => void {
+    this.quotaListeners.add(listener);
+    return () => { this.quotaListeners.delete(listener); };
+  }
+
+  private emitQuota(quota: HarnessQuotaUpdate): void {
+    this.turnSawQuota = true;
+    for (const listener of this.quotaListeners) {
+      try { listener(quota); } catch {}
+    }
   }
 
   private async sendViaQueue(

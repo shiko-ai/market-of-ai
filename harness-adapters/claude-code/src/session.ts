@@ -10,6 +10,7 @@ import {
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
+  type HarnessQuotaUpdate,
   type HarnessSendOptions,
   type HarnessSession,
   type HarnessSessionMetrics,
@@ -22,6 +23,7 @@ import {
 import { SerialQueue, stopOwned, type LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { buildSessionMetrics, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
+import { ClaudeQuotaTracker } from "./quota.js";
 import {
   ClaudeTurnStream,
   asRecord,
@@ -79,7 +81,10 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly configDir: string;
   private readonly tempDir: string;
   private readonly historyDir?: string;
+  private readonly isGateway: boolean;
+  private readonly quota = new ClaudeQuotaTracker();
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
+  private readonly quotaListeners = new Set<(quota: HarnessQuotaUpdate) => void>();
   private readonly turnStream = new ClaudeTurnStream(
     (event) => {
       if (event.type === "tool-update") (this.pendingTurn ?? this.followUp).turnSawTool = true;
@@ -115,6 +120,7 @@ export class ClaudeStreamSession implements HarnessSession {
     configDir: string;
     tempDir: string;
     historyDir?: string;
+    isGateway?: boolean;
   }) {
     this.id = `claude-${randomUUID()}`;
     this.child = params.child;
@@ -123,6 +129,7 @@ export class ClaudeStreamSession implements HarnessSession {
     this.configDir = params.configDir;
     this.tempDir = params.tempDir;
     this.historyDir = params.historyDir;
+    this.isGateway = params.isGateway ?? false;
 
     this.transport.onMessage((raw) => this.handleMessage(raw));
     this.transport.onClose((error) => {
@@ -259,6 +266,7 @@ export class ClaudeStreamSession implements HarnessSession {
     }
 
     const messageId = options.messageId ?? randomUUID();
+    this.quota.resetTurn();
     const result = await new Promise<HarnessTurnResult>((resolveTurn, rejectTurn) => {
       const pending: PendingTurn = {
         messageId,
@@ -383,6 +391,17 @@ export class ClaudeStreamSession implements HarnessSession {
     return () => this.listeners.delete(listener);
   }
 
+  onQuota(listener: (quota: HarnessQuotaUpdate) => void): () => void {
+    this.quotaListeners.add(listener);
+    return () => { this.quotaListeners.delete(listener); };
+  }
+
+  private emitQuota(quota: HarnessQuotaUpdate): void {
+    for (const listener of this.quotaListeners) {
+      try { listener(quota); } catch {}
+    }
+  }
+
   async close(): Promise<void> {
     if (!this.closed) {
       this.closed = true;
@@ -481,6 +500,18 @@ export class ClaudeStreamSession implements HarnessSession {
       return;
     }
 
+    if (msg.type === "rate_limit_event") {
+      if (!this.isGateway) {
+        const quota = this.quota.consumeRateLimitEvent(msg);
+        if (quota) this.emitQuota(quota);
+      }
+      return;
+    }
+    if (!this.isGateway && msg.type === "assistant" && msg.error === "rate_limit" && !this.quota.reportedRejection) {
+      const quota = this.quota.consumeRateLimitError(msg);
+      if (quota) this.emitQuota(quota);
+    }
+
     const pending = this.pendingTurn;
     const activeSteerId = this.activeSteers.values().next().value;
     const messageId = pending?.messageId ?? activeSteerId ?? this.inflightSteers.values().next().value;
@@ -559,6 +590,11 @@ export class ClaudeStreamSession implements HarnessSession {
     const errorText = !isError ? undefined
       : asString(msg.terminal_reason)?.startsWith("aborted_") ? "Turn interrupted."
       : resultText || subtype || "Claude Code turn failed.";
+    if (!this.isGateway && errorText && !this.quota.reportedRejection) {
+      const quota = this.quota.consumeRateLimitError(msg, errorText);
+      if (quota) this.emitQuota(quota);
+    }
+    this.quota.resetTurn();
 
     const modelWindows = extractClaudeModelWindows(msg);
     for (const [m, w] of modelWindows) this.nativeContextWindows.set(m, w);

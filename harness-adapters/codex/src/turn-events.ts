@@ -26,7 +26,12 @@ export function handleTurnNotification(
   emit: (event: HarnessTurnEvent) => void, finish: (status: string, detail?: string) => void,
   interrupt: () => Promise<void>, onTokenUsage?: (params: Record<string, unknown>) => void,
   onModelRerouted?: (model: string) => void,
+  onRateLimits?: (params: Record<string, unknown>) => void,
 ): void {
+  if (method === "account/rateLimits/updated" || method === "account/rate_limits/updated") {
+    onRateLimits?.(params);
+    return;
+  }
   const threadId = asString(params.threadId) ?? asString(asRecord(params.thread)?.id);
   if (threadId && threadId !== nativeSessionId) return;
 

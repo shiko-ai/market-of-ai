@@ -239,6 +239,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       configDir,
       tempDir: artifacts.tempDir,
       historyDir,
+      isGateway: Boolean(options.modelEndpoint),
     });
     if (accountDir) await session.waitReady(Math.min(options.timeoutMs ?? 2_000, 2_000));
     return session;
