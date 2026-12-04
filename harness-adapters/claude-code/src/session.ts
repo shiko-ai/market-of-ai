@@ -21,7 +21,7 @@ import {
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue, stopOwned, type LineTransport } from "@vortex-of-ai/ai-tide-core";
-import { buildSessionMetrics, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, cachedFileSize, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
 import { ClaudeQuotaTracker } from "./quota.js";
 import {
@@ -30,6 +30,7 @@ import {
   asString,
   extractClaudeModelWindows,
   extractClaudeUsage,
+  findClaudeTranscriptFile,
   readClaudeHistory,
   preserveClaudeHistory,
   type ClaudeUsageSample,
@@ -81,6 +82,9 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly configDir: string;
   private readonly tempDir: string;
   private readonly historyDir?: string;
+  private readonly readFileSize = cachedFileSize(
+    () => findClaudeTranscriptFile(this.configDir, this.nativeSessionId, this.historyDir), () => this.nativeSessionId,
+  );
   private readonly isGateway: boolean;
   private readonly quota = new ClaudeQuotaTracker();
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
@@ -384,6 +388,10 @@ export class ClaudeStreamSession implements HarnessSession {
 
   history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
     return readClaudeHistory(this.configDir, this.nativeSessionId, options, this.historyDir);
+  }
+
+  async fileSize(): Promise<number | null> {
+    return this.closed ? null : this.readFileSize();
   }
 
   onEvent(listener: (event: HarnessTurnEvent) => void): () => void {

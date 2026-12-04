@@ -89,7 +89,8 @@ test("Trae isolates login and refreshes managed config for modern and legacy mem
 });
 
 test("Trae launch routes OpenAI and Anthropic and opens, reads and resumes an ACP session", async (t) => {
-  const cwd = await temporary(t), entryPath = join(cwd, "traecli"), adapter = createTraeAdapter(), base = { entryPath, cwd };
+  const cwd = await temporary(t), entryPath = join(cwd, "traecli"), adapter = createTraeAdapter();
+  const base = { entryPath, cwd, environment: { env: { TRAECLI_HOME: cwd } } }, archive = join(cwd, "sessions"), calls = join(cwd, "cli-calls");
   const model = "example-org/shiko-test-model";
   for (const [protocol, wire, baseUrl] of [
     ["openai-chat", "chat_completions", "http://127.0.0.1:4001/v1"], ["anthropic-messages", "anthropic_messages", "http://127.0.0.1:4002"],
@@ -104,6 +105,7 @@ test("Trae launch routes OpenAI and Anthropic and opens, reads and resumes an AC
   await writeFile(entryPath, `#!${process.execPath}
 import { serveAcp } from ${JSON.stringify(new URL("../../test/acp.mjs", import.meta.url).href)};
 const [mode, command] = process.argv.slice(2), appServer = mode === "app-server";
+await (await import("node:fs/promises")).appendFile(${JSON.stringify(calls)}, mode + "\\n");
 const { peer, on, replay, prompt } = await serveAcp(${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))}, {
   version: ${JSON.stringify(versionOutput)}, help: ${JSON.stringify(help)}, appServer, capabilities: { systemPrompt: {}, additionalDirectories: {} },
 });
@@ -115,10 +117,13 @@ on("load", ({ sessionId }) => { replay(sessionId, "pong from trae"); return {}; 
 prompt(() => JSON.stringify(opened));
 `, { mode: 0o755 });
   const extraDirs = [join(cwd, "extra")];
-  const [probed] = await Promise.all([adapter.probe(entryPath), mkdir(extraDirs[0])]);
+  const [probed] = await Promise.all([adapter.probe(entryPath), mkdir(extraDirs[0]), mkdir(archive)]);
   assert.deepEqual([probed.available, probed.version], [true, version]);
   const session = await adapter.openSession({ ...base, action: "new", model: "doubao-seed-1.6", systemPrompt: "identity", extraDirs });
   t.after(() => session.close());
+  await writeFile(join(archive, "rollout-fixture-trae-s1.jsonl"), "日志");
+  const before = await readFile(calls, "utf8");
+  assert.deepEqual([await session.fileSize?.(), await readFile(calls, "utf8")], [Buffer.byteLength("日志"), before]);
   const turn = await session.send("ping"), { systemPrompt, additionalDirectories } = JSON.parse(turn.text ?? "");
   assert.deepEqual([turn.complete, systemPrompt, additionalDirectories],
     [true, { mode: "append", content: [{ type: "text", text: "identity" }] }, extraDirs]);

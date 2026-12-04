@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isVortexError, notFound, unavailable, type HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
@@ -21,6 +21,32 @@ export async function traeArchiveHomes(env: Record<string, string>): Promise<str
   // CLI profile is its own boundary and must never enumerate the neighbouring store.
   if (current !== join(home, "cli") || !(await hasTraeRollouts(home))) return [current];
   return await hasTraeRollouts(current) ? [current, home] : [home];
+}
+
+export async function findTraeRolloutFile(env: Record<string, string>, nativeSessionId: string): Promise<string | null> {
+  const id = checkNativeSessionId(nativeSessionId);
+  const exact = "rollout-" + id + ".jsonl", suffix = "-" + id + ".jsonl";
+  async function scan(dir: string): Promise<string | null> {
+    for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const match = await scan(path);
+        if (match) return match;
+      } else if (entry.isFile() && (entry.name === exact || (entry.name.startsWith("rollout-") && entry.name.endsWith(suffix)))) {
+        return path;
+      }
+    }
+    return null;
+  }
+  for (const home of await traeArchiveHomes(env)) {
+    for (const name of ["sessions", "archived_sessions"]) {
+      const dir = join(home, name);
+      if (!(await lstat(dir).catch(() => undefined))?.isDirectory()) continue;
+      const file = await scan(dir);
+      if (file) return file;
+    }
+  }
+  return null;
 }
 
 interface TraeArchive {

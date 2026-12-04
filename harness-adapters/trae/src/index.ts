@@ -24,7 +24,7 @@ import {
   adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
-import { isDirectory, locateTraeArchive, traeArchiveHomes, withTraeArchiveCopy } from "./archive.js";
+import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
 import { nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
 
@@ -272,6 +272,7 @@ export class TraeAdapter implements HarnessAdapter {
       reasoningEffort: options.reasoningEffort,
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
+      locateFile: nativeId => findTraeRolloutFile(plan.env, nativeId),
     });
   }
 
@@ -321,7 +322,7 @@ export const traeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.session.fileSize"],
       },
     ],
   },

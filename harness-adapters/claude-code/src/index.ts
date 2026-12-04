@@ -263,7 +263,7 @@ export const claudeCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.fileSize"],
       },
     ],
   },

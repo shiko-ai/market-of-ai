@@ -30,7 +30,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.usage.read"
+        "adapter.usage.read",
+        "adapter.session.fileSize"
       ]
     }
   ],

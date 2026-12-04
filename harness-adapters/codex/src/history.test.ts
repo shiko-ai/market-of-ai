@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CodexAdapter } from "./index.js";
@@ -54,6 +54,7 @@ read((request) => {
   await utimes(outside, newer, newer);
   const session = await adapter.openSession({ entryPath, cwd: root, action: "new", environment });
   t.after(() => session.close());
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(data));
   const page = await session.history!({ limit: 1 }), options = { entryPath, environment, nativeSessionId: "test-id", limit: 1 };
   assert.equal(page.oldestId, "tool");
   assert.deepEqual(page.messages[0].parts[0],
@@ -70,6 +71,8 @@ read((request) => {
     await writeFile(release, "");
     assert.equal((await send).error, "Provider refused the turn");
   }
+  await appendFile(path, "\n");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(data) + 1);
 });
 
 test("Codex resumes paging on disk after an online cursor is lost", async (t) => {

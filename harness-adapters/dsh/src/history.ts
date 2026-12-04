@@ -1,9 +1,9 @@
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import * as zlib from "node:zlib";
 import {
   invalidArgument, unavailable,
-  type HarnessListNativeSessionsOptions, type HarnessNativeSessionSummary, type HarnessReadHistoryOptions,
+  type HarnessEnvironmentSpec, type HarnessListNativeSessionsOptions, type HarnessNativeSessionSummary, type HarnessReadHistoryOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
@@ -141,17 +141,35 @@ function sessionsRoot(options: { environment?: HarnessReadHistoryOptions["enviro
   return join(env.DSH_HOME ?? nativeDshHome(), "sessions");
 }
 
-async function findSessionDir(root: string, sessionId: string): Promise<string | null> {
+async function findSessionDir(root: string, sessionId: string, regularOnly = false): Promise<string | null> {
   const targetNames = new Set([sessionId, `session-${sessionId}`]);
-  const workspaces = await readdir(root).catch(() => []);
-  for (const ws of workspaces) {
-    const wsDir = join(root, ws);
-    const children = await readdir(wsDir).catch(() => []);
+  for (const ws of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (regularOnly && !ws.isDirectory()) continue;
+    const wsDir = join(root, ws.name);
+    const children = await readdir(wsDir, { withFileTypes: true }).catch(() => []);
     for (const child of children) {
-      if (targetNames.has(child)) return join(wsDir, child);
+      if (targetNames.has(child.name) && (!regularOnly || child.isDirectory())) return join(wsDir, child.name);
     }
   }
   return null;
+}
+
+export async function findDshSessionFile(environment: HarnessEnvironmentSpec | undefined, nativeSessionId: string): Promise<string | null> {
+  const root = sessionsRoot({ environment });
+  if (!(await lstat(root).catch(() => undefined))?.isDirectory()) return null;
+  const dir = await findSessionDir(root, dshSessionId(nativeSessionId), true);
+  if (!dir) return null;
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const logs = entries.flatMap(entry => {
+    if (!entry.isFile()) return [];
+    const compressed = /^session\.v(\d+)\.jsonl\.zstd$/.exec(entry.name);
+    const match = compressed ?? /^session(?:\.v(\d+))?\.jsonl$/.exec(entry.name);
+    return match ? [{ name: entry.name, version: Number(match[1] ?? -1), compressed: Boolean(compressed) }] : [];
+  });
+  const latest = logs.sort((a, b) => Number(b.compressed) - Number(a.compressed) || b.version - a.version)[0];
+  if (!latest) return null;
+  const path = join(dir, latest.name);
+  return (await lstat(path).catch(() => undefined))?.isFile() ? path : null;
 }
 
 export async function readDshHistory(options: HarnessReadHistoryOptions) {

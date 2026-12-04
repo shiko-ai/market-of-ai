@@ -313,7 +313,7 @@ export const antigravityAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.session.fileSize"],
       },
     ],
   },

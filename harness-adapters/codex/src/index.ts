@@ -433,7 +433,7 @@ export const codexAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline"],
+        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize"],
       },
     ],
   },

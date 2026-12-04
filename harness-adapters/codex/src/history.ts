@@ -152,8 +152,12 @@ function rolloutMessages(lines: { offset: number; text: string }[]) {
   return messages;
 }
 
+export async function findCodexRolloutFile(home: string, nativeSessionId: string): Promise<string | null> {
+  return (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0] ?? null;
+}
+
 export async function readCodexRollout(home: string, nativeSessionId: string, options: HarnessHistoryOptions) {
-  const file = (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0];
+  const file = await findCodexRolloutFile(home, nativeSessionId);
   if (!file) return pageHistory([], options);
   const fd = await open(file, "r");
   const { limit } = options;

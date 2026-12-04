@@ -25,7 +25,7 @@ import {
 import { qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv, qwenExtraDirs } from "./shared.js";
 
-import { discoverQwenProjectCwds, locateQwenArchive, qwenArchiveRoots } from "./archive.js";
+import { discoverQwenProjectCwds, findQwenTranscriptFile, locateQwenArchive, qwenArchiveRoots } from "./archive.js";
 
 export { QWEN_CODE_TARGET_ID };
 
@@ -352,6 +352,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       mode,
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredQwenMcpPermission(params, configuredMcpServers),
+      locateFile: nativeId => findQwenTranscriptFile({ ...options.environment, env: plan.env }, plan.cwd, nativeId),
     });
   }
 
@@ -413,7 +414,7 @@ export const qwenCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.session.fileSize"],
       },
     ],
   },

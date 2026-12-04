@@ -6,12 +6,12 @@ import {
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
-  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
+  buildSessionMetrics, cachedFileSize, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   mergeSessionMetrics, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
 import type { DshAcpConnection } from "./connection.js";
-import { readDshHistory } from "./history.js";
+import { findDshSessionFile, readDshHistory } from "./history.js";
 import { DshAcpTurn } from "./transcript.js";
 
 const METRICS_THROTTLE_MS = 500;
@@ -63,6 +63,7 @@ export class DshAcpSession implements HarnessSession {
   private metricsDirty = false;
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
+  private readonly readFileSize = cachedFileSize(() => findDshSessionFile(this.historyOptions.environment, this.nativeSessionId));
 
   constructor(
     private readonly connection: DshAcpConnection,
@@ -319,6 +320,10 @@ export class DshAcpSession implements HarnessSession {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async fileSize(): Promise<number | null> {
+    return this.closing || this.connection.peer.isClosed ? null : this.readFileSize();
   }
 
   history(options: HarnessHistoryOptions = {}) {

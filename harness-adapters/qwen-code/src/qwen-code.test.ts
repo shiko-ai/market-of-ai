@@ -192,7 +192,9 @@ test("Qwen projects gateway flags, authorizes MCP once, and replays with the eff
   await session.close();
   assert.equal((await adapter.readHistory({ ...base, nativeSessionId: "fresh" })).messages.length, 2);
   const qwenHome = join(cwd, "profile"), system = join(cwd, "system.json");
-  await Promise.all([mkdir(join(cwd, ".qwen")), mkdir(qwenHome)]);
+  const chats = join(qwenHome, "projects", "fixture", "chats");
+  await Promise.all([mkdir(join(cwd, ".qwen")), mkdir(chats, { recursive: true })]);
+  await writeFile(join(chats, "saved.jsonl"), "日志");
   const project = join(cwd, ".qwen", "settings.json"), environment = { env: { QWEN_HOME: qwenHome, QWEN_CODE_SYSTEM_SETTINGS_PATH: system } };
   await json(join(qwenHome, "settings.json"), { tools: { approvalMode: "plan" } });
   for (const [projectSettings, systemSettings] of [
@@ -201,7 +203,9 @@ test("Qwen projects gateway flags, authorizes MCP once, and replays with the eff
     await Promise.all([json(project, projectSettings), json(system, systemSettings)]);
     const resumed = await adapter.openSession({ ...base, environment, action: "resume", nativeSessionId: "saved" });
     t.after(() => resumed.close());
+    assert.equal(await resumed.fileSize?.(), Buffer.byteLength("日志"));
     assert.deepEqual([(await resumed.history?.())?.messages.length, JSON.parse((await resumed.send("hi")).text ?? "")], [2, ["plan"]]);
     await resumed.close();
+    assert.equal(await resumed.fileSize?.(), null);
   }
 });

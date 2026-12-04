@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -93,6 +93,17 @@ async function projectChatDirs(root: string): Promise<string[]> {
   const projects = join(root, "projects");
   const entries = await readdir(projects, { withFileTypes: true }).catch(() => []);
   return entries.filter(entry => entry.isDirectory()).map(entry => join(projects, entry.name, "chats"));
+}
+
+export async function findQwenTranscriptFile(environment: HarnessEnvironmentSpec | undefined, cwd: string, nativeSessionId: string): Promise<string | null> {
+  const name = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  for (const root of await qwenArchiveRoots(environment, cwd)) {
+    for (const dir of await projectChatDirs(root)) {
+      const file = join(dir, name);
+      if ((await lstat(file).catch(() => undefined))?.isFile()) return file;
+    }
+  }
+  return null;
 }
 
 export async function discoverQwenProjectCwds(

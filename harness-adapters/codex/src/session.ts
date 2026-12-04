@@ -1,5 +1,5 @@
-import { buildSessionMetrics, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
-import { codexHistoryHome, codexRolloutOffset, readCodexRollout, threadMessages } from "./history.js";
+import { buildSessionMetrics, cachedFileSize, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { codexHistoryHome, codexRolloutOffset, findCodexRolloutFile, readCodexRollout, threadMessages } from "./history.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -119,6 +119,9 @@ export class CodexAppServerSession implements HarnessSession {
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly quotaListeners = new Set<(quota: HarnessQuotaUpdate) => void>();
   private readonly launch: HarnessLaunchPlan;
+  private readonly readFileSize = cachedFileSize(
+    () => findCodexRolloutFile(codexHistoryHome({ env: this.launch.env }), this.nativeSessionId),
+  );
   private readonly threadSettings: Record<string, unknown>;
   private readonly configuredMcpServers: ReadonlySet<string>;
   private readonly timeoutMs?: number;
@@ -570,6 +573,10 @@ export class CodexAppServerSession implements HarnessSession {
       pending.interruptSent = false;
       throw error;
     }
+  }
+
+  async fileSize(): Promise<number | null> {
+    return this.closed ? null : this.readFileSize();
   }
 
   async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {

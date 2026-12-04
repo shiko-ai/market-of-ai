@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -60,6 +61,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   readonly id: string;
   readonly targetId = ANTIGRAVITY_TARGET_ID;
   private _nativeSessionId: string | null;
+  private transcriptPaths?: { id: string; full: string; compact: string };
 
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
@@ -406,6 +408,20 @@ export class AntigravityDesktopSession implements HarnessSession {
       await delay(Math.min(this.pollIntervalMs, Math.max(0, deadline - Date.now())), undefined, { signal: options.signal });
     }
     return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.UNVERIFIED };
+  }
+
+  async fileSize(): Promise<number | null> {
+    const id = this._nativeSessionId;
+    if (this.closed || !id) return null;
+    if (this.transcriptPaths?.id !== id) {
+      this.transcriptPaths = { id, full: transcriptFile(id, this.transcriptDir, true), compact: transcriptFile(id, this.transcriptDir, false) };
+    }
+    for (const file of [this.transcriptPaths.full, this.transcriptPaths.compact]) {
+      const info = await lstat(file).catch(() => undefined);
+      if (this.closed || this._nativeSessionId !== id) return null;
+      if (info?.isFile()) return info.size;
+    }
+    return null;
   }
 
   async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {

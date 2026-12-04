@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { ChildProcess } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -40,6 +40,10 @@ test("Claude accepts stream-json quota before a turn and suppresses native quota
     const session = new ClaudeStreamSession({ child: new ChildProcess(), transport: new LineTransport({ input, output }),
       nativeSessionId: "native", configDir: tempDir, tempDir, isGateway });
     t.after(() => session.close());
+    const project = join(tempDir, "projects", "fixture");
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, "native.jsonl"), "日志");
+    assert.equal(await session.fileSize(), Buffer.byteLength("日志"));
     const events: Array<[string, string | undefined]> = [];
     session.onQuota(quota => events.push([quota.source, quota.resetsAt]));
     const write = (row: object) => input.write(JSON.stringify(row) + "\n");

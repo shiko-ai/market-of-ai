@@ -92,11 +92,12 @@ test("dsh reads multi-frame zstd transcripts and filters discovery by project", 
     { type: "tool/result", seq: 3, time, data: { message: { id: "tr1", role: "tool", toolCallId: "tc1", isError: false, content: [{ type: "text", text: "file.txt" }] } } },
   );
   for (const [nativeId, project] of [[id, cwd], [otherId, join(root, "project-b")]]) {
-    const archive = join(root, "sessions", nativeId, "session-" + nativeId);
+    const archive = join(nativeId === id ? root : join(root, "sessions"), nativeId, "session-" + nativeId);
     await mkdir(archive, { recursive: true });
     const head = frame({ type: "session", version: 4, id: nativeId, createdAt: time, cwd: project });
     await writeFile(join(archive, "session.v4.jsonl.zstd"), nativeId === id ? Buffer.concat([head, turns]) : head);
   }
+  await symlink(join(root, id), join(root, "sessions", id), "dir");
   assert.deepEqual((await listDshSessions({ entryPath, cwd, environment })).map(row => row.nativeSessionId), [id]);
   const { messages } = await readDshHistory({ entryPath, nativeSessionId: id, environment });
   assert.deepEqual([messages.map(({ role }) => role), messages[0].parts], [["user", "assistant"], [userText]]);
@@ -124,9 +125,14 @@ prompt(async sessionId => {
   return JSON.stringify(outcomes);
 });
 `, { mode: 0o755 });
-  const session = await createDshAdapter().openSession({ entryPath, cwd, action: "new",
+  const session = await createDshAdapter().openSession({ entryPath, cwd, action: "new", environment: { dataDir: cwd },
     mcpServers: [{ name: "shiko-group-chat", transport: "stdio", command: process.execPath, args: ["-v"] }] });
   t.after(() => session.close());
+  const archive = join(cwd, "sessions", "fixture", "session-dsh-s1");
+  await mkdir(archive, { recursive: true });
+  await writeFile(join(archive, "session.v2.jsonl.zstd"), "old");
+  await writeFile(join(archive, "session.v10.jsonl.zstd"), "not a zstd frame");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("not a zstd frame"));
   const events: HarnessTurnEvent[] = [];
   session.onEvent(event => events.push(event));
   const result = await session.send("ping");

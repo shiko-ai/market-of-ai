@@ -249,6 +249,12 @@ async function transcriptFile(configDir: string, filename: string) {
   }
 }
 
+export async function findClaudeTranscriptFile(configDir: string, nativeSessionId: string, historyDir?: string): Promise<string | null> {
+  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  const source = await transcriptFile(configDir, filename) ?? (historyDir ? await transcriptFile(historyDir, filename) : undefined);
+  return source?.file ?? null;
+}
+
 async function copyTranscript(root: string, source: { file: string; info: Stats }) {
   const dir = await realpath(await ensureDir(join(root, "projects", basename(dirname(source.file)))));
   if (!isPathWithin(await realpath(root), dir)) throw failedPrecondition("Claude history left its session profile.");

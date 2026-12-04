@@ -123,7 +123,9 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const events: HarnessTurnEvent[] = [], bindings: Array<{ id: string; eventCount: number }> = [];
   session.onNativeSession!((id) => bindings.push({ id, eventCount: events.length }));
   session.onEvent((event) => events.push(event));
+  assert.equal(await session.fileSize?.(), null);
   assert.deepEqual([session.nativeSessionId, (await session.send("hello")).text], [null, reply]);
+  assert.equal(await session.fileSize?.(), (await stat(file)).size);
   assert.ok(events.some(event => event.type === "text-delta" && event.delta === reply));
   assert.ok(createdPrompt.startsWith("[System Instructions]\n[Mounted Skills]\n"));
   assert.ok(createdPrompt.includes(`- read guide (${resolve("relative skills", "SKILL.md")}) — note ${"🧪".repeat(155)}\n\nhello`));
@@ -146,8 +148,10 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.ok(parts.some((part) => part.type === "tool" && part.output?.includes("已截断") && Buffer.byteLength(part.output) <= 16 * 1024));
   running = true;
   await rename(file, compactFile);
+  assert.equal(await session.fileSize?.(), (await stat(compactFile)).size);
   assert.deepEqual(await session.steer!("keep going"), { accepted: true, mode: "native" });
   await rename(compactFile, file);
+  assert.equal(await session.fileSize?.(), (await stat(file)).size);
   const secretarySession = await adapter.openSession({ ...options, action: "resume", nativeSessionId: secretaryId, mcpServers: [server(secretary)] });
   t.after(() => secretarySession.close());
   const params = (conversationId: string) => ({ name: "fixture", _meta: { "antigravity.google/conversation_id": conversationId } });
