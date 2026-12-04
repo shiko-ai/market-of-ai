@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import { lstat, mkdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
@@ -14,21 +14,11 @@ const installation: HarnessInstallation = {
   available: true, version: "0.171.0",
 };
 
-test("Codex rebinds both managed login links without editing the prior account", async t => {
-  const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "identity");
-  for (const accountId of ["first", "second"]) {
-    const identityProfileDir = join(root, accountId);
-    await mkdir(identityProfileDir);
-    await writeFile(join(identityProfileDir, "auth.json"), accountId);
-    await adapter.shareLogin({ nativeDir: join(root, "native"), harnessDir, identityProfileDir });
-    for (const file of ["auth.json", "auth.lock"])
-      assert.equal(await readlink(join(harnessDir, file)), await realpath(join(identityProfileDir, file)));
-  }
-  assert.equal(await readFile(join(root, "first", "auth.json"), "utf8"), "first");
-});
-
-test("Codex isolates member paths and preserves the selected login", async (t) => {
+test("Codex isolates member paths, preserves login sources and rebinds managed login links", async (t) => {
   const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "member");
+  const cli = await appServer(root, 'console.error("Logged in using ChatGPT");');
+  assert.deepEqual(await adapter.loginStatus({ installation: { ...installation, entryPath: cli }, environment: { env: { PATH: "" } } }),
+    { state: "logged-in" });
   const native = await adapter.resolveLocation({ installation });
   assert.deepEqual(native, { nativeDir: join(homedir(), ".codex"), environment: { env: { HOME: homedir() } } });
   const member = await adapter.resolveLocation({ installation, harnessDir });
@@ -70,16 +60,15 @@ test("Codex isolates member paths and preserves the selected login", async (t) =
   await share();
   assert.ok((await lstat(lock)).isSymbolicLink());
   assert.equal(await readFile(auth, "utf8"), "refreshed-login");
+  for (const identityProfileDir of [independent, nativeDir]) {
+    await adapter.shareLogin({ nativeDir, harnessDir, identityProfileDir });
+    for (const file of ["auth.json", "auth.lock"])
+      assert.equal(await readlink(join(harnessDir, file)), await realpath(join(identityProfileDir, file)));
+  }
+  assert.equal(await readFile(ownLogin, "utf8"), "member-login");
   await rm(nativeDir, { recursive: true });
   await share();
   assert.ok((await lstat(auth)).isSymbolicLink());
-});
-
-test("Codex login status runs the confirmed entry even when PATH has no CLI", async (t) => {
-  const cli = await appServer(await temporary(t), 'console.error("Logged in using ChatGPT");');
-  const environment = { env: { PATH: "" } };
-  assert.deepEqual(await new CodexAdapter().loginStatus({ installation: { ...installation, entryPath: cli }, environment }),
-    { state: "logged-in" });
 });
 
 test("Codex approves MCP requests only for configured servers", { timeout: 8_000 }, async (t) => {
@@ -261,10 +250,22 @@ read((msg) => {
       .filter(key => Object.hasOwn(actual, key)).map(key => [key, actual[key]]));
     assert.deepEqual(permissionFields, expected ?? {}, name);
   }
-  const app = join(root, "Codex.app"), appBin = join(app, "Contents", "Resources", "codex"), badApp = join(root, "Bad.app");
-  await Promise.all([mkdir(join(app, "Contents", "Resources"), { recursive: true }), mkdir(badApp)]);
-  await writeFile(appBin, `#!${process.execPath}\nconsole.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
-  const codex = new CodexAdapter(), appProbe = await codex.probe(app), appLaunch = await codex.prepareLaunch({ entryPath: app, cwd: root, action: "new" });
-  assert.deepEqual([appProbe.available, appProbe.version, appProbe.entryPath, appLaunch.command], [true, "0.175.0", appBin, appBin]);
-  assert.deepEqual([(await codex.probe(badApp)).available, (await codex.probe(badApp)).reason], [false, "ENTRY_NOT_EXECUTABLE"]);
+});
+
+test("Codex selects an executable bundled CLI and opens a custom app", async t => {
+  const root = await temporary(t), app = join(root, "Custom Volume", "Codex.app"), marker = join(root, "gui-ran");
+  const codex = new CodexAdapter(), [nested, bundled] = codex.capabilities.appBundleEntries!.map(entry => join(app, entry));
+  const gui = join(app, "Contents", "MacOS", "codex");
+  for (const path of [nested, gui]) await mkdir(dirname(path), { recursive: true });
+  await writeFile(gui, `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(marker)}, "called\\n");\n`, { mode: 0o755 });
+  const guiOnly = await codex.probe(app);
+  assert.deepEqual([guiOnly.available, guiOnly.reason], [false, "ENTRY_NOT_EXECUTABLE"]);
+  await writeFile(nested, "", { mode: 0o644 });
+  await writeFile(bundled, `#!${process.execPath}\nconsole.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
+  const probe = await codex.probe(app), launch = await codex.prepareLaunch({ entryPath: app, cwd: root, action: "new" });
+  assert.deepEqual([probe.available, probe.version, probe.entryPath, launch.command], [true, "0.175.0", bundled, bundled]);
+  await assert.rejects(lstat(marker), { code: "ENOENT" });
+  if (!codex.capabilities.openDesktop) return;
+  await writeFile(join(app, "Contents", "Info.plist"), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.openai.codex</string></dict></plist>');
+  assert.deepEqual(await codex.openDesktop({ cwd: root, installation: { ...probe, entryPath: app }, environment: { configDir: root, env: { HOME: root } } }), { opened: true });
 });

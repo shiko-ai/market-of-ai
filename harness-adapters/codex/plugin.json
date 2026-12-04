@@ -69,6 +69,10 @@
       ],
       "openDesktopPlatforms": [
         "darwin"
+      ],
+      "appBundleEntries": [
+        "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        "Contents/Resources/codex"
       ]
     },
     "subscriptionProfile": {

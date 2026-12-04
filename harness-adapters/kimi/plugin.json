@@ -52,6 +52,9 @@
       "supportedModelProtocols": [
         "openai-chat",
         "anthropic-messages"
+      ],
+      "appBundleEntries": [
+        "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon"
       ]
     },
     "cliVersionRange": ">=0.1.0",

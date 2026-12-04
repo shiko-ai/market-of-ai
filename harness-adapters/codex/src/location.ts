@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { existsSync, type Stats } from "node:fs";
+import { accessSync, constants, statSync, type Stats } from "node:fs";
 import { lstat, open, symlink } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
@@ -10,18 +10,21 @@ import { codexConfigDir } from "./native.js";
 
 export const CODEX_TARGET_ID = "codex-cli" as const;
 
-const CODEX_APP_ENTRY_RELS = [
-  join("Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"),
-  join("Contents", "Resources", "codex"),
-  join("Contents", "MacOS", "codex"),
-];
+export const CODEX_APP_ENTRY_RELS = [
+  "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+  "Contents/Resources/codex",
+] as const;
 
 export function resolveCodexEntryPath(entryPath: string): string {
   const target = resolve(entryPath);
   if (target.toLowerCase().endsWith(".app")) {
     for (const rel of CODEX_APP_ENTRY_RELS) {
       const bundled = join(target, rel);
-      if (existsSync(bundled)) return bundled;
+      try {
+        if (!statSync(bundled).isFile()) continue;
+        accessSync(bundled, constants.X_OK);
+        return bundled;
+      } catch { /* Try the next bundle layout. */ }
     }
   }
   return target;

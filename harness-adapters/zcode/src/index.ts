@@ -28,6 +28,7 @@ import {
   asString,
   MACOS_ZCODE_BUNDLE_PATHS,
   resolveZcodeEntryPath,
+  ZCODE_APP_ENTRY_REL,
   ZCODE_TARGET_ID,
   zcodeCommandAndArgs,
   zcodeEnv,
@@ -52,6 +53,7 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  appBundleEntries: [ZCODE_APP_ENTRY_REL],
 });
 
 export function parseZcodeVersion(output: string): string | null {

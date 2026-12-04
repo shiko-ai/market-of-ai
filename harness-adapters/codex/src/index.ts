@@ -3,6 +3,7 @@ import { CodexAuth } from "./auth.js";
 import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, listCodexRollouts, readCodexRollout } from "./history.js";
 import {
+  CODEX_APP_ENTRY_RELS,
   CODEX_TARGET_ID,
   FILE_AUTH,
   codexLocation,
@@ -72,6 +73,7 @@ const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   steer: true,
   openDesktop: process.platform === "darwin",
   openDesktopPlatforms: ["darwin"],
+  appBundleEntries: CODEX_APP_ENTRY_RELS,
   recoveryActions: Object.freeze(process.platform === "darwin" ? ["reload-mcp", "reopen-desktop"] as const : ["reload-mcp"] as const),
   supportedModelProtocols: ["openai-responses"],
 });
@@ -96,15 +98,16 @@ const CODEX_SUBSCRIPTION_PROFILE: HarnessSubscriptionProfile = Object.freeze<Har
 });
 
 const MACOS_DESKTOP_CODEX_PATHS = [
-  "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-  "/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-  "/Applications/Codex.app/Contents/Resources/codex",
-  join(homedir(), "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"),
+  join("/Applications/ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
+  ...CODEX_APP_ENTRY_RELS.map(entry => join("/Applications/Codex.app", entry)),
+  join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
 ];
 
-async function hasCodexDesktopApp(home: string): Promise<boolean> {
+async function hasCodexDesktopApp(home: string, entryPath: string): Promise<boolean> {
+  const selected = /^(.*?\.app)(?:[\\/]|$)/i.exec(resolve(entryPath))?.[1];
   const paths = ["/Applications", join(home, "Applications")]
     .flatMap((dir) => [join(dir, "Codex.app"), join(dir, "ChatGPT.app")]);
+  if (selected) paths.unshift(selected);
   for (const appPath of paths) {
     if (!(await stat(appPath).catch(() => undefined))?.isDirectory()) continue;
     const plistPath = join(appPath, "Contents", "Info.plist");
@@ -235,7 +238,7 @@ export class CodexAdapter implements HarnessAdapter {
     if (!this.capabilities.openDesktop) throw notSupported("Opening Codex Desktop requires macOS.");
     const { cwd, installation, environment } = options;
     const home = environment?.env?.HOME ?? homedir();
-    await this.requireDesktopApp(home);
+    await this.requireDesktopApp(home, installation.entryPath);
     const env = buildIsolatedEnv(process.env, {
       HOME: home,
       CODEX_HOME: environment?.configDir ?? environment?.env?.CODEX_HOME,
@@ -245,8 +248,8 @@ export class CodexAdapter implements HarnessAdapter {
     return { opened: true };
   }
 
-  private async requireDesktopApp(home: string) {
-    if (!await (this.options.hasDesktopApp ?? hasCodexDesktopApp)(home))
+  private async requireDesktopApp(home: string, entryPath: string) {
+    if (!await (this.options.hasDesktopApp?.(home) ?? hasCodexDesktopApp(home, entryPath)))
       throw failedPrecondition("Codex Desktop app is not installed.", { code: "DESKTOP_APP_NOT_INSTALLED" });
   }
 
@@ -254,7 +257,7 @@ export class CodexAdapter implements HarnessAdapter {
     if (!this.capabilities.recoveryActions?.includes(action)) throw notSupported("Host recovery unavailable.");
     const home = environment?.env?.HOME ?? homedir(), { mcpHost } = this;
     if (action === "reopen-desktop") {
-      await this.requireDesktopApp(home);
+      await this.requireDesktopApp(home, installation.entryPath);
       if (!await (this.options.quitDesktopApp ?? (() => quitMacApp(CODEX_BUNDLE_ID)))())
         throw failedPrecondition("Codex Desktop did not quit.", { code: "DESKTOP_QUIT_TIMEOUT" });
     } else if (!mcpHost) {

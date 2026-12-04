@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
@@ -10,13 +10,18 @@ export const MACOS_ZCODE_BUNDLE_PATHS = [
   "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs",
 ];
 
-const ZCODE_APP_ENTRY_REL = join("Contents", "Resources", "glm", "zcode.cjs");
+export const ZCODE_APP_ENTRY_REL = "Contents/Resources/glm/zcode.cjs";
 
 export function resolveZcodeEntryPath(entryPath: string): string {
   const target = resolve(entryPath);
   if (target.toLowerCase().endsWith(".app")) {
     const bundled = join(target, ZCODE_APP_ENTRY_REL);
-    if (existsSync(bundled)) return bundled;
+    try {
+      if (statSync(bundled).isFile()) {
+        accessSync(bundled, constants.X_OK);
+        return bundled;
+      }
+    } catch { /* The bundle has no usable CLI entry. */ }
   }
   return target;
 }

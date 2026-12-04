@@ -23,6 +23,7 @@ import {
   asRecord,
   asString,
   isKimiDaimonEntry,
+  KIMI_APP_DAIMON_REL,
   KIMI_TARGET_ID,
   kimiEnv,
   kimiExtraDirs,
@@ -49,6 +50,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  appBundleEntries: [KIMI_APP_DAIMON_REL],
 });
 
 export function parseKimiVersion(output: string): string | null {

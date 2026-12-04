@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
@@ -10,13 +10,18 @@ export const MACOS_KIMI_DAIMON_PATHS = [
   "/Applications/Kimi.app/Contents/Resources/resources/daimon-bundle/bin/kimi-daimon",
 ];
 
-const KIMI_APP_DAIMON_REL = join("Contents", "Resources", "resources", "daimon-bundle", "bin", "kimi-daimon");
+export const KIMI_APP_DAIMON_REL = "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon";
 
 export function resolveKimiEntryPath(entryPath: string): string {
   const target = resolve(entryPath);
   if (target.toLowerCase().endsWith(".app")) {
     const bundled = join(target, KIMI_APP_DAIMON_REL);
-    if (existsSync(bundled)) return bundled;
+    try {
+      if (statSync(bundled).isFile()) {
+        accessSync(bundled, constants.X_OK);
+        return bundled;
+      }
+    } catch { /* The bundle has no usable CLI entry. */ }
   }
   return target;
 }

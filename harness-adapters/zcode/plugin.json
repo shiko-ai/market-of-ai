@@ -52,6 +52,9 @@
       "supportedModelProtocols": [
         "openai-chat",
         "anthropic-messages"
+      ],
+      "appBundleEntries": [
+        "Contents/Resources/glm/zcode.cjs"
       ]
     },
     "cliVersionRange": ">=0.16.0",
