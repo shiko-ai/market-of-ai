@@ -5,9 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { ClaudeQuotaTracker } from "./quota.js";
 import { ClaudeStreamSession } from "./session.js";
+import { ClaudeTurnStream } from "./transcript.js";
 
 const limit = (rateLimitType: string, status: string, utilization?: number) =>
   ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType, utilization } });
@@ -55,4 +58,20 @@ test("Claude accepts stream-json quota before a turn and suppresses native quota
     assert.deepEqual(events, isGateway ? [] :
       [["harness-event", undefined], ["runtime-error", undefined], ["runtime-error", new Date(now + 60_000).toISOString()]]);
   }
+});
+
+test("ClaudeTurnStream refreshes delayed AskUserQuestion input, warns once, and clears on reset", async () => {
+  const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [], target = { text: "" };
+  const stream = new ClaudeTurnStream((e) => { if (e.type === "notice") notices.push(e); }, undefined, 35);
+  const start = (id: string, name: string) => stream.consume(
+    { type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use", id, name, input: {} } } }, "m1", target);
+  start("q1", "AskUserQuestion"); start("q-fast", "AskUserQuestion"); start("read", "Read");
+  await delay(10);
+  stream.consume({ type: "assistant", message: { content: [{ type: "tool_use", id: "q1", name: "AskUserQuestion",
+    input: { questions: [{ question: "Ship 0.3.4?", options: [{ label: "Yes", description: "Now" }, { label: "Wait" }] }] } }] } }, "m1", target);
+  stream.consume({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "q-fast", content: "ok" }] } }, "m1", target);
+  await delay(45);
+  assert.deepEqual([notices.length, notices[0]?.level], [1, "warn"]);
+  assert.match(notices[0].text, /Ship 0\.3\.4\?[\s\S]*Yes（Now）[\s\S]*Wait/);
+  start("q-reset", "AskUserQuestion"); stream.reset(); await delay(50); assert.equal(notices.length, 1);
 });

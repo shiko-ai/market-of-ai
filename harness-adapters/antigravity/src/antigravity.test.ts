@@ -217,32 +217,23 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
 
 test("Antigravity warns once when ask_question stalls and cleans up on completion or close", async (t) => {
   let content = "", runState = "RUN_STATE_RUNNING";
-  const host = {
-    connected: true,
-    callBridge: async (method: string) => method === "conversation.create" ? { conversationId: "c1" }
-      : method === "conversation.get" ? { state: { runState } }
-      : { content, size: Buffer.byteLength(content), start: 0, truncated: false },
-    registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
-  } as never;
+  const host = { connected: true, registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
+    callBridge: async (m: string) => m === "conversation.create" ? { conversationId: "c1" } : m === "conversation.get" ? { state: { runState } }
+      : { content, size: Buffer.byteLength(content), start: 0, truncated: false } } as never;
   const session = new AntigravityDesktopSession(host, null, undefined, undefined, 10, undefined, undefined, 30);
   t.after(() => session.close());
   const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [];
   session.onEvent((e) => { if (e.type === "notice") notices.push(e); });
-  content = JSON.stringify({ id: "u", type: "USER_INPUT", content: "hi" }) + "\n"
-    + JSON.stringify({ id: "p1", type: "PLANNER_RESPONSE", tool_calls: [
-      { id: "fast", name: "default_api:ask_question", args: { questions: [{ question: "Fast?", options: ["A"] }] } },
-      { id: "stuck", name: "default_api:ask_question", args: { questions: [{ question: "Target env?", options: ["Staging", "Prod"] }] } },
-      { id: "other", name: "ask_question_history", args: { q: "ignored" } },
-    ] }) + "\n" + JSON.stringify({ id: "g1", type: "GENERIC", tool_call_id: "fast", status: "DONE", content: "A" }) + "\n";
+  const row = (obj: unknown) => JSON.stringify(obj) + "\n";
+  content = row({ id: "u", type: "USER_INPUT", content: "hi" }) + row({ id: "p1", type: "PLANNER_RESPONSE", tool_calls: [
+    { id: "fast", name: "default_api:ask_question", args: { questions: [{ question: "Fast?", options: ["A"] }] } },
+    { id: "stuck", name: "default_api:ask_question", args: { questions: [{ question: "Target env?", options: ["Staging", "Prod"] }] } },
+    { id: "other", name: "ask_question_history", args: { q: "ignored" } },
+  ] }) + row({ id: "g1", type: "GENERIC", tool_call_id: "fast", status: "DONE", content: "A" });
   const turn = session.send("hi", { messageId: "m1" });
   await delay(65);
-  assert.equal(notices.length, 1);
-  assert.equal(notices[0].level, "warn");
+  assert.deepEqual([notices.length, notices[0]?.level], [1, "warn"]);
   assert.match(notices[0].text, /Target env\?[\s\S]*Staging[\s\S]*Prod/);
-  content += JSON.stringify({ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] }) + "\n"
-    + JSON.stringify({ id: "r1", type: "PLANNER_RESPONSE", content: "done" }) + "\n";
-  runState = "RUN_STATE_IDLE";
-  await turn;
-  await delay(50);
-  assert.equal(notices.length, 1);
+  content += row({ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] }) + row({ id: "r1", type: "PLANNER_RESPONSE", content: "done" });
+  runState = "RUN_STATE_IDLE"; await turn; await delay(50); assert.equal(notices.length, 1);
 });

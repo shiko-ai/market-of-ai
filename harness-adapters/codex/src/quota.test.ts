@@ -24,25 +24,24 @@ test("Codex parses native windows without treating zero optional credits as a su
 
 test("Codex downgrades 100% subscription windows to low when paid credits cover usage unless hard-blocked", () => {
   const full5h = { primary: { used_percent: 100, window_minutes: 300 }, secondary: { used_percent: 45, window_minutes: 10080 } };
-  const full7d = { primary: { usedPercent: 30 }, secondary: { usedPercent: 100 } };
-  const expectedMsg = "订阅窗口已满，当前消耗付费积分";
+  const msg = "订阅窗口已满，当前消耗付费积分";
   assert.equal(classifyQuotaState({ windows: [{ key: "5h", usedPercent: 100 }], remaining: 12.5 }), "exhausted");
-  const paid5h = parseCodexRateLimits({ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" } } });
-  assert.deepEqual([paid5h?.state, paid5h?.remaining, paid5h?.unit, paid5h?.message], ["low", 12.5, "credits", expectedMsg]);
-  const paid7d = parseCodexRateLimits({ rateLimits: { ...full7d, credits: { hasCredits: true, balance: 8 } } });
-  assert.deepEqual([paid7d?.state, paid7d?.remaining, paid7d?.message], ["low", 8, expectedMsg]);
-  const unlimited = parseCodexRateLimits({ rate_limits: { ...full5h, credits: { unlimited: true }, rate_limit_reached_type: "none" } });
-  assert.deepEqual([unlimited?.state, unlimited?.remaining, unlimited?.message], ["low", undefined, expectedMsg]);
-  for (const credits of [{ has_credits: true, balance: "0" }, { has_credits: false, balance: "12.5" }, undefined]) {
-    const res = parseCodexRateLimits({ rate_limits: { ...full5h, ...(credits && { credits }) } });
-    assert.deepEqual([res?.state, res?.message], ["exhausted", undefined]);
+  const cases: Array<[unknown, "harness-event" | "runtime-error", unknown[]]> = [
+    [{ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" } } }, "harness-event", ["low", 12.5, "credits", msg]],
+    [{ rateLimits: { primary: { usedPercent: 30 }, secondary: { usedPercent: 100 }, credits: { hasCredits: true, balance: 8 } } }, "harness-event", ["low", 8, "credits", msg]],
+    [{ rate_limits: { ...full5h, credits: { unlimited: true }, rate_limit_reached_type: "none" } }, "harness-event", ["low", undefined, undefined, msg]],
+    ...([{ has_credits: true, balance: "0" }, { has_credits: false, balance: "12.5" }, undefined] as const).map(
+      (credits): [unknown, "harness-event", unknown[]] => [{ rate_limits: { ...full5h, ...(credits && { credits }) } }, "harness-event", ["exhausted", undefined, undefined, undefined]],
+    ),
+    [{ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" }, rate_limit_reached_type: "usage_limit_reached" } }, "harness-event", ["exhausted", 12.5, "credits", undefined]],
+    [{ rateLimits: { ...full5h, credits: { unlimited: true }, rateLimitReachedType: "workspace_owner_credits_exhausted" } }, "harness-event", ["exhausted", undefined, undefined, undefined]],
+    [{ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" } } }, "runtime-error", ["exhausted", 12.5, "credits", undefined]],
+    [{ rate_limits: { primary: { used_percent: 40 }, credits: { has_credits: true, balance: "12.5" } } }, "harness-event", ["ok", 12.5, "credits", undefined]],
+  ];
+  for (const [raw, src, want] of cases) {
+    const r = parseCodexRateLimits(raw, undefined, src);
+    assert.deepEqual([r?.state, r?.remaining, r?.unit, r?.message], want);
   }
-  const hardSnake = parseCodexRateLimits({ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" }, rate_limit_reached_type: "usage_limit_reached" } });
-  const hardCamel = parseCodexRateLimits({ rateLimits: { ...full5h, credits: { unlimited: true }, rateLimitReachedType: "workspace_owner_credits_exhausted" } });
-  const runtimeErr = parseCodexRateLimits({ rate_limits: { ...full5h, credits: { has_credits: true, balance: "12.5" } } }, undefined, "runtime-error");
-  assert.deepEqual([hardSnake?.state, hardCamel?.state, runtimeErr?.state, hardSnake?.message], ["exhausted", "exhausted", "exhausted", undefined]);
-  const okWithCredits = parseCodexRateLimits({ rate_limits: { primary: { used_percent: 40 }, credits: { has_credits: true, balance: "12.5" } } });
-  assert.deepEqual([okWithCredits?.state, okWithCredits?.remaining, okWithCredits?.message], ["ok", 12.5, undefined]);
 });
 
 test("Codex tail reads only matching ordinary rollouts and skips oversized token counts", async t => {
