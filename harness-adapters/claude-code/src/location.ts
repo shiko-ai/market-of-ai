@@ -74,7 +74,7 @@ export async function claudeLocation({ installation, harnessDir, identityProfile
       throw invalidArgument("Profile directories must be absolute.");
     const tempDir = join(harnessDir ?? identityProfileDir, "tmp");
     return { nativeDir, environment: { configDir: identityProfileDir, dataDir: identityProfileDir, tempDir,
-      ...(harnessDir && harnessDir !== identityProfileDir && { accountDir: identityProfileDir, stateDir: harnessDir }),
+      ...(harnessDir && resolve(harnessDir) !== resolve(identityProfileDir) && { accountDir: identityProfileDir, stateDir: harnessDir }),
       env: { HOME: home, CLAUDE_CONFIG_DIR: identityProfileDir, TMPDIR: tempDir } } };
   }
   if (harnessDir === undefined) {

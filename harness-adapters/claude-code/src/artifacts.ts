@@ -117,8 +117,7 @@ export async function prepareSessionArtifacts(
   systemPromptPath?: string;
   pluginDir?: string;
 }> {
-  const accountTemp = options.environment?.accountDir && options.environment.tempDir;
-  const baseTmp = await ensureDir(accountTemp ? join(accountTemp, "shiko-claude-sessions") : CLAUDE_SESSION_TMP_ROOT);
+  const baseTmp = await ensureDir(CLAUDE_SESSION_TMP_ROOT);
   await chmod(baseTmp, 0o700).catch(() => undefined);
   await sweepStaleSessionDirs(baseTmp);
   const tempDir = await mkdtemp(join(baseTmp, `shiko-claude-${process.pid}-`));

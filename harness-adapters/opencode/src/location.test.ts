@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,11 +10,14 @@ import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
 
 const installation: HarnessInstallation = { targetId: "opencode-cli", displayName: "OpenCode", kind: "cli", entryPath: join(homedir(), "tools", "opencode"), available: true, version: "1.19.5" };
 
-test("OpenCode reconciles detached credentials and never transfers them to a different binding", async t => {
+test("OpenCode reconciles detached credentials through a symlink parent and preserves account ownership", async t => {
   const root = await mkdtemp(join(tmpdir(), "shiko-opencode-account-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const adapter = new OpenCodeAdapter(), harnessDir = join(root, "identity"), harnessData = join(harnessDir, "data");
-  const [a, b] = ["first", "second"].map(id => join(root, id));
+  const backing = join(root, "backing"), alias = join(root, "alias");
+  await mkdir(backing);
+  await symlink(backing, alias, "junction");
+  const adapter = new OpenCodeAdapter(), harnessDir = join(alias, "identity"), harnessData = join(harnessDir, "data");
+  const [a, b] = ["first", "second"].map(id => join(alias, id));
   const auth = (dir: string) => join(dir, "opencode", "auth.json");
   for (const [accountDir, value] of [[a, "A"], [b, "B"]]) {
     await mkdir(join(accountDir, "data", "opencode"), { recursive: true });
@@ -167,4 +170,8 @@ createServer(async (req, res) => {
     model: { providerID: "prov", modelID: "m1" }, system: "sys", variant: "high", parts: [{ type: "text", text: "mid-turn" }],
   });
   await waitFor("SSE closed");
+  await rm(target);
+  await writeFile(target, "incomplete credentials");
+  await session.close();
+  assert.equal(await readFile(shared, "utf8"), '{"refreshed":true}');
 });

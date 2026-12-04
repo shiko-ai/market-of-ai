@@ -264,7 +264,7 @@ export class ClaudeStreamSession implements HarnessSession {
         rejectTurn(error instanceof Error ? error : new Error(String(error)));
       }
     });
-    if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId);
+    if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId).catch(() => undefined);
     return result;
   }
 
@@ -364,7 +364,7 @@ export class ClaudeStreamSession implements HarnessSession {
     this.transport.close();
     try {
       await stopOwned(this.child);
-      if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId);
+      if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId).catch(() => undefined);
     } finally {
       await rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
     }

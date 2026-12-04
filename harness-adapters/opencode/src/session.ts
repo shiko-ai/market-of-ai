@@ -478,7 +478,7 @@ export class OpenCodeHttpSession implements HarnessSession {
       try {
         await unsubscribe?.();
         await turn.abort?.catch(() => {});
-        await this.reconcileAuth?.();
+        await this.reconcileAuth?.().catch(() => undefined);
       } finally {
         options.signal?.removeEventListener("abort", onAbort);
         if (this.activeTurn === turn) this.activeTurn = undefined;
@@ -541,7 +541,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     this.flushMetrics();
     this.abortAll();
     await stopOwned(this.child);
-    await this.reconcileAuth?.();
+    await this.reconcileAuth?.().catch(() => undefined);
   }
 
   private abortAll(): void {

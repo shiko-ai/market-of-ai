@@ -1,11 +1,11 @@
 import * as assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
-import { prepareSessionArtifacts } from "./artifacts.js";
+import { buildClaudeEnv, prepareSessionArtifacts } from "./artifacts.js";
 import { extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory } from "./transcript.js";
 
 const readText = (path: string) => readFile(path, "utf8");
@@ -17,27 +17,34 @@ async function temporary(t: TestContext) {
   return root;
 }
 
-test("Claude account identities share credentials with separate temp files", async t => {
+test("Claude managed accounts keep MCP files in private system temp and keep CLI temp per identity", async t => {
   const root = await temporary(t), adapter = new ClaudeCodeAdapter();
   const identityProfileDir = join(root, "account"), nativeDir = join(root, "native");
+  const profiles = join(root, "workspace", ".shiko", "harness");
   await Promise.all([identityProfileDir, nativeDir].map(path => mkdir(path)));
   await writeFile(join(identityProfileDir, ".credentials.json"), "fixture");
   await writeFile(join(nativeDir, "settings.json"), "native fixture");
   const installation: HarnessInstallation = { targetId: "claude-code-cli", displayName: "Claude",
     kind: "cli", entryPath: process.execPath, available: true, version: "2.1.330" };
   const files = await Promise.all(["first", "second"].map(async name => {
-    const harnessDir = join(root, name);
+    const harnessDir = join(profiles, name);
     await adapter.shareLogin({ nativeDir, harnessDir, identityProfileDir });
     const { environment } = await adapter.resolveLocation({ installation, harnessDir, identityProfileDir });
-    assert.deepEqual([environment.env?.CLAUDE_CONFIG_DIR, environment.env?.TMPDIR], [identityProfileDir, join(harnessDir, "tmp")]);
-    const result = await prepareSessionArtifacts({ environment, entryPath: process.execPath, cwd: root, action: "new", systemPrompt: name });
-    assert.ok(result.systemPromptPath?.startsWith(join(harnessDir, "tmp") + sep));
-    assert.equal(await readText(result.systemPromptPath!), name);
+    const cliTmp = join(harnessDir, "tmp");
+    const options = { environment, entryPath: process.execPath, cwd: root, action: "new" as const, systemPrompt: name,
+      mcpServers: [{ name: "fixture", transport: "stdio" as const, command: process.execPath, env: { FIXTURE_KEY: name } }] };
+    const result = await prepareSessionArtifacts(options);
+    t.after(() => rm(result.tempDir, { recursive: true, force: true }));
+    assert.deepEqual([environment.env?.CLAUDE_CONFIG_DIR, buildClaudeEnv(options).TMPDIR], [identityProfileDir, cliTmp]);
+    assert.equal(dirname(await realpath(result.mcpConfigPath!)), await realpath(result.tempDir));
+    assert.equal(dirname(await realpath(result.tempDir)), join(await realpath(tmpdir()), "shiko-claude-sessions"));
+    assert.equal(JSON.parse(await readText(result.mcpConfigPath!)).mcpServers.fixture.env.FIXTURE_KEY, name);
+    assert.deepEqual(await readdir(cliTmp), []);
     return result.tempDir;
   }));
   assert.notEqual(files[0], files[1]);
   assert.deepEqual(await readdir(identityProfileDir), [".credentials.json"]);
-  const project = join(identityProfileDir, "projects", "fixture"), historyDir = join(root, "first");
+  const project = join(identityProfileDir, "projects", "fixture"), historyDir = join(profiles, "first");
   await mkdir(project, { recursive: true });
   await writeFile(join(project, "fixture.jsonl"), JSON.stringify({ type: "user", message: { content: "offline fixture" } }));
   await preserveClaudeHistory(identityProfileDir, historyDir, "fixture");

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, open, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { busy, DETAIL_CODES, failedPrecondition, invalidArgument } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, KeyedSerialQueue } from "@vortex-of-ai/ai-tide-core";
@@ -10,6 +10,7 @@ import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 const accounts = new KeyedSerialQueue();
 const profiles = new KeyedSerialQueue();
 const lockTimeout = 15_000;
+const canonicalPath = (path: string) => realpath(path).catch(() => resolve(path));
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 const pathInfo = (path: string) => lstat(path).catch(error => {
   if (codeOf(error) !== "ENOENT") throw error;
@@ -30,9 +31,10 @@ function deadOwner(value: string) {
   return false;
 }
 
-export function withAccountAuthLock<T>(accountDir: string, work: () => Promise<T>): Promise<T> {
-  return accounts.run(accountDir, async () => {
-    const path = join(accountDir, "auth.lock"), deadline = Date.now() + lockTimeout;
+export async function withAccountAuthLock<T>(accountDir: string, work: () => Promise<T>): Promise<T> {
+  const account = await canonicalPath(accountDir);
+  return accounts.run(account, async () => {
+    const path = join(account, "auth.lock"), deadline = Date.now() + lockTimeout;
     for (let backoff = 25; ; backoff = Math.min(backoff * 2, 200)) {
       const lock = await open(path, "wx", 0o600).catch(error => {
         if (codeOf(error) !== "EEXIST") throw error;
@@ -85,23 +87,25 @@ async function readCredentials(path: string) {
 
 export async function reconcileOpenCodeAccountAuth(accountDir: string, harnessDataDir: string, settleOnly = false) {
   if (!isAbsolute(accountDir) || !isAbsolute(harnessDataDir)) throw invalidArgument("Expected absolute OpenCode account paths.");
-  const source = join(accountDir, "data", "opencode", "auth.json");
-  const target = join(harnessDataDir, "opencode", "auth.json");
-  if (source === target) {
+  const [account, data] = await Promise.all([canonicalPath(accountDir), canonicalPath(harnessDataDir)]);
+  const source = join(account, "data", "opencode", "auth.json");
+  const target = join(data, "opencode", "auth.json");
+  if (resolve(source) === resolve(target)) {
     if (!(await pathInfo(source))?.isFile()) throw loginRequired();
     return;
   }
-  return profiles.run(harnessDataDir, () => withAccountAuthLock(accountDir, async () => {
+  return profiles.run(data, () => withAccountAuthLock(account, async () => {
     // A detached regular file belongs to the previously bound account, including after a rebind.
     const binding = join(dirname(target), ".shiko-auth-account");
     const bound = await readlink(binding).catch(error => {
       if (codeOf(error) !== "ENOENT") throw error;
     });
-    if (settleOnly && bound !== source) return;
+    const canonicalSource = await realpath(source).catch(() => source);
+    if (settleOnly && bound !== canonicalSource) return;
     const local = await pathInfo(target), shared = await pathInfo(source);
-    if (settleOnly && local?.isSymbolicLink() && await readlink(target) !== source) return;
+    if (settleOnly && local?.isSymbolicLink() && await readlink(target) !== canonicalSource) return;
     if (shared && !shared.isFile()) throw loginRequired();
-    if (local?.isFile() && (!bound || bound === source)) {
+    if (local?.isFile() && (!bound || bound === canonicalSource)) {
       const contents = await readCredentials(target);
       if (!shared || local.mtimeMs >= shared.mtimeMs)
         await replaceAtomically(source, temp => writeFile(temp, contents, { flag: "wx", mode: 0o600 }));
@@ -117,6 +121,6 @@ export async function reconcileOpenCodeAccountAuth(accountDir: string, harnessDa
     await linkLoginFile(source, binding, { replaceSymlink: true });
   }).catch(async error => {
     // An unbound account can be removed while an already open session closes.
-    if (!settleOnly || codeOf(error) !== "ENOENT" || await pathInfo(accountDir)) throw error;
+    if (!settleOnly || codeOf(error) !== "ENOENT" || await pathInfo(account)) throw error;
   }));
 }
