@@ -36,6 +36,18 @@ test("kimi probe recognizes both standalone CLI and daimon bundle", async () => 
     const daimon = await adapter.probe(daimonBin);
     assert.equal(daimon.version, "1.0.14");
     assert.equal(daimon.available, true);
+
+    const app = join(dir, "custom-vol", "Kimi.app"), appRes = join(app, "Contents", "Resources", "resources");
+    const appBin = join(appRes, "daimon-bundle", "bin", "kimi-daimon"), appPkg = join(appRes, "daimon-bundle", "app", "daimon");
+    await Promise.all([mkdir(join(appRes, "daimon-bundle", "bin"), { recursive: true }), mkdir(appPkg, { recursive: true })]);
+    await writeFile(appBin, "#!/bin/sh\nexit 0\n"); await chmod(appBin, 0o755);
+    await writeFile(join(appPkg, "package.json"), JSON.stringify({ name: "@kimi/daimon", version: "1.0.14" }));
+    const fromApp = await adapter.probe(app);
+    assert.deepEqual([fromApp.available, fromApp.version, fromApp.entryPath], [true, "1.0.14", appBin]);
+    const launch = await adapter.prepareLaunch({ entryPath: app, cwd: dir, action: "new" });
+    assert.deepEqual([launch.command, launch.args], [appBin, ["run"]]);
+    const badApp = join(dir, "Broken.app"); await mkdir(badApp);
+    assert.deepEqual([(await adapter.probe(badApp)).available, (await adapter.probe(badApp)).reason], [false, "ENTRY_NOT_EXECUTABLE"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

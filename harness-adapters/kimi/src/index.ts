@@ -28,6 +28,7 @@ import {
   kimiExtraDirs,
   MACOS_KIMI_DAIMON_PATHS,
   nativeKimiDir,
+  resolveKimiEntryPath,
 } from "./shared.js";
 
 export { KIMI_TARGET_ID };
@@ -96,7 +97,7 @@ export class KimiAdapter implements HarnessAdapter {
   }
 
   async probe(entryPath: string): Promise<HarnessInstallation> {
-    const target = resolve(entryPath);
+    const target = resolveKimiEntryPath(entryPath);
     const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
     if (!(await isExecutableFile(target))) {
       return { ...base, version: null, available: false, reason: "ENTRY_NOT_EXECUTABLE" };
@@ -134,7 +135,7 @@ export class KimiAdapter implements HarnessAdapter {
     for (const dir of new Set([environment?.homeDir, environment?.configDir, environment?.dataDir, environment?.tempDir])) {
       if (dir) await ensureDir(dir);
     }
-    const command = resolve(options.entryPath);
+    const command = resolveKimiEntryPath(options.entryPath);
     const env = kimiEnv(command, environment);
     if (options.modelEndpoint?.apiKey) {
       env.KIMI_API_KEY = options.modelEndpoint.apiKey;

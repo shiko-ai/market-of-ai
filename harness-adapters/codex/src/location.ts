@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
+import { existsSync, type Stats } from "node:fs";
 import { lstat, open, symlink } from "node:fs/promises";
-import type { Stats } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
@@ -9,6 +9,23 @@ import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexConfigDir } from "./native.js";
 
 export const CODEX_TARGET_ID = "codex-cli" as const;
+
+const CODEX_APP_ENTRY_RELS = [
+  join("Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"),
+  join("Contents", "Resources", "codex"),
+  join("Contents", "MacOS", "codex"),
+];
+
+export function resolveCodexEntryPath(entryPath: string): string {
+  const target = resolve(entryPath);
+  if (target.toLowerCase().endsWith(".app")) {
+    for (const rel of CODEX_APP_ENTRY_RELS) {
+      const bundled = join(target, rel);
+      if (existsSync(bundled)) return bundled;
+    }
+  }
+  return target;
+}
 
 export async function codexLocation({ installation, harnessDir, isolatedConfig, identityProfileDir, nativeExtensions }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== CODEX_TARGET_ID) throw invalidArgument("Expected a Codex installation.");
@@ -77,7 +94,8 @@ export async function codexLoginStatus({ installation, environment }: HarnessLog
     if (!(await present(environment.configDir))) return { state: "logged-out" };
     env.CODEX_HOME = environment.configDir;
   }
-  const entry = installation?.entryPath || (await findPathExecutables(["codex"], { env }))[0];
+  const rawEntry = installation?.entryPath || (await findPathExecutables(["codex"], { env }))[0];
+  const entry = rawEntry ? resolveCodexEntryPath(rawEntry) : undefined;
   if (!entry) return { state: "unknown" };
   const result = await runProcess(entry, [...(environment.configDir ? ["-c", FILE_AUTH] : []), "login", "status"], { env, timeoutMs: 4_000 });
   const output = result.stdout + "\n" + result.stderr;

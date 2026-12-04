@@ -10,6 +10,17 @@ export const MACOS_ZCODE_BUNDLE_PATHS = [
   "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs",
 ];
 
+const ZCODE_APP_ENTRY_REL = join("Contents", "Resources", "glm", "zcode.cjs");
+
+export function resolveZcodeEntryPath(entryPath: string): string {
+  const target = resolve(entryPath);
+  if (target.toLowerCase().endsWith(".app")) {
+    const bundled = join(target, ZCODE_APP_ENTRY_REL);
+    if (existsSync(bundled)) return bundled;
+  }
+  return target;
+}
+
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -44,7 +55,7 @@ export function resolveZcodeBuiltinProviderConfig(entryPath: string): string | u
 }
 
 export function zcodeCommandAndArgs(entryPath: string, extraArgs: string[]): { command: string; args: string[] } {
-  const target = resolve(entryPath);
+  const target = resolveZcodeEntryPath(entryPath);
   if (isZcodeScript(target)) {
     return { command: process.execPath, args: [target, ...extraArgs] };
   }
@@ -52,8 +63,9 @@ export function zcodeCommandAndArgs(entryPath: string, extraArgs: string[]): { c
 }
 
 export function zcodeEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
+  const target = resolveZcodeEntryPath(entryPath);
   const dataBaseDir = environment?.env?.ZCODE_DATA_BASE_DIR ?? environment?.dataDir ?? environment?.configDir ?? homedir();
-  const builtinConfig = resolveZcodeBuiltinProviderConfig(entryPath);
+  const builtinConfig = resolveZcodeBuiltinProviderConfig(target);
   const personalConfig = join(dataBaseDir, ".zcode", "v2", "provider_config.json");
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
@@ -61,7 +73,7 @@ export function zcodeEnv(entryPath: string, environment?: HarnessEnvironmentSpec
     ZCODE_DATA_BASE_DIR: dataBaseDir,
     ...(builtinConfig ? { ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinConfig } : {}),
     ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalConfig,
-    ...(isZcodeScript(entryPath) && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+    ...(isZcodeScript(target) && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     // ZCode creates Unix domain sockets (znr-<uuid>.sock) in TMPDIR; keep TMPDIR short on macOS (<104-byte sun_path limit).
     ...(process.platform !== "win32" ? { TMPDIR: "/tmp" } : environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
   });

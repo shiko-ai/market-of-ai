@@ -20,6 +20,12 @@ test("ZCode discovers supported builds and shares login through an isolated ZCOD
     const result = await adapter.probe(entryPath);
     assert.deepEqual([result.targetId, result.version, result.available], [ZCODE_TARGET_ID, version, supported]);
   }
+  const app = join(root, "ZCode.app"), appEntry = join(app, "Contents", "Resources", "glm", "zcode.cjs"), badApp = join(root, "Bad.app");
+  await Promise.all([mkdir(join(app, "Contents", "Resources", "glm"), { recursive: true }), mkdir(badApp)]);
+  await writeFile(appEntry, `console.log("0.16.9");\n`, { mode: 0o755 });
+  const appProbe = await adapter.probe(app), appLaunch = await adapter.prepareLaunch({ entryPath: app, cwd: root, action: "new" });
+  assert.deepEqual([appProbe.available, appProbe.version, appProbe.entryPath, appLaunch.args[0]], [true, "0.16.9", appEntry, appEntry]);
+  assert.deepEqual([(await adapter.probe(badApp)).available, (await adapter.probe(badApp)).reason], [false, "ENTRY_NOT_EXECUTABLE"]);
   const nativeDir = join(root, "native"), harnessDir = join(root, "member");
   await Promise.all([mkdir(join(nativeDir, "cli"), { recursive: true }), mkdir(harnessDir)]);
   await writeFile(join(nativeDir, "cli", "config.json"), '{"token":"demo"}', { mode: 0o600 });

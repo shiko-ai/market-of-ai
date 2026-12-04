@@ -7,6 +7,7 @@ import {
   FILE_AUTH,
   codexLocation,
   codexLoginStatus,
+  resolveCodexEntryPath,
   shareCodexLogin,
 } from "./location.js";
 import { CodexMcpHost, CodexStdioMcpProxy, HOST_MCP_SERVER_NAMES, isCodexHostMcpName } from "./mcp-router.js";
@@ -181,7 +182,7 @@ export class CodexAdapter implements HarnessAdapter {
   }
 
   async probe(entryPath: string): Promise<HarnessInstallation> {
-    const target = resolve(entryPath);
+    const target = resolveCodexEntryPath(entryPath);
     if (!(await isExecutableFile(target))) {
       return {
         targetId: this.targetId,
@@ -239,7 +240,7 @@ export class CodexAdapter implements HarnessAdapter {
       HOME: home,
       CODEX_HOME: environment?.configDir ?? environment?.env?.CODEX_HOME,
     });
-    const result = await runProcess(installation.entryPath, ["app", cwd], { cwd, env });
+    const result = await runProcess(resolveCodexEntryPath(installation.entryPath), ["app", cwd], { cwd, env });
     if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open Codex Desktop.");
     return { opened: true };
   }
@@ -292,7 +293,7 @@ export class CodexAdapter implements HarnessAdapter {
       );
     }
     return {
-      command: resolve(options.entryPath),
+      command: resolveCodexEntryPath(options.entryPath),
       args,
       cwd: resolve(options.cwd),
       env: buildCodexEnv(options, mcp?.env),

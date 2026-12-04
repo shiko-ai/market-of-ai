@@ -261,4 +261,10 @@ read((msg) => {
       .filter(key => Object.hasOwn(actual, key)).map(key => [key, actual[key]]));
     assert.deepEqual(permissionFields, expected ?? {}, name);
   }
+  const app = join(root, "Codex.app"), appBin = join(app, "Contents", "Resources", "codex"), badApp = join(root, "Bad.app");
+  await Promise.all([mkdir(join(app, "Contents", "Resources"), { recursive: true }), mkdir(badApp)]);
+  await writeFile(appBin, `#!${process.execPath}\nconsole.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
+  const codex = new CodexAdapter(), appProbe = await codex.probe(app), appLaunch = await codex.prepareLaunch({ entryPath: app, cwd: root, action: "new" });
+  assert.deepEqual([appProbe.available, appProbe.version, appProbe.entryPath, appLaunch.command], [true, "0.175.0", appBin, appBin]);
+  assert.deepEqual([(await codex.probe(badApp)).available, (await codex.probe(badApp)).reason], [false, "ENTRY_NOT_EXECUTABLE"]);
 });

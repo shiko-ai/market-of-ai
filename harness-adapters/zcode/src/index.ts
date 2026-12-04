@@ -27,6 +27,7 @@ import {
   asRecord,
   asString,
   MACOS_ZCODE_BUNDLE_PATHS,
+  resolveZcodeEntryPath,
   ZCODE_TARGET_ID,
   zcodeCommandAndArgs,
   zcodeEnv,
@@ -94,7 +95,7 @@ export class ZcodeAdapter implements HarnessAdapter {
   }
 
   async probe(entryPath: string): Promise<HarnessInstallation> {
-    const target = resolve(entryPath);
+    const target = resolveZcodeEntryPath(entryPath);
     const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
     if (!(await isExecutableFile(target))) {
       return { ...base, version: null, available: false, reason: "ENTRY_NOT_EXECUTABLE" };

@@ -10,6 +10,17 @@ export const MACOS_KIMI_DAIMON_PATHS = [
   "/Applications/Kimi.app/Contents/Resources/resources/daimon-bundle/bin/kimi-daimon",
 ];
 
+const KIMI_APP_DAIMON_REL = join("Contents", "Resources", "resources", "daimon-bundle", "bin", "kimi-daimon");
+
+export function resolveKimiEntryPath(entryPath: string): string {
+  const target = resolve(entryPath);
+  if (target.toLowerCase().endsWith(".app")) {
+    const bundled = join(target, KIMI_APP_DAIMON_REL);
+    if (existsSync(bundled)) return bundled;
+  }
+  return target;
+}
+
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -52,7 +63,8 @@ export function nativeKimiDir(): string {
 }
 
 export function kimiEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
-  const nodeBin = isKimiDaimonEntry(entryPath) ? resolveDaimonNodeBin(entryPath) : undefined;
+  const target = resolveKimiEntryPath(entryPath);
+  const nodeBin = isKimiDaimonEntry(target) ? resolveDaimonNodeBin(target) : undefined;
   const shareDir = environment?.dataDir ?? environment?.configDir;
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
