@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,7 +25,7 @@ import {
   adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
-import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, withTraeArchiveCopy } from "./archive.js";
+import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
 import { nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
 
@@ -109,6 +110,7 @@ export class TraeAdapter implements HarnessAdapter {
   readonly kind = "cli" as const;
   readonly capabilities = TRAE_CAPABILITIES;
   readonly loginSharing = "link" as const;
+  private readonly resumeRollouts = new Map<string, string>();
 
   resolveLocation = traeLocation;
   shareLogin = shareTraeLogin;
@@ -180,15 +182,21 @@ export class TraeAdapter implements HarnessAdapter {
 
     const env = traeEnv(environment);
     if (options.action === "resume" && options.nativeSessionId) {
+      this.resumeRollouts.delete(options.nativeSessionId);
       const homes = await traeArchiveHomes(env);
-      const selectedHome = homes.length > 1
-        ? (await locateTraeArchive(resolve(options.entryPath), env, homes, options.nativeSessionId)).home : homes[0];
+      const located = homes.length > 1
+        ? await locateTraeArchive(resolve(options.entryPath), env, homes, options.nativeSessionId) : undefined;
+      const selectedHome = located?.home ?? homes[0];
       env.TRAECLI_HOME = selectedHome;
       // When resuming a legacy `<profile>/sessions` archive under native login, ensure `<profile>/auth.json` exists.
       if (selectedHome && env.TRAE_HOME && resolve(selectedHome) === resolve(env.TRAE_HOME)) {
         const cliAuth = join(selectedHome, "cli", "auth.json");
         const legacyAuth = join(selectedHome, "auth.json");
         await linkLoginFile(cliAuth, legacyAuth).catch(() => undefined);
+      }
+      if (located) {
+        const rollout = await validTraeRollout(located.home, located.rollout);
+        if (rollout) this.resumeRollouts.set(options.nativeSessionId, rollout);
       }
     }
     const targetModel = resolveTargetModel(options);
@@ -252,6 +260,11 @@ export class TraeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
+    let knownRollout: string | undefined;
+    if (options.action === "resume" && options.nativeSessionId) {
+      knownRollout = this.resumeRollouts.get(options.nativeSessionId);
+      this.resumeRollouts.delete(options.nativeSessionId);
+    }
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
     const connection = await connectAcpStdio(plan, {
       label: this.displayName,
@@ -272,7 +285,13 @@ export class TraeAdapter implements HarnessAdapter {
       reasoningEffort: options.reasoningEffort,
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
-      locateFile: nativeId => findTraeRolloutFile(plan.env, nativeId),
+      locateFile: async nativeId => {
+        if (knownRollout && nativeId === options.nativeSessionId) {
+          if ((await lstat(knownRollout).catch(() => undefined))?.isFile()) return knownRollout;
+          knownRollout = undefined;
+        }
+        return findTraeRolloutFile(plan.env, nativeId);
+      },
     });
   }
 

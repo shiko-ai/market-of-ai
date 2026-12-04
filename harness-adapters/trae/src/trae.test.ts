@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { traeArchiveHomes, withTraeArchiveCopy } from "./archive.js";
 import { createTraeAdapter, isSupportedTraeHelp, isSupportedTraeVersion, parseTraeVersion, TRAE_TARGET_ID } from "./index.js";
@@ -90,7 +90,9 @@ test("Trae isolates login and refreshes managed config for modern and legacy mem
 
 test("Trae launch routes OpenAI and Anthropic and opens, reads and resumes an ACP session", async (t) => {
   const cwd = await temporary(t), entryPath = join(cwd, "traecli"), adapter = createTraeAdapter();
-  const base = { entryPath, cwd, environment: { env: { TRAECLI_HOME: cwd } } }, archive = join(cwd, "sessions"), calls = join(cwd, "cli-calls");
+  const modern = join(cwd, "cli"), legacy = join(cwd, "sessions"), calls = join(cwd, "cli-calls");
+  const base = { entryPath, cwd, environment: { env: { TRAE_HOME: cwd, TRAECLI_HOME: modern } } };
+  const archive = join(modern, "sessions"), rollout = join(modern, "archived_sessions", "rollout-1.jsonl");
   const model = "example-org/shiko-test-model";
   for (const [protocol, wire, baseUrl] of [
     ["openai-chat", "chat_completions", "http://127.0.0.1:4001/v1"], ["anthropic-messages", "anthropic_messages", "http://127.0.0.1:4002"],
@@ -110,14 +112,14 @@ const { peer, on, replay, prompt } = await serveAcp(${JSON.stringify(import.meta
   version: ${JSON.stringify(versionOutput)}, help: ${JSON.stringify(help)}, appServer, capabilities: { systemPrompt: {}, additionalDirectories: {} },
 });
 if (!appServer && (mode !== "acp" || command !== "serve")) process.exit(2);
-peer.onRequest("thread/read", ({ threadId }) => ({ thread: { id: threadId, cwd: ${JSON.stringify(cwd)}, path: null } }));
+peer.onRequest("thread/read", ({ threadId }) => ({ thread: { id: threadId, cwd: ${JSON.stringify(cwd)}, path: ${JSON.stringify(rollout)} } }));
 let opened;
 on("new", params => { opened = params; return { sessionId: "trae-s1" }; });
 on("load", ({ sessionId }) => { replay(sessionId, "pong from trae"); return {}; });
 prompt(() => JSON.stringify(opened));
 `, { mode: 0o755 });
-  const extraDirs = [join(cwd, "extra")];
-  const [probed] = await Promise.all([adapter.probe(entryPath), mkdir(extraDirs[0]), mkdir(archive)]);
+  const extraDirs = [join(cwd, "extra")], folders = [...extraDirs, archive, legacy, dirname(rollout)];
+  const [probed] = await Promise.all([adapter.probe(entryPath), ...folders.map(dir => mkdir(dir, { recursive: true }))]);
   assert.deepEqual([probed.available, probed.version], [true, version]);
   const session = await adapter.openSession({ ...base, action: "new", model: "doubao-seed-1.6", systemPrompt: "identity", extraDirs });
   t.after(() => session.close());
@@ -128,9 +130,12 @@ prompt(() => JSON.stringify(opened));
   assert.deepEqual([turn.complete, systemPrompt, additionalDirectories],
     [true, { mode: "append", content: [{ type: "text", text: "identity" }] }, extraDirs]);
   await session.close();
-  const saved = { ...base, nativeSessionId: "trae-s1" };
-  const resumed = await adapter.openSession({ ...saved, action: "resume" });
+  await Promise.all([writeFile(rollout, "vendor-specified log\n"), writeFile(join(legacy, "rollout-fixture-trae-s1.jsonl"), "日志")]);
+  const saved = { ...base, nativeSessionId: "trae-s1", action: "resume" as const };
+  assert.ok(Object.values((await adapter.prepareLaunch(saved)).env).every(value => !value.includes("rollout-1.jsonl")));
+  const resumed = await adapter.openSession(saved);
   t.after(() => resumed.close());
+  assert.equal(await resumed.fileSize?.(), Buffer.byteLength("vendor-specified log\n"));
   assert.deepEqual([(await adapter.readHistory(saved)).messages.length, (await resumed.history?.())?.messages.length], [2, 2]);
 });
 

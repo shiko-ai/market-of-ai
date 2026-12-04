@@ -47,7 +47,9 @@ async function relativeRuntimeRoots(config: string, setting: string, requested?:
   return roots;
 }
 
-export async function qwenArchiveRoots(environment: HarnessEnvironmentSpec | undefined, cwd: string, requested?: string): Promise<string[]> {
+export async function qwenArchiveRoots(
+  environment: HarnessEnvironmentSpec | undefined, cwd: string, requested?: string, options?: { currentOnly?: boolean },
+): Promise<string[]> {
   const env = qwenEnv(environment);
   const home = env.HOME || homedir();
   const config = resolveQwenPath(env.QWEN_HOME || nativeQwenHome(), cwd, home);
@@ -60,6 +62,7 @@ export async function qwenArchiveRoots(environment: HarnessEnvironmentSpec | und
     if (typeof value === "string") setting = value.trim();
   }
   const current = setting ? resolveQwenPath(setting, cwd, home) : config;
+  if (options?.currentOnly) return [current];
   const roots = new Set([current]);
   if (setting && !isAbsolute(setting) && !usesHomeDirectory(setting)) {
     for (const dir of await relativeRuntimeRoots(config, setting, requested)) roots.add(dir);
@@ -97,7 +100,7 @@ async function projectChatDirs(root: string): Promise<string[]> {
 
 export async function findQwenTranscriptFile(environment: HarnessEnvironmentSpec | undefined, cwd: string, nativeSessionId: string): Promise<string | null> {
   const name = checkNativeSessionId(nativeSessionId) + ".jsonl";
-  for (const root of await qwenArchiveRoots(environment, cwd)) {
+  for (const root of await qwenArchiveRoots(environment, cwd, undefined, { currentOnly: true })) {
     for (const dir of await projectChatDirs(root)) {
       const file = join(dir, name);
       if ((await lstat(file).catch(() => undefined))?.isFile()) return file;

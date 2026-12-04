@@ -162,11 +162,11 @@ export async function findDshSessionFile(environment: HarnessEnvironmentSpec | u
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   const logs = entries.flatMap(entry => {
     if (!entry.isFile()) return [];
-    const compressed = /^session\.v(\d+)\.jsonl\.zstd$/.exec(entry.name);
+    const compressed = /^session(?:\.v(\d+))?\.jsonl\.zstd$/.exec(entry.name);
     const match = compressed ?? /^session(?:\.v(\d+))?\.jsonl$/.exec(entry.name);
-    return match ? [{ name: entry.name, version: Number(match[1] ?? -1), compressed: Boolean(compressed) }] : [];
+    return match ? [{ name: entry.name, version: Number(match[1] ?? 0), compressed: Boolean(compressed) }] : [];
   });
-  const latest = logs.sort((a, b) => Number(b.compressed) - Number(a.compressed) || b.version - a.version)[0];
+  const latest = logs.sort((a, b) => b.version - a.version || Number(a.compressed) - Number(b.compressed))[0];
   if (!latest) return null;
   const path = join(dir, latest.name);
   return (await lstat(path).catch(() => undefined))?.isFile() ? path : null;

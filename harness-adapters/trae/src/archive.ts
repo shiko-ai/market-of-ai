@@ -23,6 +23,17 @@ export async function traeArchiveHomes(env: Record<string, string>): Promise<str
   return await hasTraeRollouts(current) ? [current, home] : [home];
 }
 
+export async function validTraeRollout(home: string, rollout?: string): Promise<string | null> {
+  if (!rollout || !isAbsolute(rollout) || !(await lstat(rollout).catch(() => undefined))?.isFile()) return null;
+  const source = await realpath(rollout).catch(() => undefined);
+  if (!source) return null;
+  for (const name of ["sessions", "archived_sessions"]) {
+    const base = await realpath(join(home, name)).catch(() => undefined);
+    if (base && base !== source && isPathWithin(base, source)) return source;
+  }
+  return null;
+}
+
 export async function findTraeRolloutFile(env: Record<string, string>, nativeSessionId: string): Promise<string | null> {
   const id = checkNativeSessionId(nativeSessionId);
   const exact = "rollout-" + id + ".jsonl", suffix = "-" + id + ".jsonl";

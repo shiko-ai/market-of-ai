@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { lstat } from "node:fs/promises";
 import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
   type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
@@ -6,7 +7,7 @@ import {
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
-  buildSessionMetrics, cachedFileSize, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
+  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   mergeSessionMetrics, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
@@ -63,7 +64,6 @@ export class DshAcpSession implements HarnessSession {
   private metricsDirty = false;
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
-  private readonly readFileSize = cachedFileSize(() => findDshSessionFile(this.historyOptions.environment, this.nativeSessionId));
 
   constructor(
     private readonly connection: DshAcpConnection,
@@ -323,7 +323,15 @@ export class DshAcpSession implements HarnessSession {
   }
 
   async fileSize(): Promise<number | null> {
-    return this.closing || this.connection.peer.isClosed ? null : this.readFileSize();
+    if (this.closing || this.connection.peer.isClosed) return null;
+    try {
+      const file = await findDshSessionFile(this.historyOptions.environment, this.nativeSessionId);
+      if (!file) return null;
+      const info = await lstat(file);
+      return info.isFile() ? info.size : null;
+    } catch {
+      return null;
+    }
   }
 
   history(options: HarnessHistoryOptions = {}) {

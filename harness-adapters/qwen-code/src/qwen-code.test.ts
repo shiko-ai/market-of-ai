@@ -167,6 +167,7 @@ test("Qwen discovers a long first record and resolves current, custom and prior 
     mkdir(join(second, "runtime", "projects"), { recursive: true })]);
   assert.deepEqual(await qwenArchiveRoots(environment, project), [join(home, "advanced"), previous]);
   await Promise.all([writeFile(join(config, ".env"), "QWEN_RUNTIME_DIR=./runtime\n"), json(join(config, "usage_record.jsonl"), { project: second })]);
+  assert.deepEqual(await qwenArchiveRoots(environment, project, undefined, { currentOnly: true }), [runtime]);
   for (const scope of [undefined, project])
     assert.deepEqual(await qwenArchiveRoots(environment, project, scope), [runtime, ...(scope ? [] : [join(second, "runtime")]), previous]);
   assert.deepEqual(await qwenArchiveRoots({ env: { ...environment.env, QWEN_RUNTIME_DIR: previous } }, project), [previous]);

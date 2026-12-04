@@ -130,7 +130,11 @@ prompt(async sessionId => {
   t.after(() => session.close());
   const archive = join(cwd, "sessions", "fixture", "session-dsh-s1");
   await mkdir(archive, { recursive: true });
+  await writeFile(join(archive, "session.jsonl.zstd"), "legacy");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("legacy"));
   await writeFile(join(archive, "session.v2.jsonl.zstd"), "old");
+  await writeFile(join(archive, "session.v4.jsonl"), "new plain log");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("new plain log"));
   await writeFile(join(archive, "session.v10.jsonl.zstd"), "not a zstd frame");
   assert.equal(await session.fileSize?.(), Buffer.byteLength("not a zstd frame"));
   const events: HarnessTurnEvent[] = [];

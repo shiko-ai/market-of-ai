@@ -1,4 +1,4 @@
-import { open, readdir, stat } from "node:fs/promises";
+import { lstat, open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { HarnessEnvironmentSpec, HarnessHistoryOptions, HarnessHistoryResult, HarnessListNativeSessionsOptions, HarnessMessage, HarnessMessagePart } from "@vortex-of-ai/ai-law-contracts";
@@ -153,11 +153,29 @@ function rolloutMessages(lines: { offset: number; text: string }[]) {
 }
 
 export async function findCodexRolloutFile(home: string, nativeSessionId: string): Promise<string | null> {
-  return (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0] ?? null;
+  const suffix = "-" + checkNativeSessionId(nativeSessionId) + ".jsonl";
+  async function find(dir: string): Promise<string | null> {
+    const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "EACCES" || error.code === "EPERM") return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const file = await find(path);
+        if (file) return file;
+      } else if (entry.isFile() && entry.name.startsWith("rollout-") && entry.name.endsWith(suffix) &&
+        (await lstat(path).catch(() => undefined))?.isFile()) {
+        return path;
+      }
+    }
+    return null;
+  }
+  return find(join(home, "sessions"));
 }
 
 export async function readCodexRollout(home: string, nativeSessionId: string, options: HarnessHistoryOptions) {
-  const file = await findCodexRolloutFile(home, nativeSessionId);
+  const file = (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0];
   if (!file) return pageHistory([], options);
   const fd = await open(file, "r");
   const { limit } = options;

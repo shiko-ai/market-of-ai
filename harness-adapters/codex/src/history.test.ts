@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { appendFile, mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CodexAdapter } from "./index.js";
@@ -54,7 +54,11 @@ read((request) => {
   await utimes(outside, newer, newer);
   const session = await adapter.openSession({ entryPath, cwd: root, action: "new", environment });
   t.after(() => session.close());
-  assert.equal(await session.fileSize?.(), Buffer.byteLength(data));
+  const locked = join(root, "sessions", "0000-locked");
+  await mkdir(locked, { mode: 0o000 });
+  try {
+    assert.equal(await session.fileSize?.(), Buffer.byteLength(data));
+  } finally { await chmod(locked, 0o700); }
   const page = await session.history!({ limit: 1 }), options = { entryPath, environment, nativeSessionId: "test-id", limit: 1 };
   assert.equal(page.oldestId, "tool");
   assert.deepEqual(page.messages[0].parts[0],
