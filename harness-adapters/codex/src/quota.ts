@@ -11,6 +11,16 @@ const BLOCK_BYTES = 256 * 1024;
 const TAIL_BYTES = 1024 * 1024;
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_ROLLOUTS = 5;
+const CREDITS_FALLBACK_MESSAGE = "订阅窗口已满，当前消耗付费积分";
+
+function isBlockingRateLimitReached(row: Record<string, unknown>, outer: Record<string, unknown>): boolean {
+  const raw = row.rate_limit_reached_type ?? row.rateLimitReachedType
+    ?? outer.rate_limit_reached_type ?? outer.rateLimitReachedType;
+  const value = typeof raw === "string" ? raw : asRecord(raw)?.type;
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 && normalized !== "none" && normalized !== "null";
+}
 
 function number(value: unknown): number | undefined {
   const parsed = typeof value === "string" && value.trim() ? Number(value) : value;
@@ -60,15 +70,22 @@ export function parseCodexRateLimits(raw: unknown, checkedAt = new Date().toISOS
   const windows = [...readWindow(row.primary, "5h"), ...readWindow(row.secondary, "7d")];
   const credits = asRecord(row.credits);
   const balance = number(credits?.balance);
-  const remaining = (credits?.hasCredits ?? credits?.has_credits) === true && credits?.unlimited !== true
-    && balance !== undefined && (windows.length ? balance > 0 : balance >= 0) ? balance : undefined;
+  const unlimited = credits?.unlimited === true;
+  const hasCredits = (credits?.hasCredits ?? credits?.has_credits) === true;
+  const hasPaidCredits = unlimited || (hasCredits && balance !== undefined && balance > 0);
+  const remaining = hasCredits && !unlimited && balance !== undefined && (windows.length ? balance > 0 : balance >= 0)
+    ? balance : undefined;
   if (!windows.length && remaining === undefined) return null;
   const primary = primaryQuotaWindowKey({ windows });
   const resetsAt = windows.find(window => window.key === primary)?.resetsAt
     ?? windows.flatMap(window => window.resetsAt ?? []).sort()[0];
-  return { source, checkedAt, state: classifyQuotaState({ windows, remaining }),
+  const classified = classifyQuotaState({ windows, remaining });
+  const hardBlocked = source === "runtime-error" || isBlockingRateLimitReached(row, outer);
+  const creditsFallback = classified === "exhausted" && windows.length > 0 && hasPaidCredits && !hardBlocked;
+  const state = hardBlocked ? "exhausted" : creditsFallback ? "low" : classified;
+  return { source, checkedAt, state,
     ...(windows.length && { windows }), ...(remaining !== undefined && { remaining, unit: "credits" }),
-    ...(resetsAt && { resetsAt }) };
+    ...(resetsAt && { resetsAt }), ...(creditsFallback && { message: CREDITS_FALLBACK_MESSAGE }) };
 }
 
 type Rollout = { path: string; mtimeMs: number };
