@@ -49,8 +49,8 @@ function extractQuestionLines(rawInput?: string): string[] {
 
 export function formatBlockingQuestionNotice(toolName: string, rawInput: string | undefined, clientName: string): string {
   const detail = extractQuestionLines(rawInput);
-  const header = `${clientName} 正在原生窗口等待交互式提问（${toolName}）确认，Shiko 内无法直接点选原生弹窗。`;
-  const guide = `请前往 ${clientName} 原生窗口确认，或直接在此中断并文字回复你的选择。`;
+  const header = `${clientName} 正在等待交互式提问（${toolName}）的答复。`;
+  const guide = "请在 Shiko 中断本轮后，直接以文字回复你的选择。";
   return detail.length ? `${header}\n${detail.join("\n")}\n${guide}` : `${header}${guide}`;
 }
 
@@ -67,7 +67,6 @@ export class BlockingQuestionWatchdog {
   ) {}
 
   observeToolUpdate({ messageId, callId, name, status, input }: ToolUpdateInput): void {
-    if (!isBlockingQuestionTool(name)) return;
     const key = callId ?? `${messageId}:${name}`;
     if (status === "completed" || status === "error") {
       const existing = this.pending.get(key);
@@ -75,9 +74,10 @@ export class BlockingQuestionWatchdog {
         clearTimeout(existing.timer);
         this.pending.delete(key);
       }
-      this.notified.add(key);
+      if (existing || isBlockingQuestionTool(name)) this.notified.add(key);
       return;
     }
+    if (!isBlockingQuestionTool(name) || status !== "running") return;
     if (this.notified.has(key)) return;
     const existing = this.pending.get(key);
     if (existing) {

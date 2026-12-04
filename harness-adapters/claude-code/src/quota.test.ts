@@ -89,6 +89,6 @@ test("ClaudeTurnStream refreshes delayed AskUserQuestion input, warns once, and 
   stream.consume({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "q-fast", content: "ok" }] } }, "m1", target);
   await delay(45);
   assert.deepEqual([notices.length, notices[0]?.level], [1, "warn"]);
-  assert.match(notices[0].text, /Ship 0\.3\.4\?[\s\S]*Yes（Now）[\s\S]*Wait/);
+  assert.match(notices[0].text, /Ship 0\.3\.4\?[\s\S]*Yes（Now）[\s\S]*Wait[\s\S]*请在 Shiko 中断本轮后，直接以文字回复你的选择。$/);
   start("q-reset", "AskUserQuestion"); stream.reset(); await delay(50); assert.equal(notices.length, 1);
 });

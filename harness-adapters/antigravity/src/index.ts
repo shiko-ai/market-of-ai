@@ -95,7 +95,6 @@ export interface AntigravityAdapterOptions {
   runtimeDir?: string;
   configDir?: string;
   pollIntervalMs?: number;
-  questionWarnDelayMs?: number;
   quitDesktopApp?: () => Promise<boolean>;
   reconnectTimeoutMs?: number;
 }
@@ -115,7 +114,6 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
   private readonly homeDir?: string;
   private readonly configDir: string;
   private readonly pollIntervalMs: number;
-  private readonly questionWarnDelayMs?: number;
   private readonly quitDesktopApp: () => Promise<boolean>;
   private readonly reconnectTimeoutMs: number;
   private readonly setup = new SerialQueue();
@@ -128,7 +126,6 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
     this.bridge = new AntigravityBridgeHost(runtimeDir);
     this.configDir = options.configDir ?? defaultAntigravityConfigDir(this.homeDir);
     this.pollIntervalMs = options.pollIntervalMs ?? 250;
-    this.questionWarnDelayMs = options.questionWarnDelayMs;
     this.quitDesktopApp = options.quitDesktopApp ?? (() => quitMacApp(ANTIGRAVITY_BUNDLE_ID));
     this.reconnectTimeoutMs = options.reconnectTimeoutMs ?? 5_000;
   }
@@ -291,7 +288,6 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       this.pollIntervalMs,
       pendingSystemPrompt,
       options.environment?.env?.ANTIGRAVITY_APP_DATA_DIR?.trim() || isolatedAntigravityDataDir(this.homeDir),
-      this.questionWarnDelayMs,
     );
   }
 

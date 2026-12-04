@@ -16,6 +16,7 @@ import { AntigravityDesktopAdapter } from "./index.js";
 import { AntigravityDesktopSession } from "./session.js";
 import { extractAntigravityMetrics, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 
+const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
 test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
   const nativeId = "conv-chat", compactFile = transcriptFile(nativeId, dataDir);
@@ -55,7 +56,6 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   assert.deepEqual([assets.skills[0].origin, assets.mcps.map(({ name, config }) => [name, config]), adapter.capabilities.isolatedProfile],
     ["plugin", [["user", userMcp]], false]);
 
-  const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
   let running = false, polls = 0, createdPrompt = "";
   const service = createServer(async (req, res) => {
     const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
@@ -224,16 +224,17 @@ test("Antigravity warns once when ask_question stalls and cleans up on completio
   t.after(() => session.close());
   const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [];
   session.onEvent((e) => { if (e.type === "notice") notices.push(e); });
-  const row = (obj: unknown) => JSON.stringify(obj) + "\n";
-  content = row({ id: "u", type: "USER_INPUT", content: "hi" }) + row({ id: "p1", type: "PLANNER_RESPONSE", tool_calls: [
-    { id: "fast", name: "default_api:ask_question", args: { questions: [{ question: "Fast?", options: ["A"] }] } },
-    { id: "stuck", name: "default_api:ask_question", args: { questions: [{ question: "Target env?", options: ["Staging", "Prod"] }] } },
-    { id: "other", name: "ask_question_history", args: { q: "ignored" } },
-  ] }) + row({ id: "g1", type: "GENERIC", tool_call_id: "fast", status: "DONE", content: "A" });
+  const question = (id: string, status = "running") => ({ id, type: "TOOL_CALL", status, name: "default_api:ask_question",
+    input: { question: id === "stuck" ? "Target env?" : id, options: ["Staging", "Prod"] } });
+  content = jsonl([{ id: "u", type: "USER_INPUT", content: "hi" }, question("stuck"), question("pending", "pending"),
+    question("fast"), { id: "done", type: "TOOL_OUTPUT", tool_call_id: "fast", output: "A" },
+    question("failing"), { id: "failed", type: "TOOL_ERROR", tool_call_id: "failing", error: "cancelled" },
+    { id: "other", type: "TOOL_CALL", name: "ask_question_history" }]);
   const turn = session.send("hi", { messageId: "m1" });
   await delay(65);
   assert.deepEqual([notices.length, notices[0]?.level], [1, "warn"]);
-  assert.match(notices[0].text, /Target env\?[\s\S]*Staging[\s\S]*Prod/);
-  content += row({ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] }) + row({ id: "r1", type: "PLANNER_RESPONSE", content: "done" });
+  assert.match(notices[0].text, /Target env\?[\s\S]*Staging[\s\S]*Prod[\s\S]*请前往 Antigravity 原生窗口确认。$/);
+  content += jsonl([{ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] },
+    { id: "r1", type: "PLANNER_RESPONSE", content: "done" }]);
   runState = "RUN_STATE_IDLE"; await turn; await delay(50); assert.equal(notices.length, 1);
 });
