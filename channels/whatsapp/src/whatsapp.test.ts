@@ -155,7 +155,7 @@ test("segmented delivery preserves accepted IDs, rejects on stop and treats dupl
   assert.deepEqual([signal.aborted, (await f.get()).state], [true, "stopped"]);
 });
 
-test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits QR or surfaces 405/timeout", async (t) => {
+test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits QR or surfaces 405/timeout", { timeout: 2_000 }, async (t) => {
   const f = await fixture(t), store = new WhatsAppAuthStore(f.account);
   const seen: unknown[] = [], disconnects: Array<[DisconnectReason, DisconnectDetail | undefined]> = [];
   let onUpdate: ((u: Record<string, unknown>) => void) | undefined, calls = 0;
@@ -176,17 +176,25 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
   for (const opts of [
     { fetch: async () => new Response("err", { status: 503 }) }, { fetch: async () => { throw new Error("net"); } },
     { fetch: async () => new Response("bad") },
-    { fetch: async (_u, init) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(init.signal!.reason))), versionTimeoutMs: 25 },
+    { fetch: () => new Promise(() => {}), versionTimeoutMs: 25 },
   ] as Array<ConstructorParameters<typeof BaileysTransport>[1]>) {
-    seen.length = 0; const s = await new BaileysTransport(() => undefined, { ...opts, createSocket }).connect(store, evs, new AbortController().signal);
+    seen.length = 0;
+    const connecting = new BaileysTransport(() => undefined, { ...opts, createSocket }).connect(store, evs, new AbortController().signal);
+    const [s] = await Promise.all([connecting, opts?.versionTimeoutMs && delay(opts.versionTimeoutMs + 10)]);
     assert.deepEqual(seen, [undefined]); await s.close();
   }
-  let hooks!: WhatsAppEvents, settled = false, closed = 0;
-  const fQr = await fixture(t, (e) => { hooks = e; });
+  let ready!: (events: WhatsAppEvents) => void;
+  const opened = new Promise<WhatsAppEvents>((resolve) => { ready = resolve; });
+  const fQr = await fixture(t, ready);
+  let settled = false, closed = 0;
   const pending = fQr.call("channel.auth.action", { action: "startQr" }).then(() => { settled = true; });
-  await delay(20); assert.equal(settled, false);
+  const hooks = await opened;
+  await delay(0);
+  assert.deepEqual([settled, (await fQr.get()).state], [false, "connecting"]);
   hooks.onQr("qr-1", qrMatrix("qr-1")); await pending;
-  assert.ok((await fQr.get()).authFlow?.mode === "qr" && ((await fQr.get()).authFlow?.qr?.size ?? 0) > 0);
+  const qrStatus = await fQr.get();
+  assert.equal(qrStatus.state, "connecting");
+  assert.deepEqual(qrStatus.authFlow?.qr, qrMatrix("qr-1"));
   const f405 = await fixture(t, (e) => setImmediate(() => e.onDisconnected("lost", { statusCode: 405, message: "Connection Failure" })));
   await assert.rejects(f405.call("channel.auth.action", { action: "startQr" }), /405/);
   assert.deepEqual([(await f405.get()).state, /405/.test((await f405.get()).lastError ?? "")], ["error", true]);

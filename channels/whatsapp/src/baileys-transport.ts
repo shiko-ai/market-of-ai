@@ -80,11 +80,13 @@ export class BaileysTransport implements WhatsAppTransport {
   }
 
   private async resolveVersion(signal: AbortSignal): Promise<WAVersion | undefined> {
-    if (this.cachedVersion && Date.now() < this.cachedVersion.expiresAt) return this.cachedVersion.version;
     signal.throwIfAborted();
+    if (this.cachedVersion && Date.now() < this.cachedVersion.expiresAt) return this.cachedVersion.version;
     const merged = AbortSignal.any([signal, AbortSignal.timeout(this.versionTimeoutMs)]);
     try {
-      const response = await this.fetchVersion(WA_WEB_SW_URL, { method: "GET", headers: WA_WEB_SW_HEADERS, signal: merged });
+      const response = await abortable(this.fetchVersion(WA_WEB_SW_URL, {
+        method: "GET", headers: WA_WEB_SW_HEADERS, signal: merged,
+      }), merged);
       if (!response.ok) return undefined;
       const body = await abortable(response.text(), merged);
       const rev = Number(body.match(CLIENT_REVISION_RE)?.[1]);

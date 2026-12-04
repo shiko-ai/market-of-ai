@@ -272,7 +272,7 @@ export class AntigravityDesktopSession implements HarnessSession {
                 }
                 const toolEvent = { ...part, type: "tool-update" as const, status, messageId };
                 this.emit(toolEvent);
-                questionWatch.observeToolUpdate(toolEvent);
+                if (!this.closed && !options.signal?.aborted) questionWatch.observeToolUpdate(toolEvent);
               } else this.emit({ ...part, messageId });
             }
           }

@@ -491,6 +491,8 @@ export class ClaudeStreamSession implements HarnessSession {
       if (msg.state === "queued" || msg.state === "started") {
         this.acknowledgeSteer(messageId, msg.state === "queued" ? "queued" : "native");
       } else if (msg.state === "completed" || msg.state === "cancelled") {
+        const activeSteer = this.activeSteers.values().next().value ?? this.inflightSteers.values().next().value;
+        if (!this.pendingTurn && messageId === activeSteer) this.turnStream.reset();
         this.pendingSteers.get(messageId)?.({ accepted: true, mode: "native" });
         this.inflightSteers.delete(messageId);
         this.activeSteers.delete(messageId);

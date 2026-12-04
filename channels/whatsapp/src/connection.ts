@@ -60,16 +60,12 @@ export class WhatsAppConnection {
     try {
       const session = await abortable(attempt.session, signal);
       if (request.kind === "qr") {
-        const timeout = AbortSignal.timeout(this.qrTimeoutMs);
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(unavailable("获取 WhatsApp 二维码超时，请检查网络或代理设置后重试。")), this.qrTimeoutMs);
         try {
-          await abortable(attempt.firstQr, AbortSignal.any([signal, timeout]));
-        } catch (error) {
-          if (timeout.aborted && !signal.aborted) {
-            const message = "获取 WhatsApp 二维码超时，请检查网络或代理设置后重试。";
-            await this.disconnected(attempt, "lost", { message });
-            throw unavailable(message);
-          }
-          throw error;
+          await abortable(attempt.firstQr, AbortSignal.any([signal, timeout.signal]));
+        } finally {
+          clearTimeout(timer);
         }
         return;
       }
@@ -78,7 +74,6 @@ export class WhatsAppConnection {
       this.linkChallenge = { ...request, pairingCode, updatedAt: new Date().toISOString() };
       this.hooks.changed();
     } catch (error) {
-      if (isVortexError(error) && signal.aborted) throw error;
       const detailMessage = error instanceof Error && error.message ? error.message : undefined;
       if (!signal.aborted) await this.disconnected(attempt, "lost", detailMessage ? { message: detailMessage } : undefined);
       if (isVortexError(error)) throw error;

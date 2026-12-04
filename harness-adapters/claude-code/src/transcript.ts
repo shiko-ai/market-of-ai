@@ -116,6 +116,11 @@ export class ClaudeTurnStream {
     this.stepReportedStream = false;
   }
 
+  private emitTool(event: Extract<HarnessTurnEvent, { type: "tool-update" }>): void {
+    this.questionWatch.observeToolUpdate(event);
+    this.emit(event);
+  }
+
   consume(msg: Record<string, unknown>, messageId: string, target: { text: string; servedModel?: string }): void {
     if (msg.parent_tool_use_id != null) return;
     if (msg.type === "stream_event") {
@@ -145,9 +150,7 @@ export class ClaudeTurnStream {
         for (const part of extractParts([block])) {
           if (part.type === "tool") {
             if (part.callId) this.toolNames.set(part.callId, part.name);
-            const toolEvent = { type: "tool-update" as const, messageId, callId: part.callId, name: part.name, status: "running" as const };
-            this.emit(toolEvent);
-            this.questionWatch.observeToolUpdate(toolEvent);
+            this.emitTool({ type: "tool-update", messageId, callId: part.callId, name: part.name, status: "running" });
           } else if (part.type === "text" || part.type === "reasoning") {
             this.streamDelta(messageId, part.type, part.text);
           }
@@ -170,11 +173,7 @@ export class ClaudeTurnStream {
     if (msg.type === "user") {
       for (const result of toolResults(asRecord(msg.message)?.content)) {
         const name = this.toolNames.get(result.callId);
-        if (name) {
-          const toolEvent = { type: "tool-update" as const, messageId, name, ...result };
-          this.emit(toolEvent);
-          this.questionWatch.observeToolUpdate(toolEvent);
-        }
+        if (name) this.emitTool({ type: "tool-update", messageId, name, ...result });
         this.toolNames.delete(result.callId);
       }
       return;
@@ -207,16 +206,14 @@ export class ClaudeTurnStream {
           this.completeDelta(messageId, "reasoning", part.text);
         } else if (part.type === "tool") {
           if (part.callId) this.toolNames.set(part.callId, part.name);
-          const toolEvent = {
-            type: "tool-update" as const,
+          this.emitTool({
+            type: "tool-update",
             messageId,
             callId: part.callId,
             name: part.name,
-            status: part.status ?? ("running" as const),
+            status: part.status ?? "running",
             input: part.input,
-          };
-          this.emit(toolEvent);
-          this.questionWatch.observeToolUpdate(toolEvent);
+          });
         }
       }
     }

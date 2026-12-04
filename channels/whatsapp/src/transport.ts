@@ -57,8 +57,8 @@ export function* splitText(text: string): Generator<string> {
 export function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
     void operation.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
 }
