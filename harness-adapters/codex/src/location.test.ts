@@ -144,7 +144,8 @@ read((msg) => {
   t.after(() => session.close());
   const events: HarnessTurnEvent[] = [];
   session.onEvent((event) => events.push(event));
-  assert.equal((await session.send("hello")).text, "desktop-reply");
+  const text = `hello ${entryPath}`, result = await session.send(text, { attachments: [{ path: entryPath, mimeType: "image/png" }] });
+  assert.deepEqual([result.text, JSON.parse(await readFile(join(root, "queued.json"), "utf8")).text], ["desktop-reply", text]);
   assert.deepEqual(events.filter((e) => e.type === "text-delta").map((e) => e.delta), ["desktop-", "reply"]);
   assert.deepEqual(events.filter((e) => e.type === "reasoning-delta").map((e) => e.delta), ["checking files"]);
   const tools = events.filter((e) => e.type === "tool-update");

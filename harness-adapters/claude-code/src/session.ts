@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, rm } from "node:fs/promises";
 import {
   HARNESS_STEER_REASONS,
   conflict,
@@ -10,6 +11,7 @@ import {
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
+  type HarnessImageAttachment,
   type HarnessQuotaUpdate,
   type HarnessSendOptions,
   type HarnessSession,
@@ -37,6 +39,38 @@ import {
 } from "./transcript.js";
 
 const METRICS_THROTTLE_MS = 500;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BASE64_CHARS = 4_718_592;
+
+type ImageBlock = { type: "image"; source: { type: "base64"; media_type: HarnessImageAttachment["mimeType"]; data: string } };
+
+async function imageBlocks(attachments: HarnessImageAttachment[]): Promise<ImageBlock[]> {
+  const blocks: ImageBlock[] = [];
+  let remaining = MAX_IMAGE_BASE64_CHARS;
+  for (const { path, mimeType } of attachments) {
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
+    if (!file) continue;
+    try {
+      const info = await file.stat(), encodedLength = 4 * Math.ceil(info.size / 3);
+      if (!info.isFile() || info.size < 1 || info.size > MAX_IMAGE_BYTES || encodedLength > remaining) continue;
+      const buffer = Buffer.allocUnsafe(info.size);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+      }
+      if (offset !== buffer.length) continue;
+      blocks.push({ type: "image", source: { type: "base64", media_type: mimeType, data: buffer.toString("base64") } });
+      remaining -= encodedLength;
+    } catch {
+      // The user text already contains the path fallback.
+    } finally {
+      await file.close().catch(() => undefined);
+    }
+  }
+  return blocks;
+}
 
 function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
   if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
@@ -59,6 +93,7 @@ interface PendingTurn {
   servedModel?: string;
   resolve: (result: HarnessTurnResult) => void;
   reject: (error: Error) => void;
+  writing?: Promise<void>;
   signalCleanup?: () => void;
   sawStepContext?: boolean;
   turnSawTool?: boolean;
@@ -295,14 +330,18 @@ export class ClaudeStreamSession implements HarnessSession {
         pending.signalCleanup = () => options.signal?.removeEventListener("abort", onAbort);
       }
 
-      try {
-        this.sendUserMessage(messageId, trimmed);
-      } catch (error) {
+      const failWrite = (error: unknown) => {
         if (this.pendingTurn === pending) {
           this.pendingTurn = null;
           pending.signalCleanup?.();
         }
         rejectTurn(error instanceof Error ? error : new Error(String(error)));
+      };
+      try {
+        const writing = this.sendUserMessage(messageId, trimmed, options.attachments);
+        if (writing) pending.writing = writing.catch(failWrite).finally(() => { pending.writing = undefined; });
+      } catch (error) {
+        failWrite(error);
       }
     });
     if (!this.closed) await this.saveHistory(false);
@@ -314,7 +353,10 @@ export class ClaudeStreamSession implements HarnessSession {
     signal?.throwIfAborted();
     const trimmed = text.trim();
     if (!trimmed) throw invalidArgument("Message text must not be empty.");
-    if (this.closed || !this.isBusy()) {
+    const pending = this.pendingTurn;
+    if (pending?.writing) await pending.writing;
+    signal?.throwIfAborted();
+    if (this.closed || !this.isBusy() || (pending && this.pendingTurn !== pending)) {
       return { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.TURN_ENDED };
     }
 
@@ -353,7 +395,9 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   async interrupt(): Promise<void> {
-    if (this.closed || !this.isBusy()) return;
+    const pending = this.pendingTurn;
+    if (pending?.writing) await pending.writing;
+    if (this.closed || !this.isBusy() || (pending && this.pendingTurn !== pending)) return;
     const requestId = randomUUID();
     const targetId =
       this.pendingTurn?.messageId ??
@@ -377,13 +421,18 @@ export class ClaudeStreamSession implements HarnessSession {
     });
   }
 
-  private sendUserMessage(messageId: string, text: string): void {
-    this.transport.send({
+  private sendUserMessage(messageId: string, text: string, attachments?: HarnessImageAttachment[]): void | Promise<void> {
+    const write = (images: ImageBlock[] = []) => this.transport.send({
       type: "user",
       uuid: messageId,
       session_id: this.nativeSessionId,
       parent_tool_use_id: null,
-      message: { role: "user", content: [{ type: "text", text }] },
+      message: { role: "user", content: [{ type: "text", text }, ...images] },
+    });
+    if (!attachments?.length) return write();
+    const pending = this.pendingTurn;
+    return imageBlocks(attachments).then(images => {
+      if (!this.closed && this.pendingTurn === pending) write(images);
     });
   }
 

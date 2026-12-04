@@ -2,7 +2,7 @@ import { buildSessionMetrics, cachedFileSize, mergeSessionMetrics, pageHistory }
 import { codexHistoryHome, codexRolloutOffset, findCodexRolloutFile, readCodexRollout, threadMessages } from "./history.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { lstat, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   HARNESS_STEER_REASONS,
@@ -12,6 +12,7 @@ import {
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
+  type HarnessImageAttachment,
   type HarnessLaunchPlan,
   type HarnessQuotaUpdate,
   type HarnessSendOptions,
@@ -39,8 +40,17 @@ import { parseCodexRateLimits, readCodexOfflineQuota } from "./quota.js";
 
 const TERMINAL_TURN_STATUSES = new Set(["completed", "failed", "interrupted"]);
 const METRICS_THROTTLE_MS = 500;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const nonNeg = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+
+async function localImageInputs(attachments: HarnessImageAttachment[]) {
+  const images = await Promise.all(attachments.map(async ({ path }) => {
+    const info = await lstat(path).catch(() => undefined);
+    if (info?.isFile() && info.size > 0 && info.size <= MAX_IMAGE_BYTES) return { type: "localImage", path } as const;
+  }));
+  return images.filter((image) => image !== undefined);
+}
 
 function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
   if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
@@ -415,7 +425,10 @@ export class CodexAppServerSession implements HarnessSession {
         settled = true;
         return result;
       }
-      const input = [{ type: "text", text: trimmed }];
+      const images = options.attachments?.length ? await localImageInputs(options.attachments) : [];
+      options.signal?.throwIfAborted();
+      if (this.closed) throw unavailable("Codex session is closed.");
+      const input = [{ type: "text", text: trimmed }, ...images];
 
       let resolveTurn!: (result: HarnessTurnResult) => void;
       let rejectTurn!: (error: Error) => void;

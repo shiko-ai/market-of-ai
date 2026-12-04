@@ -1,12 +1,12 @@
 import * as assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { appendFile, chmod, mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CodexAdapter } from "./index.js";
 import { appServer, temporary } from "./test/fixture.js";
 
-test("Codex reads the rollout during a turn and after thread/read fails", { timeout: 8_000 }, async (t) => {
+test("Codex forwards regular image files and reads the rollout during a turn and after a failure", { timeout: 8_000 }, async (t) => {
   const root = await temporary(t), environment = { configDir: root }, directory = join(root, "sessions", "2026", "11", "28");
   const historyCalls = join(root, "history-calls"), release = join(root, "release"), entryPath = await appServer(root, `
 read((request) => {
@@ -18,7 +18,7 @@ read((request) => {
   if (request.method !== "turn/start") return;
   const params = { threadId: "test-id", turnId: "turn" };
   reply(request, { turn: { id: params.turnId, status: "inProgress" } });
-  notify("item/agentMessage/delta", { ...params, delta: "working" });
+  notify("item/agentMessage/delta", { ...params, delta: JSON.stringify(request.params.input) });
   const timer = setInterval(() => {
     if (!fs.existsSync(${JSON.stringify(release)})) return;
     clearInterval(timer);
@@ -67,13 +67,17 @@ read((request) => {
   assert.equal((await adapter.listNativeSessions({ entryPath, environment, cwd: join(root, "project"), limit: 1 }))[0]?.nativeSessionId, "test-id");
   const precedingReads = await readFile(historyCalls, "utf8"), started = new Promise<void>(resolve =>
     session.onEvent(event => { if (event.type === "text-delta") resolve(); }));
-  const send = session.send("hello");
+  const [photo, alias, missing, oversized] = ["photo.png", "alias.png", "missing.png", "oversized.png"].map(name => join(root, name));
+  await Promise.all([writeFile(photo, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")), writeFile(oversized, Buffer.alloc(4 * 1024 * 1024 + 1))]);
+  await symlink(photo, alias);
+  const send = session.send("hello", { attachments: [alias, missing, oversized, photo].map(path => ({ path, mimeType: "image/png" })) });
   await started;
   try {
     assert.deepEqual([(await session.history!({ limit: 1 })).oldestId, await readFile(historyCalls, "utf8")], ["tool", precedingReads]);
   } finally {
     await writeFile(release, "");
-    assert.equal((await send).error, "Provider refused the turn");
+    const result = await send;
+    assert.deepEqual([result.error, JSON.parse(result.text ?? "")], ["Provider refused the turn", [{ type: "text", text: "hello" }, { type: "localImage", path: photo }]]);
   }
   await appendFile(path, "\n");
   assert.equal(await session.fileSize?.(), Buffer.byteLength(data) + 1);

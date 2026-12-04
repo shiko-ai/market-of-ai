@@ -182,26 +182,30 @@ read(msg => {
   assert.deepEqual((await adapter.listNativeSessions({ ...options, cwd: await realpath(root) })).map(row => row.nativeSessionId), [session.nativeSessionId]);
 });
 
-test("Claude steers an active turn and retries a queued interruption", { timeout: 8_000 }, async (t) => {
+test("Claude bounds native image blocks, steers an active turn and retries a queued interruption", { timeout: 8_000 }, async (t) => {
   const cwd = await temporary(t), entryPath = await fakeClaude(cwd, `
-let active, controls = 0;
+let active, content, controls = 0;
 read(msg => {
   if (msg.type === "control_request") {
     const still_queued = ++controls === 1 ? [active] : [];
     emit({ type: "control_response", response: { request_id: msg.request_id, subtype: "success", response: { still_queued } } });
     if (!still_queued.length) result([active], { subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_tools" });
-  } else if (["first", "stop"].includes(msg.uuid)) active = msg.uuid;
+  } else if (["first", "stop"].includes(msg.uuid)) { active = msg.uuid; content = msg.message.content; }
   else if (msg.uuid === "steer") {
     emit({ type: "command_lifecycle", state: "queued", command_uuid: msg.uuid });
-    result([active, msg.uuid], { result: "continued" });
+    result([active, msg.uuid], { result: JSON.stringify(content.map(({ type, text, source }) =>
+      source ? [type, source.type, source.media_type, source.data.length, source.data.slice(0, 4)] : [type, text])) });
   } else result([msg.uuid], { result: "fresh" });
 });
 `);
   const session = await new ClaudeCodeAdapter().openSession({ entryPath, cwd, action: "new", environment: { configDir: join(cwd, "config") } });
   t.after(() => session.close());
-  const first = session.send("first", { messageId: "first" });
+  const paths = ["alias.png", "missing.png", "first.png", "second.png"].map(name => join(cwd, name));
+  await symlink(entryPath, paths[0]);
+  await Promise.all([2 * 1024 * 1024, 1_441_792].map((size, index) => writeFile(paths[index + 2], Buffer.alloc(size, index + 1))));
+  const first = session.send("first", { messageId: "first", attachments: paths.map(path => ({ path, mimeType: "image/png" })) });
   assert.deepEqual(await session.steer!("continue", { messageId: "steer" }), { accepted: true, mode: "queued" });
-  assert.equal((await first).text, "continued");
+  assert.deepEqual(JSON.parse((await first).text ?? ""), [["text", "first"], ["image", "base64", "image/png", 2_796_204, "AQEB"]]);
   const stopped = session.send("long tool", { messageId: "stop" });
   await assert.rejects(session.interrupt!(), error => (error as { details?: { code?: string } }).details?.code === "INTERRUPT_STILL_QUEUED");
   await session.interrupt!();
