@@ -27,6 +27,10 @@ function resetTime(value: unknown): string | undefined {
     : typeof value === "string" ? Date.parse(value) : NaN);
 }
 
+function futureReset(resetsAt: string | undefined, nowMs: number): string | undefined {
+  return resetsAt && Date.parse(resetsAt) > nowMs ? resetsAt : undefined;
+}
+
 function relativeResetTime(text: string, nowMs: number): string | undefined {
   const duration = /\bresets\s+in\s+(\d+[dhms](?:\s*\d+[dhms])*)\b/i.exec(text)?.[1];
   if (!duration) return undefined;
@@ -69,6 +73,8 @@ export class ClaudeQuotaTracker {
     const info = asRecord(msg.rate_limit_info);
     const limits = asRecord(msg.rate_limits);
     const status = statusOf(info?.status ?? msg.status);
+    const eventReset = resetTime(info?.resetsAt ?? info?.resets_at ?? msg.resetsAt ?? msg.resets_at);
+    const fallbackReset = new Date(nowMs + DEFAULT_COOLDOWN_MS).toISOString();
     const entries: [string, unknown][] = Object.entries(limits ?? {}).flatMap(([kind, raw]) => {
       const key = windowKeys.get(kind);
       return key ? [[key, raw]] : [];
@@ -85,7 +91,9 @@ export class ClaudeQuotaTracker {
       const nextStatus = statusOf(row.status) ?? status;
       rejected ||= nextStatus === "rejected";
       const usedPercent = percent(row) ?? (nextStatus === "rejected" ? 100 : undefined);
-      const resetsAt = resetTime(row.resetsAt ?? row.resets_at);
+      const rowReset = resetTime(row.resetsAt ?? row.resets_at);
+      const resetsAt = nextStatus === "rejected"
+        ? futureReset(rowReset, nowMs) ?? futureReset(eventReset, nowMs) ?? fallbackReset : rowReset;
       if (usedPercent === undefined && !resetsAt && !nextStatus) continue;
       found = true;
       if (key !== "rate-limit") this.windows.delete("rate-limit");
@@ -103,10 +111,10 @@ export class ClaudeQuotaTracker {
     const state = unassignedStatus === "rejected" || exhausted.length ? "exhausted"
       : unassignedStatus === "allowed_warning" || low.length ? "low" : "ok";
     const stateReset = windowReset(state === "exhausted" ? exhausted : low);
-    const unassignedReset = windows.length ? undefined : resetTime(info?.resetsAt ?? info?.resets_at);
-    const resetsAt = stateReset ?? windowReset(windows) ?? unassignedReset;
-    const rejectionReset = stateReset ?? unassignedReset;
-    if (rejected && state === "exhausted" && rejectionReset) this.rejection = { resetsAt: rejectionReset };
+    const rejectionReset = rejected && state === "exhausted"
+      ? futureReset(stateReset, nowMs) ?? futureReset(eventReset, nowMs) ?? fallbackReset : undefined;
+    if (rejectionReset) this.rejection = { resetsAt: rejectionReset };
+    const resetsAt = rejectionReset ?? stateReset ?? windowReset(windows) ?? (windows.length ? undefined : eventReset);
     return { state, source: "harness-event", checkedAt: new Date(nowMs).toISOString(),
       ...(windows.length && { windows }), ...(resetsAt && { resetsAt }) };
   }
@@ -126,7 +134,7 @@ export class ClaudeQuotaTracker {
     const resetsAt = resetTime(msg.resetsAt ?? msg.resets_at ?? info?.resetsAt ?? info?.resets_at)
       ?? (retryAfter !== undefined && retryAfter >= 0 ? iso(nowMs + retryAfter * 1000) : undefined)
       ?? relativeResetTime(reasons.join(" "), nowMs)
-      ?? this.rejection?.resetsAt
+      ?? futureReset(this.rejection?.resetsAt, nowMs)
       ?? new Date(nowMs + DEFAULT_COOLDOWN_MS).toISOString();
     const reason = reasons.find(text => RATE_LIMIT_STATUS.exec(text)?.[0] !== text) ?? this.rejection?.message ?? reasons[0];
     const message = reason && Array.from(redactLogText(reason).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim()).slice(0, 160).join("");

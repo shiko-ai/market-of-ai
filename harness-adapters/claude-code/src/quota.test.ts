@@ -12,32 +12,34 @@ import { ClaudeQuotaTracker } from "./quota.js";
 import { ClaudeStreamSession } from "./session.js";
 import { ClaudeTurnStream } from "./transcript.js";
 
-const limit = (rateLimitType: string, status: string, utilization?: number) =>
-  ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType, utilization } });
+const now = Date.UTC(2026, 0, 1);
+const limit = (rateLimitType: string, status: string, utilization?: number, resetsAt?: number) =>
+  ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType, utilization, resetsAt } });
 
-test("Claude merges native windows and distinguishes warnings, rejected limits, 429 and overload", () => {
-  const tracker = new ClaudeQuotaTracker(), now = Date.UTC(2026, 0, 1);
-  const unlabelled = tracker.consumeRateLimitEvent({ rate_limit_info: { status: "allowed", utilization: 0.85 } }, now);
-  assert.deepEqual([unlabelled?.state, tracker.consumeRateLimitEvent(limit("five_hour", "allowed", 0.425), now)?.windows?.[0].usedPercent], ["low", 42.5]);
-  assert.deepEqual(tracker.consumeRateLimitEvent({ rate_limits: { seven_day: { utilization: 35 } } }, now)?.windows,
-    [{ key: "5h", usedPercent: 42.5 }, { key: "7d", usedPercent: 35 }]);
-  const weeklyReset = Date.UTC(2026, 0, 8);
-  const warning = { ...limit("seven_day", "allowed_warning").rate_limit_info, resetsAt: weeklyReset };
-  assert.equal(tracker.consumeRateLimitEvent({ rate_limit_info: warning }, now)?.state, "low");
-  const short = { ...limit("five_hour", "allowed", 0.2).rate_limit_info, resetsAt: now + 60_000 };
-  const merged = tracker.consumeRateLimitEvent({ rate_limit_info: short }, now);
-  assert.deepEqual([merged?.state, merged?.resetsAt], ["low", new Date(weeklyReset).toISOString()]);
-  assert.equal(tracker.consumeRateLimitEvent(limit("five_hour", "rejected"), now)?.windows?.[0].usedPercent, 100);
-  const error = tracker.consumeRateLimitError({ retry_after: 60 }, "HTTP 429 fixture payload", now);
-  assert.deepEqual([error?.source, error?.resetsAt, error?.message], ["runtime-error", "2026-01-01T00:01:00.000Z", "HTTP 429 fixture payload"]);
-  assert.equal(tracker.consumeRateLimitError({ retry_after: 60 }, "HTTP 429", now), null);
+test("Claude merges native windows and expires structured rejections independently of healthy windows", () => {
+  const tracker = new ClaudeQuotaTracker(), cooldown = now + 60_000;
+  const weeklyReset = now + 7 * 86_400_000, blockedUntil = now + 4 * 3_600_000;
+  const limits = { five_hour: { utilization: 0.425, resets_at: cooldown }, seven_day: { utilization: 35 } };
+  for (const [frame, at, state, deadline, usage] of [
+    [{ rate_limit_info: { status: "allowed", utilization: 0.85 } }, now, "low", undefined, ["rate-limit:85"]],
+    [{ rate_limits: limits }, now, "ok", cooldown, ["5h:42.5", "7d:35"]],
+    [limit("seven_day", "allowed_warning", 0.35, weeklyReset), now, "low", weeklyReset, ["5h:42.5", "7d:35"]],
+    [limit("five_hour", "rejected"), now, "exhausted", cooldown, ["5h:100", "7d:35"]],
+    [limit("seven_day", "allowed", 0.35, weeklyReset), cooldown, "ok", weeklyReset, ["7d:35"]],
+    [{ status: "rejected", resets_at: blockedUntil }, cooldown, "exhausted", blockedUntil, ["7d:35"]],
+  ] as const) {
+    const quota = tracker.consumeRateLimitEvent(frame, at);
+    assert.deepEqual([quota?.state, quota?.resetsAt, quota?.windows?.map(window => `${window.key}:${window.usedPercent}`)],
+      [state, deadline === undefined ? undefined : new Date(deadline).toISOString(), usage]);
+  }
+  for (const [at, deadline] of [[cooldown, blockedUntil], [cooldown, null], [blockedUntil, blockedUntil + 60_000]] as const)
+    assert.equal(tracker.consumeRateLimitError({}, "HTTP 429", at)?.resetsAt ?? null, deadline === null ? null : new Date(deadline).toISOString());
   assert.equal(tracker.consumeRateLimitError({ error: "overloaded" }, "HTTP 529", now), null);
 });
 
 const monthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly, resets in 5d 17h)";
 
 test("Claude reports the actual upstream reason and uses a finite cooldown", () => {
-  const now = Date.UTC(2026, 0, 1);
   for (const [message, cooldown] of [
     ["HTTP 429", 60_000],
     [monthlyLimit, (5 * 24 + 17) * 3_600_000],
@@ -51,7 +53,6 @@ test("Claude reports the actual upstream reason and uses a finite cooldown", () 
 });
 
 test("Claude accepts stream-json quota before a turn and suppresses native quota on gateway routes", async t => {
-  const now = Date.UTC(2026, 0, 1);
   t.mock.method(Date, "now", () => now);
   for (const isGateway of [false, true]) {
     const input = new PassThrough(), output = new PassThrough();
