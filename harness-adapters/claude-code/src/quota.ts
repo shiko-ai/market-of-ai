@@ -33,12 +33,23 @@ function statusOf(value: unknown) {
   return value === "allowed" || value === "allowed_warning" || value === "rejected" ? value : undefined;
 }
 
-export class ClaudeQuotaTracker {
-  private readonly windows = new Map<string, QuotaWindow>();
-  private rejected = false;
+type TrackedWindow = { window: QuotaWindow; status?: ReturnType<typeof statusOf> };
 
-  get reportedRejection(): boolean { return this.rejected; }
-  resetTurn(): void { this.rejected = false; }
+function windowReset(windows: QuotaWindow[]): string | undefined {
+  const primary = primaryQuotaWindowKey({ windows });
+  return windows.find(window => window.key === primary)?.resetsAt
+    ?? windows.flatMap(window => window.resetsAt ?? []).sort()[0];
+}
+
+export class ClaudeQuotaTracker {
+  private readonly windows = new Map<string, TrackedWindow>();
+  private rejectionReported = false;
+  private rejectionReset?: string;
+
+  resetTurn(): void {
+    this.rejectionReported = false;
+    this.rejectionReset = undefined;
+  }
 
   consumeRateLimitEvent(msg: Record<string, unknown>, nowMs = Date.now()): HarnessQuotaUpdate | null {
     const info = asRecord(msg.rate_limit_info);
@@ -53,27 +64,36 @@ export class ClaudeQuotaTracker {
       if (key) entries.push([key, info]);
       else if (!entries.length && percent(info) !== undefined) entries.push(["rate-limit", info]);
     }
-    let rejected = status === "rejected", warning = status === "allowed_warning", found = status !== undefined;
+    const unassignedStatus = entries.length ? undefined : status;
+    let rejected = unassignedStatus === "rejected", found = status !== undefined;
     for (const [key, raw] of entries) {
       const row = asRecord(raw) ?? { utilization: raw };
-      const nextStatus = statusOf(row.status);
+      const nextStatus = statusOf(row.status) ?? status;
       rejected ||= nextStatus === "rejected";
-      warning ||= nextStatus === "allowed_warning";
       const usedPercent = percent(row) ?? (nextStatus === "rejected" ? 100 : undefined);
       const resetsAt = resetTime(row.resetsAt ?? row.resets_at);
       if (usedPercent === undefined && !resetsAt && !nextStatus) continue;
       found = true;
       if (key !== "rate-limit") this.windows.delete("rate-limit");
-      this.windows.set(key, { key, ...(usedPercent !== undefined && { usedPercent }), ...(resetsAt && { resetsAt }) });
+      this.windows.set(key, { status: nextStatus,
+        window: { key, ...(usedPercent !== undefined && { usedPercent }), ...(resetsAt && { resetsAt }) } });
     }
     if (!found) return null;
-    this.rejected ||= rejected;
-    const windows = this.activeWindows(nowMs);
-    const classified = classifyQuotaState({ windows });
-    const state = rejected || classified === "exhausted" ? "exhausted" : warning ? "low" : classified === "unknown" ? "ok" : classified;
-    const primary = primaryQuotaWindowKey({ windows });
-    const resetsAt = resetTime(info?.resetsAt ?? info?.resets_at) ?? windows.find(window => window.key === primary)?.resetsAt
-      ?? windows.flatMap(window => window.resetsAt ?? []).sort()[0];
+    const windows: QuotaWindow[] = [], exhausted: QuotaWindow[] = [], low: QuotaWindow[] = [];
+    for (const { window, status } of this.activeWindows(nowMs)) {
+      windows.push(window);
+      const classified = classifyQuotaState({ windows: [window] });
+      if (status === "rejected" || classified === "exhausted") exhausted.push(window);
+      else if (status === "allowed_warning" || classified === "low") low.push(window);
+    }
+    const state = unassignedStatus === "rejected" || exhausted.length ? "exhausted"
+      : unassignedStatus === "allowed_warning" || low.length ? "low" : "ok";
+    const resetsAt = windowReset(state === "exhausted" ? exhausted : low) ?? windowReset(windows)
+      ?? (windows.length ? undefined : resetTime(info?.resetsAt ?? info?.resets_at));
+    if (rejected && state === "exhausted") {
+      this.rejectionReported = true;
+      this.rejectionReset = resetsAt;
+    }
     return { state, source: "harness-event", checkedAt: new Date(nowMs).toISOString(),
       ...(windows.length && { windows }), ...(resetsAt && { resetsAt }) };
   }
@@ -87,14 +107,16 @@ export class ClaudeQuotaTracker {
     const info = asRecord(msg.rate_limit_info);
     const resetsAt = resetTime(msg.resetsAt ?? msg.resets_at ?? info?.resetsAt)
       ?? (retryAfter !== undefined && retryAfter >= 0 ? iso(nowMs + retryAfter * 1000) : undefined);
-    const windows = this.activeWindows(nowMs);
-    this.rejected = true;
+    if (this.rejectionReported && (!resetsAt || resetsAt === this.rejectionReset)) return null;
+    this.rejectionReported = true;
+    this.rejectionReset = resetsAt;
+    const windows = this.activeWindows(nowMs).map(({ window }) => window);
     return { state: "exhausted", source: "runtime-error", checkedAt: new Date(nowMs).toISOString(),
       ...(windows.length && { windows }), ...(resetsAt && { resetsAt }), message: "Claude Code 触发限流（429）" };
   }
 
-  private activeWindows(nowMs: number): QuotaWindow[] {
-    for (const [key, window] of this.windows) {
+  private activeWindows(nowMs: number): TrackedWindow[] {
+    for (const [key, { window }] of this.windows) {
       if (window.resetsAt && Date.parse(window.resetsAt) <= nowMs) this.windows.delete(key);
     }
     return [...this.windows.values()];

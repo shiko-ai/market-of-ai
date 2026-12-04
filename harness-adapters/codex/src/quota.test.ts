@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { HarnessQuotaUpdate, HarnessSessionOptions } from "@vortex-of-ai/ai-law-contracts";
@@ -18,6 +18,8 @@ test("Codex parses native windows without treating zero optional credits as a su
   assert.deepEqual([snake?.state, snake?.remaining, snake?.windows?.[1].key], ["low", 4, "7d"]);
   assert.equal(camel?.resetsAt, "2030-03-17T17:46:40.000Z");
   assert.equal(parseCodexRateLimits({ credits: rateLimits.credits })?.state, "exhausted");
+  const foreign = { ...rateLimits, limitId: "codex_other" };
+  assert.equal(parseCodexRateLimits({ rateLimits: foreign }), null);
 });
 
 test("Codex tail reads only matching ordinary rollouts and skips oversized token counts", async t => {
@@ -31,6 +33,15 @@ test("Codex tail reads only matching ordinary rollouts and skips oversized token
   const quota = await readCodexOfflineQuota({ extraDirs: [dir, dir], nativeSessionId: "native" });
   assert.deepEqual([quota?.windows?.[0].usedPercent, quota?.source, quota?.checkedAt], [40, "harness-event", "2026-01-01T00:00:00.000Z"]);
   assert.equal(await readCodexOfflineQuota({ extraDirs: [dir], nativeSessionId: "link" }), null);
+  const oldDay = join(dir, "sessions", "2025");
+  await mkdir(oldDay);
+  await writeFile(join(oldDay, "rollout-restored.jsonl"), token(72));
+  const staleFiles = [file, ...Array.from({ length: 5 }, (_, index) => join(day, `rollout-stale-${index}.jsonl`))];
+  for (const path of staleFiles) {
+    await writeFile(path, token(33));
+    await utimes(path, 0, 0);
+  }
+  assert.equal((await readCodexOfflineQuota({ extraDirs: [dir] }))?.windows?.[0].usedPercent, 72);
 });
 
 test("Codex observes app-server quota, queries only a connected session, and omits gateway quota", async t => {

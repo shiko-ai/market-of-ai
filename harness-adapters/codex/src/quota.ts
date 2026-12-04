@@ -45,11 +45,18 @@ function readWindow(raw: unknown, fallback: string): QuotaWindow[] {
   }];
 }
 
+function isCodexBucket(row: Record<string, unknown>): boolean {
+  return [row.limitId, row.limit_id].every(id => id == null || id === "codex");
+}
+
 export function parseCodexRateLimits(raw: unknown, checkedAt = new Date().toISOString(),
   source: HarnessQuotaUpdate["source"] = "harness-event"): HarnessQuotaUpdate | null {
   const outer = asRecord(raw);
-  const row = asRecord(outer?.rateLimits ?? outer?.rate_limits ?? asRecord(outer?.rateLimitsByLimitId)?.codex ?? raw);
-  if (!row) return null;
+  if (!outer) return null;
+  const codex = asRecord(asRecord(outer.rateLimitsByLimitId)?.codex ?? asRecord(outer.rate_limits_by_limit_id)?.codex);
+  const direct = asRecord(outer.rateLimits ?? outer.rate_limits) ?? codex ?? outer;
+  const row = isCodexBucket(outer) && isCodexBucket(direct) ? direct : codex;
+  if (!row || !isCodexBucket(row)) return null;
   const windows = [...readWindow(row.primary, "5h"), ...readWindow(row.secondary, "7d")];
   const credits = asRecord(row.credits);
   const balance = number(credits?.balance);
@@ -66,21 +73,19 @@ export function parseCodexRateLimits(raw: unknown, checkedAt = new Date().toISOS
 
 type Rollout = { path: string; mtimeMs: number };
 
-async function rolloutFiles(dir: string, suffix: string, limit: number): Promise<Rollout[]> {
+async function rolloutFiles(dir: string, suffix: string, candidates: Rollout[] = []): Promise<Rollout[]> {
   const info = await lstat(dir).catch(() => undefined);
-  if (!info?.isDirectory()) return [];
+  if (!info?.isDirectory()) return candidates;
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const candidates: Rollout[] = [];
-  for (const entry of entries.filter(entry => entry.isDirectory()).sort((a, b) => b.name.localeCompare(a.name))) {
-    candidates.push(...await rolloutFiles(join(dir, entry.name), suffix, limit - candidates.length));
-    if (candidates.length === limit) return candidates;
+  for (const entry of entries) {
+    if (entry.isDirectory()) await rolloutFiles(join(dir, entry.name), suffix, candidates);
   }
   const files = await Promise.all(entries.flatMap(entry => {
     if (!entry.isFile() || !entry.name.startsWith("rollout-") || !entry.name.endsWith(suffix)) return [];
     const path = join(dir, entry.name);
     return lstat(path).then(stat => stat.isFile() ? { path, mtimeMs: stat.mtimeMs } : null, () => null);
   }));
-  candidates.push(...files.filter(file => file !== null).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit - candidates.length));
+  for (const file of files) if (file) candidates.push(file);
   return candidates;
 }
 
@@ -89,10 +94,10 @@ function parseQuotaLine(line: Buffer, mtimeMs: number, nowMs: number): HarnessQu
   try {
     const row = asRecord(JSON.parse(line.toString("utf8")));
     const payload = asRecord(row?.payload) ?? row;
-    if (payload?.type !== "token_count") return null;
+    if (payload?.type !== "token_count" || !asRecord(payload.rate_limits)) return null;
     const time = typeof row?.timestamp === "string" ? Date.parse(row.timestamp) : NaN;
     const checkedAt = new Date(Math.min(Number.isFinite(time) ? time : mtimeMs, nowMs)).toISOString();
-    return parseCodexRateLimits(payload.rate_limits, checkedAt);
+    return parseCodexRateLimits(payload, checkedAt);
   } catch { return null; }
 }
 
@@ -125,7 +130,7 @@ export async function readCodexOfflineQuota({ environment, nativeSessionId, extr
   const dirs = [...(environment || extraDirs === undefined ? [defaultDir] : []), ...extraDirs ?? []];
   const suffix = nativeSessionId === undefined ? ".jsonl" : "-" + checkNativeSessionId(nativeSessionId) + ".jsonl";
   const roots = [...new Set(dirs.filter(isAbsolute).map(dir => resolve(dir)))];
-  const rollouts = (await Promise.all(roots.map(root => rolloutFiles(join(root, "sessions"), suffix, MAX_ROLLOUTS)))).flat();
+  const rollouts = (await Promise.all(roots.map(root => rolloutFiles(join(root, "sessions"), suffix)))).flat();
   const candidates = rollouts.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_ROLLOUTS);
   const nowMs = Date.now();
   for (const { path } of candidates) {

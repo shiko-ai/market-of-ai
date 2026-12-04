@@ -507,7 +507,7 @@ export class ClaudeStreamSession implements HarnessSession {
       }
       return;
     }
-    if (!this.isGateway && msg.type === "assistant" && msg.error === "rate_limit" && !this.quota.reportedRejection) {
+    if (!this.isGateway && msg.type === "assistant" && msg.error === "rate_limit") {
       const quota = this.quota.consumeRateLimitError(msg);
       if (quota) this.emitQuota(quota);
     }
@@ -590,7 +590,7 @@ export class ClaudeStreamSession implements HarnessSession {
     const errorText = !isError ? undefined
       : asString(msg.terminal_reason)?.startsWith("aborted_") ? "Turn interrupted."
       : resultText || subtype || "Claude Code turn failed.";
-    if (!this.isGateway && errorText && !this.quota.reportedRejection) {
+    if (!this.isGateway && errorText) {
       const quota = this.quota.consumeRateLimitError(msg, errorText);
       if (quota) this.emitQuota(quota);
     }
