@@ -31,9 +31,12 @@ test("OpenCode reconciles detached credentials through a symlink parent and pres
   const target = auth(harnessData), temp = target + ".new";
   await writeFile(join(harnessData, "opencode", "opencode.db"), "identity database");
   await writeFile(temp, '{"refreshed":"A"}');
+  const refreshed = new Date(Date.now() + 1_000);
+  await utimes(temp, refreshed, refreshed);
   await rename(temp, target);
   await reconcileOpenCodeAccountAuth(a, harnessData, true);
   assert.equal(await readFile(auth(join(a, "data")), "utf8"), '{"refreshed":"A"}');
+  assert.equal((await lstat(auth(join(a, "data")))).mtime.getTime(), refreshed.getTime());
   assert.equal(await readlink(target), await realpath(auth(join(a, "data"))));
   await writeFile(temp, '{"outdated":"A"}');
   await rename(temp, target);

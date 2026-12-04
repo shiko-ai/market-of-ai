@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, link, lstat, open, readdir, readFile, realpath, rename, rm, stat, utimes } from "node:fs/promises";
+import { copyFile, link, lstat, open, readdir, readFile, realpath, rename, rm, rmdir, stat, utimes } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, type HarnessEnvironmentSpec, type HarnessHistoryOptions, type HarnessListNativeSessionsOptions,
@@ -248,15 +249,12 @@ async function transcriptFile(configDir: string, filename: string) {
   }
 }
 
-export async function preserveClaudeHistory(configDir: string, historyDir: string, nativeSessionId: string): Promise<void> {
-  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
-  const source = await transcriptFile(configDir, filename);
-  if (!source) return;
-  const dir = await ensureDir(join(historyDir, "projects", basename(dirname(source.file))));
-  if (!isPathWithin(await realpath(historyDir), await realpath(dir))) throw failedPrecondition("Claude history left its session profile.");
-  const target = join(dir, filename);
+async function copyTranscript(root: string, source: { file: string; info: Stats }) {
+  const dir = await realpath(await ensureDir(join(root, "projects", basename(dirname(source.file)))));
+  if (!isPathWithin(await realpath(root), dir)) throw failedPrecondition("Claude history left its session profile.");
+  const target = join(dir, basename(source.file));
   const saved = await lstat(target).catch(() => undefined);
-  if (saved?.isFile() && saved.dev === source.info.dev && saved.ino === source.info.ino) return;
+  if (saved?.isFile() && saved.dev === source.info.dev && saved.ino === source.info.ino) return target;
   const temp = join(dir, "." + randomUUID() + ".jsonl");
   try {
     try { await link(source.file, temp); }
@@ -269,11 +267,33 @@ export async function preserveClaudeHistory(configDir: string, historyDir: strin
   } finally {
     await rm(temp, { force: true });
   }
+  return target;
+}
+
+export async function preserveClaudeHistory(configDir: string, historyDir: string, nativeSessionId: string, removeSource: boolean) {
+  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  const source = await transcriptFile(configDir, filename);
+  if (!source) return;
+  const target = await copyTranscript(historyDir, source);
+  if (!removeSource || join(await realpath(dirname(source.file)), filename) === target) return;
+  await rm(source.file, { force: true });
+  await rmdir(dirname(source.file)).catch((error: NodeJS.ErrnoException) => {
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code ?? "")) throw error;
+  });
+}
+
+export async function restoreClaudeHistory(configDir: string, historyDir: string, nativeSessionId: string) {
+  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  if (await transcriptFile(configDir, filename)) return false;
+  const source = await transcriptFile(historyDir, filename);
+  if (!source) return false;
+  await copyTranscript(configDir, source);
+  return true;
 }
 
 export async function readClaudeHistory(configDir: string, nativeSessionId: string, options: HarnessHistoryOptions, historyDir?: string) {
   const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
-  const source = await transcriptFile(configDir, filename) ?? (historyDir ? await transcriptFile(historyDir, filename) : undefined);
+  const source = (historyDir ? await transcriptFile(historyDir, filename) : undefined) ?? await transcriptFile(configDir, filename);
   const messages: HarnessMessage[] = [];
   const tools = new Map<string, ToolPart>();
   if (source) {

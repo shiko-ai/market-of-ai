@@ -19,7 +19,7 @@ import {
   type HarnessTurnEvent,
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { stopOwned, type LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { SerialQueue, stopOwned, type LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { buildSessionMetrics, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
 import {
@@ -103,6 +103,10 @@ export class ClaudeStreamSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private closed = false;
+  private resolveReady!: () => void;
+  private readonly ready = new Promise<void>((resolve) => { this.resolveReady = resolve; });
+  private closing?: Promise<void>;
+  private readonly historyWrites = new SerialQueue();
 
   constructor(params: {
     child: ChildProcess;
@@ -131,6 +135,15 @@ export class ClaudeStreamSession implements HarnessSession {
       const reason = `Claude Code process exited (code=${String(code)}, signal=${String(signal)})`;
       this.terminate(reason);
     });
+  }
+
+  async waitReady(timeoutMs: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([this.ready, new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs).unref(); })]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private clearMetricsThrottle(): void {
@@ -192,15 +205,30 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   private terminate(reason: string): void {
+    this.resolveReady();
     if (this.closed) return;
     this.closed = true;
     if (this.pendingTurn) this.lastMetrics = rollbackSpeed(this.lastMetrics, this.pendingTurn.prevMetrics);
     this.flushMetrics();
     this.transport.close();
-    void stopOwned(this.child).catch(() => {});
-    void rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
     this.clearPending(reason);
-    this.emit({ type: "session-closed", reason });
+    void this.closeResources().catch(() => undefined).then(() => this.emit({ type: "session-closed", reason }));
+  }
+
+  private closeResources(): Promise<void> {
+    return this.closing ??= (async () => {
+      try {
+        if (await stopOwned(this.child)) await this.saveHistory(true);
+      } finally {
+        await rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    })();
+  }
+
+  private saveHistory(removeSource: boolean) {
+    const historyDir = this.historyDir;
+    if (historyDir) return this.historyWrites.run(() =>
+      preserveClaudeHistory(this.configDir, historyDir, this.nativeSessionId, removeSource)).catch(() => undefined);
   }
 
   private isBusy(): boolean {
@@ -264,7 +292,7 @@ export class ClaudeStreamSession implements HarnessSession {
         rejectTurn(error instanceof Error ? error : new Error(String(error)));
       }
     });
-    if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId).catch(() => undefined);
+    if (!this.closed) await this.saveHistory(false);
     return result;
   }
 
@@ -356,18 +384,14 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   async close(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    if (this.pendingTurn) this.lastMetrics = rollbackSpeed(this.lastMetrics, this.pendingTurn.prevMetrics);
-    this.flushMetrics();
-    this.clearPending("Claude session is closed.");
-    this.transport.close();
-    try {
-      await stopOwned(this.child);
-      if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId).catch(() => undefined);
-    } finally {
-      await rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
+    if (!this.closed) {
+      this.closed = true;
+      if (this.pendingTurn) this.lastMetrics = rollbackSpeed(this.lastMetrics, this.pendingTurn.prevMetrics);
+      this.flushMetrics();
+      this.clearPending("Claude session is closed.");
+      this.transport.close();
     }
+    await this.closeResources();
   }
 
   private clearPending(reason: string): void {
@@ -397,10 +421,11 @@ export class ClaudeStreamSession implements HarnessSession {
     if (!msg) return;
 
     const sessionId = asString(msg.session_id);
-    if (sessionId && msg.type === "system" && msg.subtype === "init") {
-      this.nativeSessionId = sessionId;
+    if (msg.type === "system" && msg.subtype === "init") {
+      if (sessionId) this.nativeSessionId = sessionId;
       const initModel = asString(msg.model);
       if (initModel) this.servedModel = initModel;
+      this.resolveReady();
       return;
     }
 

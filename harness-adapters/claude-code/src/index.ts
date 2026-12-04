@@ -31,7 +31,7 @@ import {
 } from "./artifacts.js";
 import { CLAUDE_TARGET_ID, claudeLocation, claudeLoginStatus, discoverClaudeExecutables, shareClaudeLogin } from "./location.js";
 import { ClaudeStreamSession } from "./session.js";
-import { claudeConfigDir, listClaudeSessions, readClaudeHistory } from "./transcript.js";
+import { claudeConfigDir, listClaudeSessions, preserveClaudeHistory, readClaudeHistory, restoreClaudeHistory } from "./transcript.js";
 import { readUsage } from "./usage.js";
 
 export { CLAUDE_TARGET_ID };
@@ -187,6 +187,8 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const configDir = claudeConfigDir(options.environment);
+    const accountDir = options.environment?.accountDir;
+    const historyDir = accountDir ? options.environment?.stateDir : undefined;
     const { nativeSessionId, args } = await this.resolveSessionArgs(options, configDir);
     await ensureDir(configDir);
     if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
@@ -209,33 +211,37 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     }
 
     let child: ChildProcess;
+    let restored = false;
     try {
+      if (options.action === "resume" && historyDir)
+        restored = await restoreClaudeHistory(configDir, historyDir, nativeSessionId);
       child = await spawnOwned(resolve(options.entryPath), args, {
         cwd: resolve(options.cwd),
         env: buildClaudeEnv(options),
         stdio: ["pipe", "pipe", "pipe"],
       });
+      if (!child.stdin || !child.stdout) {
+        await stopOwned(child);
+        throw unavailable("Failed to open stdio pipes for Claude Code.");
+      }
     } catch (error) {
+      if (restored && historyDir) await preserveClaudeHistory(configDir, historyDir, nativeSessionId, true).catch(() => undefined);
       await rm(artifacts.tempDir, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
 
-    if (!child.stdin || !child.stdout) {
-      await stopOwned(child);
-      await rm(artifacts.tempDir, { recursive: true, force: true }).catch(() => undefined);
-      throw unavailable("Failed to open stdio pipes for Claude Code.");
-    }
-
     child.stderr?.resume();
     const transport = new LineTransport({ input: child.stdout, output: child.stdin });
-    return new ClaudeStreamSession({
+    const session = new ClaudeStreamSession({
       child,
       transport,
       nativeSessionId,
       configDir,
       tempDir: artifacts.tempDir,
-      historyDir: options.environment?.accountDir ? options.environment.stateDir : undefined,
+      historyDir,
     });
+    if (accountDir) await session.waitReady(Math.min(options.timeoutMs ?? 2_000, 2_000));
+    return session;
   }
 }
 

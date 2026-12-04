@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
-import { lstat, open, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, open, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { busy, DETAIL_CODES, failedPrecondition, invalidArgument } from "@vortex-of-ai/ai-law-contracts";
@@ -17,6 +17,7 @@ const pathInfo = (path: string) => lstat(path).catch(error => {
 });
 const loginRequired = () => failedPrecondition("Log in with the managed OpenCode account.",
   { code: DETAIL_CODES.LOGIN_REQUIRED, loginMode: "account" });
+export const openCodeLogoutMarker = (accountDir: string) => join(accountDir, "data", "opencode", ".shiko-logged-out");
 
 async function removeLock(path: string, owner: Stats) {
   const current = await pathInfo(path);
@@ -56,7 +57,7 @@ export async function withAccountAuthLock<T>(accountDir: string, work: () => Pro
         if (codeOf(error) !== "ENOENT") throw error;
         return "";
       });
-      if (Date.now() - info.mtimeMs >= lockTimeout || deadOwner(owner)) {
+      if (deadOwner(owner) || (!owner.trim() && Date.now() - info.mtimeMs >= lockTimeout)) {
         await removeLock(path, info);
         continue;
       }
@@ -104,11 +105,24 @@ export async function reconcileOpenCodeAccountAuth(accountDir: string, harnessDa
     if (settleOnly && bound !== canonicalSource) return;
     const local = await pathInfo(target), shared = await pathInfo(source);
     if (settleOnly && local?.isSymbolicLink() && await readlink(target) !== canonicalSource) return;
+    const markerPath = openCodeLogoutMarker(account), marker = await pathInfo(markerPath);
+    if (marker) {
+      if (shared?.isFile() && shared.mtimeMs >= marker.mtimeMs) {
+        await rm(markerPath, { force: true });
+      } else {
+        if (local?.isFile()) await rm(target, { force: true });
+        if (settleOnly) return;
+        throw loginRequired();
+      }
+    }
     if (shared && !shared.isFile()) throw loginRequired();
     if (local?.isFile() && (!bound || bound === canonicalSource)) {
       const contents = await readCredentials(target);
       if (!shared || local.mtimeMs >= shared.mtimeMs)
-        await replaceAtomically(source, temp => writeFile(temp, contents, { flag: "wx", mode: 0o600 }));
+        await replaceAtomically(source, async temp => {
+          await writeFile(temp, contents, { flag: "wx", mode: 0o600 });
+          await utimes(temp, local.atime, local.mtime);
+        });
     }
     if (local?.isFile()) {
       if (!(await pathInfo(source))?.isFile()) throw loginRequired();

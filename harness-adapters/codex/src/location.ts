@@ -24,6 +24,7 @@ export async function codexLocation({ installation, harnessDir, isolatedConfig, 
         configDir: harnessDir,
         dataDir: harnessDir,
         tempDir: join(harnessDir, "tmp"),
+        ...(identityProfileDir && resolve(harnessDir) !== resolve(identityProfileDir) && { accountDir: identityProfileDir }),
         env: { HOME: home, CODEX_HOME: harnessDir, TMPDIR: join(harnessDir, "tmp") },
       },
     };

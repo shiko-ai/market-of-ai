@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
 import { buildClaudeEnv, prepareSessionArtifacts } from "./artifacts.js";
-import { extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory } from "./transcript.js";
+import { extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory, restoreClaudeHistory } from "./transcript.js";
 
 const readText = (path: string) => readFile(path, "utf8");
 const absent = (path: string) => assert.rejects(lstat(path), { code: "ENOENT" });
@@ -45,11 +45,17 @@ test("Claude managed accounts keep MCP files in private system temp and keep CLI
   assert.notEqual(files[0], files[1]);
   assert.deepEqual(await readdir(identityProfileDir), [".credentials.json"]);
   const project = join(identityProfileDir, "projects", "fixture"), historyDir = join(profiles, "first");
+  const file = join(project, "fixture.jsonl"), transcript = JSON.stringify({ type: "user", message: { content: "offline fixture" } });
   await mkdir(project, { recursive: true });
-  await writeFile(join(project, "fixture.jsonl"), JSON.stringify({ type: "user", message: { content: "offline fixture" } }));
-  await preserveClaudeHistory(identityProfileDir, historyDir, "fixture");
-  await rm(identityProfileDir, { recursive: true });
-  const history = await adapter.readHistory({ entryPath: process.execPath, environment: { configDir: historyDir }, nativeSessionId: "fixture" });
+  await writeFile(file, transcript);
+  await preserveClaudeHistory(identityProfileDir, historyDir, "fixture", true);
+  await absent(project);
+  assert.equal(await restoreClaudeHistory(identityProfileDir, historyDir, "fixture"), true);
+  assert.equal(await readText(file), transcript);
+  await rm(file);
+  await writeFile(file, JSON.stringify({ type: "user", message: { content: "stale account fixture" } }));
+  const history = await adapter.readHistory({ entryPath: process.execPath, nativeSessionId: "fixture",
+    environment: { configDir: identityProfileDir, stateDir: historyDir } });
   assert.deepEqual(history.messages[0].parts, [{ type: "text", text: "offline fixture" }]);
 });
 async function fakeClaude(root: string, handler: string) {
