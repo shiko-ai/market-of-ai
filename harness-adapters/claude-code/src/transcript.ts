@@ -8,6 +8,7 @@ import { failedPrecondition, type HarnessEnvironmentSpec, type HarnessHistoryOpt
 import { ensureDir, isPathWithin } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
+import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -91,6 +92,7 @@ export function extractClaudeModelWindows(msg: Record<string, unknown>): Map<str
 export class ClaudeTurnStream {
   private partial = { text: "", reasoning: "" };
   private readonly toolNames = new Map<string, string>();
+  private readonly questionWatch: BlockingQuestionWatchdog;
   private stepModel?: string;
   private stepFirstDeltaAt?: number;
   private stepLastDeltaAt?: number;
@@ -99,11 +101,15 @@ export class ClaudeTurnStream {
   constructor(
     private readonly emit: (event: HarnessTurnEvent) => void,
     private readonly onStepUsage?: (info: { model?: string; usage: ClaudeUsageSample; streamDurationMs?: number }) => void,
-  ) {}
+    questionWarnDelayMs = QUESTION_TOOL_WARN_DELAY_MS,
+  ) {
+    this.questionWatch = new BlockingQuestionWatchdog(emit, "Claude Code", questionWarnDelayMs);
+  }
 
   reset(): void {
     this.partial = { text: "", reasoning: "" };
     this.toolNames.clear();
+    this.questionWatch.clear();
     this.stepModel = undefined;
     this.stepFirstDeltaAt = undefined;
     this.stepLastDeltaAt = undefined;
@@ -139,7 +145,9 @@ export class ClaudeTurnStream {
         for (const part of extractParts([block])) {
           if (part.type === "tool") {
             if (part.callId) this.toolNames.set(part.callId, part.name);
-            this.emit({ type: "tool-update", messageId, callId: part.callId, name: part.name, status: "running" });
+            const toolEvent = { type: "tool-update" as const, messageId, callId: part.callId, name: part.name, status: "running" as const };
+            this.emit(toolEvent);
+            this.questionWatch.observeToolUpdate(toolEvent);
           } else if (part.type === "text" || part.type === "reasoning") {
             this.streamDelta(messageId, part.type, part.text);
           }
@@ -162,7 +170,11 @@ export class ClaudeTurnStream {
     if (msg.type === "user") {
       for (const result of toolResults(asRecord(msg.message)?.content)) {
         const name = this.toolNames.get(result.callId);
-        if (name) this.emit({ type: "tool-update", messageId, name, ...result });
+        if (name) {
+          const toolEvent = { type: "tool-update" as const, messageId, name, ...result };
+          this.emit(toolEvent);
+          this.questionWatch.observeToolUpdate(toolEvent);
+        }
         this.toolNames.delete(result.callId);
       }
       return;
@@ -195,14 +207,16 @@ export class ClaudeTurnStream {
           this.completeDelta(messageId, "reasoning", part.text);
         } else if (part.type === "tool") {
           if (part.callId) this.toolNames.set(part.callId, part.name);
-          this.emit({
-            type: "tool-update",
+          const toolEvent = {
+            type: "tool-update" as const,
             messageId,
             callId: part.callId,
             name: part.name,
-            status: part.status ?? "running",
+            status: part.status ?? ("running" as const),
             input: part.input,
-          });
+          };
+          this.emit(toolEvent);
+          this.questionWatch.observeToolUpdate(toolEvent);
         }
       }
     }

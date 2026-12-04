@@ -13,6 +13,7 @@ import { test } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityDesktopAdapter } from "./index.js";
+import { AntigravityDesktopSession } from "./session.js";
 import { extractAntigravityMetrics, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 
 test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
@@ -212,4 +213,36 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.deepEqual(await adapter.recover(reload), { recovered: false, action: reload.action, reason: "BRIDGE_DISCONNECTED",
     ...(reopen ? { suggestedAction: "reopen-desktop" } : {}) });
   assert.deepEqual((await session.history!({ limit: 1 })).messages[0].parts, [{ type: "text", text: rows.at(-1)!.content }]);
+});
+
+test("Antigravity warns once when ask_question stalls and cleans up on completion or close", async (t) => {
+  let content = "", runState = "RUN_STATE_RUNNING";
+  const host = {
+    connected: true,
+    callBridge: async (method: string) => method === "conversation.create" ? { conversationId: "c1" }
+      : method === "conversation.get" ? { state: { runState } }
+      : { content, size: Buffer.byteLength(content), start: 0, truncated: false },
+    registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
+  } as never;
+  const session = new AntigravityDesktopSession(host, null, undefined, undefined, 10, undefined, undefined, 30);
+  t.after(() => session.close());
+  const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [];
+  session.onEvent((e) => { if (e.type === "notice") notices.push(e); });
+  content = JSON.stringify({ id: "u", type: "USER_INPUT", content: "hi" }) + "\n"
+    + JSON.stringify({ id: "p1", type: "PLANNER_RESPONSE", tool_calls: [
+      { id: "fast", name: "default_api:ask_question", args: { questions: [{ question: "Fast?", options: ["A"] }] } },
+      { id: "stuck", name: "default_api:ask_question", args: { questions: [{ question: "Target env?", options: ["Staging", "Prod"] }] } },
+      { id: "other", name: "ask_question_history", args: { q: "ignored" } },
+    ] }) + "\n" + JSON.stringify({ id: "g1", type: "GENERIC", tool_call_id: "fast", status: "DONE", content: "A" }) + "\n";
+  const turn = session.send("hi", { messageId: "m1" });
+  await delay(65);
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].level, "warn");
+  assert.match(notices[0].text, /Target env\?[\s\S]*Staging[\s\S]*Prod/);
+  content += JSON.stringify({ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] }) + "\n"
+    + JSON.stringify({ id: "r1", type: "PLANNER_RESPONSE", content: "done" }) + "\n";
+  runState = "RUN_STATE_IDLE";
+  await turn;
+  await delay(50);
+  assert.equal(notices.length, 1);
 });

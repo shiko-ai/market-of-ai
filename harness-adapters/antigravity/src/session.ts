@@ -21,6 +21,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { checkNativeSessionId, mergeSessionMetrics } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
+import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
 
 const METRICS_THROTTLE_MS = 500;
@@ -72,6 +73,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   private metricsDirty = false;
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
+  private activeQuestionWatch?: BlockingQuestionWatchdog;
   private closed = false;
 
   constructor(
@@ -82,6 +84,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     private readonly pollIntervalMs: number,
     systemPrompt?: string,
     private readonly transcriptDir?: string,
+    private readonly questionWarnDelayMs = QUESTION_TOOL_WARN_DELAY_MS,
   ) {
     this.id = `antigravity-${randomUUID()}`;
     this._nativeSessionId = nativeSessionId;
@@ -181,6 +184,10 @@ export class AntigravityDesktopSession implements HarnessSession {
     this.activeTurn = true;
     const prevMetrics = this.lastMetrics;
     const observedAtByStep = new Map<string, number>();
+    const questionWatch = new BlockingQuestionWatchdog((event) => this.emit(event), "Antigravity", this.questionWarnDelayMs);
+    this.activeQuestionWatch = questionWatch;
+    const clearWatch = () => questionWatch.clear();
+    options.signal?.addEventListener("abort", clearWatch, { once: true });
 
     try {
       let cursor: TranscriptCursor = { offset: 0 };
@@ -263,7 +270,9 @@ export class AntigravityDesktopSession implements HarnessSession {
                   if (status === "completed" || status === "error") finishedTools.add(part.callId);
                   else if (finishedTools.has(part.callId)) continue;
                 }
-                this.emit({ ...part, type: "tool-update", status, messageId });
+                const toolEvent = { ...part, type: "tool-update" as const, status, messageId };
+                this.emit(toolEvent);
+                questionWatch.observeToolUpdate(toolEvent);
               } else this.emit({ ...part, messageId });
             }
           }
@@ -346,6 +355,9 @@ export class AntigravityDesktopSession implements HarnessSession {
       this.emit({ type: "turn-failed", messageId, error: message });
       throw error;
     } finally {
+      options.signal?.removeEventListener("abort", clearWatch);
+      questionWatch.clear();
+      if (this.activeQuestionWatch === questionWatch) this.activeQuestionWatch = undefined;
       this.activeTurn = false;
     }
   }
@@ -446,6 +458,8 @@ export class AntigravityDesktopSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.activeQuestionWatch?.clear();
+    this.activeQuestionWatch = undefined;
     this.flushMetrics();
     this.nativeListeners.clear();
     if (this._nativeSessionId) this.host.unregisterMcp(this._nativeSessionId, this.mcpProxy?.serverName);

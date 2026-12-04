@@ -271,6 +271,7 @@ export class ClaudeStreamSession implements HarnessSession {
 
     const messageId = options.messageId ?? randomUUID();
     this.quota.resetTurn();
+    this.turnStream.reset();
     const result = await new Promise<HarnessTurnResult>((resolveTurn, rejectTurn) => {
       const pending: PendingTurn = {
         messageId,
@@ -422,6 +423,7 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   private clearPending(reason: string): void {
+    this.turnStream.reset();
     const error = unavailable(reason);
     const turn = this.pendingTurn;
     this.pendingTurn = null;
@@ -580,7 +582,7 @@ export class ClaudeStreamSession implements HarnessSession {
       }
     }
     if (!messageId) return;
-    if (messageId === activeId) this.turnStream.reset();
+    if (messageId === activeId || !this.isBusy()) this.turnStream.reset();
 
     const settledTurn = matchesPending ? pending : null;
     if (settledTurn) {
