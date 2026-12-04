@@ -29,9 +29,25 @@ test("Claude merges native windows and distinguishes warnings, rejected limits, 
   assert.deepEqual([merged?.state, merged?.resetsAt], ["low", new Date(weeklyReset).toISOString()]);
   assert.equal(tracker.consumeRateLimitEvent(limit("five_hour", "rejected"), now)?.windows?.[0].usedPercent, 100);
   const error = tracker.consumeRateLimitError({ retry_after: 60 }, "HTTP 429 fixture payload", now);
-  assert.deepEqual([error?.source, error?.resetsAt, error?.message], ["runtime-error", "2026-01-01T00:01:00.000Z", "Claude Code 触发限流（429）"]);
+  assert.deepEqual([error?.source, error?.resetsAt, error?.message], ["runtime-error", "2026-01-01T00:01:00.000Z", "HTTP 429 fixture payload"]);
   assert.equal(tracker.consumeRateLimitError({ retry_after: 60 }, "HTTP 429", now), null);
   assert.equal(tracker.consumeRateLimitError({ error: "overloaded" }, "HTTP 529", now), null);
+});
+
+const monthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly, resets in 5d 17h)";
+
+test("Claude reports the actual upstream reason and uses a finite cooldown", () => {
+  const now = Date.UTC(2026, 0, 1);
+  for (const [message, cooldown] of [
+    ["HTTP 429", 60_000],
+    [monthlyLimit, (5 * 24 + 17) * 3_600_000],
+    ["API Error: 429 resets in 2h 5m", 7_500_000],
+    ["Rate limit exceeded, resets in 8m", 480_000],
+  ] as const) {
+    const quota = new ClaudeQuotaTracker().consumeRateLimitError({}, message, now);
+    assert.deepEqual([quota?.state, quota?.resetsAt, quota?.message], ["exhausted", new Date(now + cooldown).toISOString(), message]);
+  }
+  assert.equal(new ClaudeQuotaTracker().consumeRateLimitError({}, "API Error: invalid input at line 429", now), null);
 });
 
 test("Claude accepts stream-json quota before a turn and suppresses native quota on gateway routes", async t => {
@@ -47,16 +63,17 @@ test("Claude accepts stream-json quota before a turn and suppresses native quota
     await mkdir(project, { recursive: true });
     await writeFile(join(project, "native.jsonl"), "日志");
     assert.equal(await session.fileSize(), Buffer.byteLength("日志"));
-    const events: Array<[string, string | undefined]> = [];
-    session.onQuota(quota => events.push([quota.source, quota.resetsAt]));
+    const events: Array<[string, string | undefined, string | undefined]> = [];
+    session.onQuota(quota => events.push([quota.source, quota.resetsAt, quota.message]));
     const write = (row: object) => input.write(JSON.stringify(row) + "\n");
     write(limit("five_hour", "allowed", 0.5));
     const turn = session.send("fixture");
     write({ type: "assistant", error: "rate_limit" });
-    write({ type: "result", is_error: true, result: "HTTP 429", retry_after: 60 });
+    write({ type: "result", is_error: true, result: monthlyLimit, retry_after: 120 });
     await turn;
     assert.deepEqual(events, isGateway ? [] :
-      [["harness-event", undefined], ["runtime-error", undefined], ["runtime-error", new Date(now + 60_000).toISOString()]]);
+      [["harness-event", undefined, undefined], ["runtime-error", new Date(now + 60_000).toISOString(), undefined],
+        ["runtime-error", new Date(now + 120_000).toISOString(), monthlyLimit]]);
   }
 });
 

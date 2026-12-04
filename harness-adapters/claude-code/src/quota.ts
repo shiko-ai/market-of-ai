@@ -1,5 +1,11 @@
 import { classifyQuotaState, primaryQuotaWindowKey, type HarnessQuotaUpdate, type QuotaWindow } from "@vortex-of-ai/ai-law-contracts";
-import { asRecord } from "./transcript.js";
+import { redactLogText } from "@vortex-of-ai/ai-tide-core";
+import { asRecord, asString, extractParts } from "./transcript.js";
+
+const DEFAULT_COOLDOWN_MS = 60_000;
+const DURATION_MS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
+const RATE_LIMIT_STATUS = /^(?:API Error:\s*429\b|(?:API Error:\s*)?(?:(?:HTTP(?:\/[\d.]+)?|status(?: code)?)[ :]+429\b|Request rejected\s*\(429\))|429(?=$|\s*[:{]|\s+too many requests\b))/i;
+const RATE_LIMIT_TEXT = /^(?:API Error:\s*)?(?:rate_limit(?:_error)?\b|rate limit (?:exceeded|reached)\b|too many requests\b|(?:you(?:'ve| have)\s+)?hit your limit\b)/i;
 
 const windowKeys = new Map([
   ["five_hour", "5h"], ["seven_day", "7d"], ["seven_day_opus", "7d-opus"], ["seven_day_sonnet", "7d-sonnet"],
@@ -19,6 +25,16 @@ function resetTime(value: unknown): string | undefined {
   const numeric = number(value);
   return iso(numeric !== undefined ? numeric * (numeric < 1e12 ? 1000 : 1)
     : typeof value === "string" ? Date.parse(value) : NaN);
+}
+
+function relativeResetTime(text: string, nowMs: number): string | undefined {
+  const duration = /\bresets\s+in\s+(\d+[dhms](?:\s*\d+[dhms])*)\b/i.exec(text)?.[1];
+  if (!duration) return undefined;
+  let delay = 0;
+  for (const [, amount, unit] of duration.toLowerCase().matchAll(/(\d+)([dhms])/g)) {
+    delay += Number(amount) * DURATION_MS[unit as keyof typeof DURATION_MS];
+  }
+  return iso(nowMs + delay);
 }
 
 function percent(row: Record<string, unknown>): number | undefined {
@@ -43,12 +59,10 @@ function windowReset(windows: QuotaWindow[]): string | undefined {
 
 export class ClaudeQuotaTracker {
   private readonly windows = new Map<string, TrackedWindow>();
-  private rejectionReported = false;
-  private rejectionReset?: string;
+  private rejection?: { resetsAt: string; message?: string };
 
   resetTurn(): void {
-    this.rejectionReported = false;
-    this.rejectionReset = undefined;
+    this.rejection = undefined;
   }
 
   consumeRateLimitEvent(msg: Record<string, unknown>, nowMs = Date.now()): HarnessQuotaUpdate | null {
@@ -88,31 +102,39 @@ export class ClaudeQuotaTracker {
     }
     const state = unassignedStatus === "rejected" || exhausted.length ? "exhausted"
       : unassignedStatus === "allowed_warning" || low.length ? "low" : "ok";
-    const resetsAt = windowReset(state === "exhausted" ? exhausted : low) ?? windowReset(windows)
-      ?? (windows.length ? undefined : resetTime(info?.resetsAt ?? info?.resets_at));
-    if (rejected && state === "exhausted") {
-      this.rejectionReported = true;
-      this.rejectionReset = resetsAt;
-    }
+    const stateReset = windowReset(state === "exhausted" ? exhausted : low);
+    const unassignedReset = windows.length ? undefined : resetTime(info?.resetsAt ?? info?.resets_at);
+    const resetsAt = stateReset ?? windowReset(windows) ?? unassignedReset;
+    const rejectionReset = stateReset ?? unassignedReset;
+    if (rejected && state === "exhausted" && rejectionReset) this.rejection = { resetsAt: rejectionReset };
     return { state, source: "harness-event", checkedAt: new Date(nowMs).toISOString(),
       ...(windows.length && { windows }), ...(resetsAt && { resetsAt }) };
   }
 
   consumeRateLimitError(msg: Record<string, unknown>, errorText?: string, nowMs = Date.now()): HarnessQuotaUpdate | null {
-    const errors = Array.isArray(msg.errors) ? msg.errors.filter(error => typeof error === "string") : [];
-    const hint = [typeof msg.error === "string" ? msg.error : "", errorText, ...errors].join(" ");
-    if (/\b529\b|\boverloaded(?:_error)?\b/i.test(hint)
-      || (msg.error !== "rate_limit" && !/\b429\b|rate[_\s-]?limit|hit your limit/i.test(hint))) return null;
+    const error = asString(msg.error);
+    const marked = error === "rate_limit" || error === "rate_limit_error" || msg.status === 429;
+    const content = extractParts(asRecord(msg.message)?.content).flatMap(part => part.type === "text" ? [part.text] : []);
+    const errors = Array.isArray(msg.errors) ? msg.errors : [];
+    const details = [...content, ...errors, errorText, ...(marked ? [] : [error])]
+      .map(asString).filter((text): text is string => text !== null);
+    const reasons = marked ? details : details.filter(text => RATE_LIMIT_STATUS.test(text) || RATE_LIMIT_TEXT.test(text));
+    if (!marked && !reasons.length) return null;
+
     const retryAfter = number(msg.retry_after ?? msg.retryAfter);
     const info = asRecord(msg.rate_limit_info);
-    const resetsAt = resetTime(msg.resetsAt ?? msg.resets_at ?? info?.resetsAt)
-      ?? (retryAfter !== undefined && retryAfter >= 0 ? iso(nowMs + retryAfter * 1000) : undefined);
-    if (this.rejectionReported && (!resetsAt || resetsAt === this.rejectionReset)) return null;
-    this.rejectionReported = true;
-    this.rejectionReset = resetsAt;
+    const resetsAt = resetTime(msg.resetsAt ?? msg.resets_at ?? info?.resetsAt ?? info?.resets_at)
+      ?? (retryAfter !== undefined && retryAfter >= 0 ? iso(nowMs + retryAfter * 1000) : undefined)
+      ?? relativeResetTime(reasons.join(" "), nowMs)
+      ?? this.rejection?.resetsAt
+      ?? new Date(nowMs + DEFAULT_COOLDOWN_MS).toISOString();
+    const reason = reasons.find(text => RATE_LIMIT_STATUS.exec(text)?.[0] !== text) ?? this.rejection?.message ?? reasons[0];
+    const message = reason && Array.from(redactLogText(reason).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim()).slice(0, 160).join("");
+    if (this.rejection?.resetsAt === resetsAt && this.rejection.message === message) return null;
+    this.rejection = { resetsAt, message };
     const windows = this.activeWindows(nowMs).map(({ window }) => window);
-    return { state: "exhausted", source: "runtime-error", checkedAt: new Date(nowMs).toISOString(),
-      ...(windows.length && { windows }), ...(resetsAt && { resetsAt }), message: "Claude Code 触发限流（429）" };
+    return { state: "exhausted", source: "runtime-error", checkedAt: new Date(nowMs).toISOString(), resetsAt,
+      ...(windows.length && { windows }), ...(message && { message }) };
   }
 
   private activeWindows(nowMs: number): TrackedWindow[] {
