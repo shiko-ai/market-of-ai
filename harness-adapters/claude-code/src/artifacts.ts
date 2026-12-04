@@ -117,8 +117,8 @@ export async function prepareSessionArtifacts(
   systemPromptPath?: string;
   pluginDir?: string;
 }> {
-  // Always keep session temp files under private OS tmpdir (never under workspace .shiko/).
-  const baseTmp = await ensureDir(CLAUDE_SESSION_TMP_ROOT);
+  const accountTemp = options.environment?.accountDir && options.environment.tempDir;
+  const baseTmp = await ensureDir(accountTemp ? join(accountTemp, "shiko-claude-sessions") : CLAUDE_SESSION_TMP_ROOT);
   await chmod(baseTmp, 0o700).catch(() => undefined);
   await sweepStaleSessionDirs(baseTmp);
   const tempDir = await mkdtemp(join(baseTmp, `shiko-claude-${process.pid}-`));
@@ -176,6 +176,7 @@ export function buildClaudeEnv(options: HarnessSessionOptions): Record<string, s
   const overrides: Record<string, string | undefined> = { ...options.environment?.env };
   const configDir = options.environment?.configDir ?? options.environment?.homeDir;
   if (configDir) overrides.CLAUDE_CONFIG_DIR = resolve(configDir);
+  if (options.environment?.tempDir) overrides.TMPDIR = resolve(options.environment.tempDir);
   if (options.modelEndpoint?.baseUrl) {
     overrides.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = "1";
     overrides.ANTHROPIC_BASE_URL = options.modelEndpoint.baseUrl;

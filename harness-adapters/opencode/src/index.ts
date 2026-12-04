@@ -3,6 +3,7 @@ import { logoutOpenCode, startOpenCodeAuth } from "./auth.js";
 import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, mapOpenCodeMessages } from "./transcript.js";
 import { OPENCODE_TARGET_ID, openCodeLocation, openCodeLoginStatus, shareOpenCodeLogin } from "./location.js";
+import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
@@ -230,6 +231,8 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const { accountDir, dataDir } = options.environment ?? {};
+    if (accountDir && dataDir) await reconcileOpenCodeAccountAuth(accountDir, dataDir);
     const launch = await this.prepareLaunch(options);
     const portArgIndex = launch.args.indexOf("--port");
     const port = Number(launch.args[portArgIndex + 1]);
@@ -322,6 +325,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         requestTimeoutMs: options.timeoutMs ?? 30_000,
         systemPrompt: options.systemPrompt,
         reasoningEffort: options.reasoningEffort,
+        reconcileAuth: accountDir && dataDir ? () => reconcileOpenCodeAccountAuth(accountDir, dataDir, true) : undefined,
         model: asString(asRecord(JSON.parse(launch.env.OPENCODE_CONFIG_CONTENT ?? '{}'))?.model) ?? undefined,
       });
     } catch (error) {

@@ -47,12 +47,12 @@ export async function shareCodexLogin({ nativeDir, harnessDir, identityProfileDi
   if (identityProfileDir) {
     const source = join(identityProfileDir, "auth.json");
     if (!(await present(source, info => info.isFile())))
-      throw failedPrecondition("Log in with the isolated Codex identity.", { code: "LOGIN_REQUIRED", loginMode: "identity" });
+      throw failedPrecondition("Log in with the managed Codex account.", { code: "LOGIN_REQUIRED", loginMode: "account" });
     if (resolve(identityProfileDir) === resolve(harnessDir)) return;
     const lock = join(identityProfileDir, "auth.lock");
     await (await open(lock, "a", 0o600)).close();
-    await linkLoginFile(source, join(harnessDir, "auth.json"));
-    await linkLoginFile(lock, join(harnessDir, "auth.lock"));
+    await linkLoginFile(source, join(harnessDir, "auth.json"), { replaceSymlink: true });
+    await linkLoginFile(lock, join(harnessDir, "auth.lock"), { replaceSymlink: true });
     return;
   }
   if (resolve(nativeDir) === resolve(harnessDir)) return;

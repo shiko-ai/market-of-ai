@@ -29,6 +29,7 @@ import {
   extractClaudeModelWindows,
   extractClaudeUsage,
   readClaudeHistory,
+  preserveClaudeHistory,
   type ClaudeUsageSample,
 } from "./transcript.js";
 
@@ -77,6 +78,7 @@ export class ClaudeStreamSession implements HarnessSession {
   private readonly transport: LineTransport;
   private readonly configDir: string;
   private readonly tempDir: string;
+  private readonly historyDir?: string;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly turnStream = new ClaudeTurnStream(
     (event) => {
@@ -108,6 +110,7 @@ export class ClaudeStreamSession implements HarnessSession {
     nativeSessionId: string;
     configDir: string;
     tempDir: string;
+    historyDir?: string;
   }) {
     this.id = `claude-${randomUUID()}`;
     this.child = params.child;
@@ -115,6 +118,7 @@ export class ClaudeStreamSession implements HarnessSession {
     this.nativeSessionId = params.nativeSessionId;
     this.configDir = params.configDir;
     this.tempDir = params.tempDir;
+    this.historyDir = params.historyDir;
 
     this.transport.onMessage((raw) => this.handleMessage(raw));
     this.transport.onClose((error) => {
@@ -227,7 +231,7 @@ export class ClaudeStreamSession implements HarnessSession {
     }
 
     const messageId = options.messageId ?? randomUUID();
-    return new Promise<HarnessTurnResult>((resolveTurn, rejectTurn) => {
+    const result = await new Promise<HarnessTurnResult>((resolveTurn, rejectTurn) => {
       const pending: PendingTurn = {
         messageId,
         text: "",
@@ -260,6 +264,8 @@ export class ClaudeStreamSession implements HarnessSession {
         rejectTurn(error instanceof Error ? error : new Error(String(error)));
       }
     });
+    if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId);
+    return result;
   }
 
   async steer(text: string, options: HarnessSteerOptions = {}): Promise<HarnessSteerResult> {
@@ -341,7 +347,7 @@ export class ClaudeStreamSession implements HarnessSession {
   }
 
   history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
-    return readClaudeHistory(this.configDir, this.nativeSessionId, options);
+    return readClaudeHistory(this.configDir, this.nativeSessionId, options, this.historyDir);
   }
 
   onEvent(listener: (event: HarnessTurnEvent) => void): () => void {
@@ -358,6 +364,7 @@ export class ClaudeStreamSession implements HarnessSession {
     this.transport.close();
     try {
       await stopOwned(this.child);
+      if (this.historyDir) await preserveClaudeHistory(this.configDir, this.historyDir, this.nativeSessionId);
     } finally {
       await rm(this.tempDir, { recursive: true, force: true }).catch(() => undefined);
     }

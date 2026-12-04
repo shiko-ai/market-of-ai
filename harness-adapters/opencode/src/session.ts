@@ -114,6 +114,7 @@ export class OpenCodeHttpSession implements HarnessSession {
   private readonly password: string;
   private readonly authHeader: string;
   private readonly requestTimeoutMs: number;
+  private readonly reconcileAuth?: () => Promise<void>;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly systemPrompt?: string;
   private readonly reasoningEffort?: string;
@@ -141,6 +142,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     systemPrompt?: string;
     reasoningEffort?: string;
     model?: string;
+    reconcileAuth?: () => Promise<void>;
   }) {
     this.id = `opencode-${randomUUID()}`;
     this.child = params.child;
@@ -150,6 +152,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     this.authHeader = `Basic ${Buffer.from(`${params.username}:${params.password}`, "utf8").toString("base64")}`;
     this.nativeSessionId = params.nativeSessionId;
     this.requestTimeoutMs = params.requestTimeoutMs;
+    this.reconcileAuth = params.reconcileAuth;
     this.systemPrompt = params.systemPrompt;
     this.reasoningEffort = params.reasoningEffort;
     if (params.model) {
@@ -472,10 +475,14 @@ export class OpenCodeHttpSession implements HarnessSession {
       this.emit({ type: "turn-failed", messageId, error: message });
       throw error;
     } finally {
-      await unsubscribe?.();
-      options.signal?.removeEventListener("abort", onAbort);
-      await turn.abort?.catch(() => {});
-      if (this.activeTurn === turn) this.activeTurn = undefined;
+      try {
+        await unsubscribe?.();
+        await turn.abort?.catch(() => {});
+        await this.reconcileAuth?.();
+      } finally {
+        options.signal?.removeEventListener("abort", onAbort);
+        if (this.activeTurn === turn) this.activeTurn = undefined;
+      }
     }
   }
 
@@ -534,6 +541,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     this.flushMetrics();
     this.abortAll();
     await stopOwned(this.child);
+    await this.reconcileAuth?.();
   }
 
   private abortAll(): void {

@@ -1,8 +1,10 @@
-import { lstat, open, readdir, readFile, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, link, lstat, open, readdir, readFile, realpath, rename, rm, stat, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import type { HarnessEnvironmentSpec, HarnessHistoryOptions, HarnessListNativeSessionsOptions, HarnessMessage, HarnessMessagePart, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
-import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { failedPrecondition, type HarnessEnvironmentSpec, type HarnessHistoryOptions, type HarnessListNativeSessionsOptions,
+  type HarnessMessage, type HarnessMessagePart, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { ensureDir, isPathWithin } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
 
@@ -238,14 +240,44 @@ async function projectDirs(configDir: string, allowMissing = true) {
   return dirs.filter((entry) => entry.isDirectory()).map(({ name }) => join(projects, name));
 }
 
-export async function readClaudeHistory(configDir: string, nativeSessionId: string, options: HarnessHistoryOptions) {
-  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
-  const messages: HarnessMessage[] = [];
-  const tools = new Map<string, ToolPart>();
+async function transcriptFile(configDir: string, filename: string) {
   for (const project of await projectDirs(configDir)) {
     const file = join(project, filename);
-    if (!(await lstat(file).catch(() => undefined))?.isFile()) continue;
-    const raw = await readFile(file, "utf8");
+    const info = await lstat(file).catch(() => undefined);
+    if (info?.isFile()) return { file, info };
+  }
+}
+
+export async function preserveClaudeHistory(configDir: string, historyDir: string, nativeSessionId: string): Promise<void> {
+  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  const source = await transcriptFile(configDir, filename);
+  if (!source) return;
+  const dir = await ensureDir(join(historyDir, "projects", basename(dirname(source.file))));
+  if (!isPathWithin(await realpath(historyDir), await realpath(dir))) throw failedPrecondition("Claude history left its session profile.");
+  const target = join(dir, filename);
+  const saved = await lstat(target).catch(() => undefined);
+  if (saved?.isFile() && saved.dev === source.info.dev && saved.ino === source.info.ino) return;
+  const temp = join(dir, "." + randomUUID() + ".jsonl");
+  try {
+    try { await link(source.file, temp); }
+    catch (error) {
+      if (!["EXDEV", "EPERM", "ENOTSUP"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      await copyFile(source.file, temp);
+      await utimes(temp, source.info.atime, source.info.mtime);
+    }
+    await rename(temp, target);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+export async function readClaudeHistory(configDir: string, nativeSessionId: string, options: HarnessHistoryOptions, historyDir?: string) {
+  const filename = checkNativeSessionId(nativeSessionId) + ".jsonl";
+  const source = await transcriptFile(configDir, filename) ?? (historyDir ? await transcriptFile(historyDir, filename) : undefined);
+  const messages: HarnessMessage[] = [];
+  const tools = new Map<string, ToolPart>();
+  if (source) {
+    const raw = await readFile(source.file, "utf8");
     for (const [index, line] of raw.split("\n").entries()) {
       const entry = parseLine(line);
       if (!entry || (entry.type !== "user" && entry.type !== "assistant") || entry.parent_tool_use_id != null) continue;
@@ -261,7 +293,6 @@ export async function readClaudeHistory(configDir: string, nativeSessionId: stri
         createdAt: asString(entry.timestamp) ?? undefined, modelId: asString(body?.model) ?? undefined,
       });
     }
-    break;
   }
   return pageHistory(messages, options);
 }

@@ -11,7 +11,7 @@ import {
   type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
-  buildIsolatedEnv, findPathExecutables, isExecutableFile, runProcess,
+  buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess,
 } from "@vortex-of-ai/ai-tide-core";
 import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -74,6 +74,7 @@ export async function claudeLocation({ installation, harnessDir, identityProfile
       throw invalidArgument("Profile directories must be absolute.");
     const tempDir = join(harnessDir ?? identityProfileDir, "tmp");
     return { nativeDir, environment: { configDir: identityProfileDir, dataDir: identityProfileDir, tempDir,
+      ...(harnessDir && harnessDir !== identityProfileDir && { accountDir: identityProfileDir, stateDir: harnessDir }),
       env: { HOME: home, CLAUDE_CONFIG_DIR: identityProfileDir, TMPDIR: tempDir } } };
   }
   if (harnessDir === undefined) {
@@ -111,7 +112,10 @@ export async function shareClaudeLogin({ nativeDir, harnessDir, identityProfileD
   if (typeof nativeDir !== "string" || typeof harnessDir !== "string") {
     throw invalidArgument("Expected login directories.");
   }
-  if (identityProfileDir) return;
+  if (identityProfileDir) {
+    await ensureDir(join(harnessDir, "tmp"));
+    return;
+  }
   await syncNativeExtensionLinks(nativeDir, harnessDir, nativeExtensionsFiles, nativeExtensions !== false);
   const source = join(nativeDir, ".credentials.json");
   if (await pathExists(source)) await linkLoginFile(source, join(harnessDir, ".credentials.json"));

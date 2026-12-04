@@ -126,7 +126,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   }
 
   readHistory(options: HarnessReadHistoryOptions) {
-    return readClaudeHistory(claudeConfigDir(options.environment), options.nativeSessionId, options);
+    return readClaudeHistory(claudeConfigDir(options.environment), options.nativeSessionId, options, options.environment?.stateDir);
   }
 
   listNativeSessions(options: HarnessListNativeSessionsOptions) {
@@ -189,6 +189,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     const configDir = claudeConfigDir(options.environment);
     const { nativeSessionId, args } = await this.resolveSessionArgs(options, configDir);
     await ensureDir(configDir);
+    if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
 
     const artifacts = await prepareSessionArtifacts(options);
     if (artifacts.settingsPath) {
@@ -233,6 +234,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       nativeSessionId,
       configDir,
       tempDir: artifacts.tempDir,
+      historyDir: options.environment?.accountDir ? options.environment.stateDir : undefined,
     });
   }
 }

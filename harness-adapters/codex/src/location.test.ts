@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,19 @@ const installation: HarnessInstallation = {
   targetId: "codex-cli", displayName: "Codex", kind: "cli", entryPath: join(homedir(), "tools", "codex"),
   available: true, version: "0.171.0",
 };
+
+test("Codex rebinds both managed login links without editing the prior account", async t => {
+  const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "identity");
+  for (const accountId of ["first", "second"]) {
+    const identityProfileDir = join(root, accountId);
+    await mkdir(identityProfileDir);
+    await writeFile(join(identityProfileDir, "auth.json"), accountId);
+    await adapter.shareLogin({ nativeDir: join(root, "native"), harnessDir, identityProfileDir });
+    for (const file of ["auth.json", "auth.lock"])
+      assert.equal(await readlink(join(harnessDir, file)), await realpath(join(identityProfileDir, file)));
+  }
+  assert.equal(await readFile(join(root, "first", "auth.json"), "utf8"), "first");
+});
 
 test("Codex isolates member paths and preserves the selected login", async (t) => {
   const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "member");

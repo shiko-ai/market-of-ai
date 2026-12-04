@@ -1,11 +1,12 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
-import { extractClaudeModelWindows, extractClaudeUsage } from "./transcript.js";
+import { prepareSessionArtifacts } from "./artifacts.js";
+import { extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory } from "./transcript.js";
 
 const readText = (path: string) => readFile(path, "utf8");
 const absent = (path: string) => assert.rejects(lstat(path), { code: "ENOENT" });
@@ -15,6 +16,35 @@ async function temporary(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("Claude account identities share credentials with separate temp files", async t => {
+  const root = await temporary(t), adapter = new ClaudeCodeAdapter();
+  const identityProfileDir = join(root, "account"), nativeDir = join(root, "native");
+  await Promise.all([identityProfileDir, nativeDir].map(path => mkdir(path)));
+  await writeFile(join(identityProfileDir, ".credentials.json"), "fixture");
+  await writeFile(join(nativeDir, "settings.json"), "native fixture");
+  const installation: HarnessInstallation = { targetId: "claude-code-cli", displayName: "Claude",
+    kind: "cli", entryPath: process.execPath, available: true, version: "2.1.330" };
+  const files = await Promise.all(["first", "second"].map(async name => {
+    const harnessDir = join(root, name);
+    await adapter.shareLogin({ nativeDir, harnessDir, identityProfileDir });
+    const { environment } = await adapter.resolveLocation({ installation, harnessDir, identityProfileDir });
+    assert.deepEqual([environment.env?.CLAUDE_CONFIG_DIR, environment.env?.TMPDIR], [identityProfileDir, join(harnessDir, "tmp")]);
+    const result = await prepareSessionArtifacts({ environment, entryPath: process.execPath, cwd: root, action: "new", systemPrompt: name });
+    assert.ok(result.systemPromptPath?.startsWith(join(harnessDir, "tmp") + sep));
+    assert.equal(await readText(result.systemPromptPath!), name);
+    return result.tempDir;
+  }));
+  assert.notEqual(files[0], files[1]);
+  assert.deepEqual(await readdir(identityProfileDir), [".credentials.json"]);
+  const project = join(identityProfileDir, "projects", "fixture"), historyDir = join(root, "first");
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, "fixture.jsonl"), JSON.stringify({ type: "user", message: { content: "offline fixture" } }));
+  await preserveClaudeHistory(identityProfileDir, historyDir, "fixture");
+  await rm(identityProfileDir, { recursive: true });
+  const history = await adapter.readHistory({ entryPath: process.execPath, environment: { configDir: historyDir }, nativeSessionId: "fixture" });
+  assert.deepEqual(history.messages[0].parts, [{ type: "text", text: "offline fixture" }]);
+});
 async function fakeClaude(root: string, handler: string) {
   const entry = join(root, "claude.cjs");
   await writeFile(entry, `#!${process.execPath}
