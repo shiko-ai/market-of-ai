@@ -6,11 +6,13 @@ import { test } from "node:test";
 import { CodexAdapter } from "./index.js";
 import { appServer, temporary } from "./test/fixture.js";
 
-test("Codex forwards regular image files and reads the rollout during a turn and after a failure", { timeout: 8_000 }, async (t) => {
+test("Codex accepts steering during a photo send and reads the rollout during and after a failed turn", { timeout: 8_000 }, async (t) => {
   const root = await temporary(t), environment = { configDir: root }, directory = join(root, "sessions", "2026", "11", "28");
   const historyCalls = join(root, "history-calls"), release = join(root, "release"), entryPath = await appServer(root, `
 read((request) => {
   if (request.method === "thread/start") return reply(request, { thread: { id: "test-id" } });
+  if (request.method === "turn/steer" && request.params.input.length === 1 && request.params.input[0].text === "continue")
+    return reply(request, { turnId: request.params.expectedTurnId });
   if (request.method === "thread/read") {
     fs.appendFileSync(${JSON.stringify(historyCalls)}, "read\\n");
     return send({ id: request.id, error: { code: -32603, message: "unavailable" } });
@@ -65,14 +67,13 @@ read((request) => {
     { type: "tool", name: "Read", callId: "call", status: "completed", input: "{}", output: "read" });
   assert.equal((await adapter.readHistory({ ...options, beforeId: page.oldestId })).oldestId, "user");
   assert.equal((await adapter.listNativeSessions({ entryPath, environment, cwd: join(root, "project"), limit: 1 }))[0]?.nativeSessionId, "test-id");
-  const precedingReads = await readFile(historyCalls, "utf8"), started = new Promise<void>(resolve =>
-    session.onEvent(event => { if (event.type === "text-delta") resolve(); }));
+  const precedingReads = await readFile(historyCalls, "utf8");
   const [photo, alias, missing, oversized] = ["photo.png", "alias.png", "missing.png", "oversized.png"].map(name => join(root, name));
   await Promise.all([writeFile(photo, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")), writeFile(oversized, Buffer.alloc(4 * 1024 * 1024 + 1))]);
   await symlink(photo, alias);
   const send = session.send("hello", { attachments: [alias, missing, oversized, photo].map(path => ({ path, mimeType: "image/png" })) });
-  await started;
   try {
+    assert.deepEqual(await session.steer!("continue"), { accepted: true, mode: "native", turnId: "turn" });
     assert.deepEqual([(await session.history!({ limit: 1 })).oldestId, await readFile(historyCalls, "utf8")], ["tool", precedingReads]);
   } finally {
     await writeFile(release, "");

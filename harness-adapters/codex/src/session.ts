@@ -405,7 +405,14 @@ export class CodexAppServerSession implements HarnessSession {
     this.pendingAcquiringInterrupt = false;
     this.turnSawQuota = false;
     const messageId = options.messageId ?? randomUUID();
-    const acquiring = this.acquireForTurn();
+    let images: Awaited<ReturnType<typeof localImageInputs>> = [];
+    const acquiring = Promise.all([
+      this.acquireForTurn(),
+      options.attachments?.length ? localImageInputs(options.attachments) : [],
+    ]).then(([conn, resolved]) => {
+      images = resolved;
+      return conn;
+    });
     this.acquiringConn = acquiring;
     let acquired: AppServerConn | undefined;
     let settled = false;
@@ -425,9 +432,6 @@ export class CodexAppServerSession implements HarnessSession {
         settled = true;
         return result;
       }
-      const images = options.attachments?.length ? await localImageInputs(options.attachments) : [];
-      options.signal?.throwIfAborted();
-      if (this.closed) throw unavailable("Codex session is closed.");
       const input = [{ type: "text", text: trimmed }, ...images];
 
       let resolveTurn!: (result: HarnessTurnResult) => void;
