@@ -12,10 +12,15 @@ export interface WhatsAppMessage {
 
 export type DisconnectReason = "lost" | "restart" | "loggedOut" | "invalidAuth" | "restricted";
 
+export interface DisconnectDetail {
+  statusCode?: number;
+  message?: string;
+}
+
 export interface WhatsAppEvents {
   onQr(qr: string, matrix: QrMatrixData): void;
   onConnected(accountJid: string): void;
-  onDisconnected(reason: DisconnectReason): void;
+  onDisconnected(reason: DisconnectReason, detail?: DisconnectDetail): void;
   onMessage(message: WhatsAppMessage): Promise<void>;
 }
 

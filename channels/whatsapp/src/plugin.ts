@@ -18,7 +18,8 @@ export function createWhatsAppPlugin({ transport }: { transport?: WhatsAppTransp
       name: "whatsapp", displayName: "WhatsApp", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [AUTH_KEY_SECRET_NAME],
       legacyState: ["auth"],
-      create: account => new WhatsAppService(context, kit.events, account, transport ?? new BaileysTransport(signal => account.proxyAgent(signal))),
+      create: account => new WhatsAppService(context, kit.events, account,
+        transport ?? new BaileysTransport(signal => account.proxyAgent(signal), { fetch: account.fetch })),
     });
     return {
       methods: kit.rpc({

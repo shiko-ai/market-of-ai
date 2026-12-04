@@ -2,7 +2,7 @@ import type { Agent } from "node:https";
 import makeWASocket, {
   DisconnectReason, generateMessageIDV2, initAuthCreds, isLidUser, isPnUser, jidNormalizedUser,
   normalizeMessageContent, proto, WAMessageStatus,
-  type AuthenticationState, type BinaryNode, type SignalDataTypeMap, type WAMessage,
+  type AuthenticationState, type BinaryNode, type SignalDataTypeMap, type WAMessage, type WAVersion,
 } from "@whiskeysockets/baileys";
 import qrcode = require("qrcode-generator");
 import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
@@ -18,10 +18,31 @@ const silentLogger = {
 };
 
 const ACK_TIMEOUT_MS = 10_000;
+const VERSION_FETCH_TIMEOUT_MS = 5_000;
+const VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const WA_WEB_SW_URL = "https://web.whatsapp.com/sw.js";
+const WA_WEB_SW_HEADERS = {
+  "sec-fetch-site": "none",
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+};
+const CLIENT_REVISION_RE = /\\?"client_revision\\?":\s*(\d+)/;
 const CONTROL_FIELDS = new Set([
   "protocolMessage", "senderKeyDistributionMessage", "fastRatchetKeySenderKeyDistributionMessage", "messageContextInfo",
   "reactionMessage", "encReactionMessage", "keepInChatMessage", "pollUpdateMessage", "pinInChatMessage", "call",
 ]);
+
+export type WaVersionFetch = (url: string, init?: {
+  method?: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}) => Promise<Response>;
+
+export interface BaileysTransportOptions {
+  fetch?: WaVersionFetch;
+  versionTimeoutMs?: number;
+  versionCacheTtlMs?: number;
+  createSocket?: typeof makeWASocket;
+}
 
 export function qrMatrix(value: string): QrMatrixData {
   const qr = qrcode(0, "M");
@@ -42,7 +63,40 @@ function phoneJid(jid: string | null | undefined): string | null {
 }
 
 export class BaileysTransport implements WhatsAppTransport {
-  constructor(private readonly proxyAgent: (signal: AbortSignal) => Agent | undefined) {}
+  private readonly fetchVersion: WaVersionFetch;
+  private readonly versionTimeoutMs: number;
+  private readonly versionCacheTtlMs: number;
+  private readonly createSocket: typeof makeWASocket;
+  private cachedVersion?: { version: WAVersion; expiresAt: number };
+
+  constructor(
+    private readonly proxyAgent: (signal: AbortSignal) => Agent | undefined,
+    options: BaileysTransportOptions = {},
+  ) {
+    this.fetchVersion = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.versionTimeoutMs = options.versionTimeoutMs ?? VERSION_FETCH_TIMEOUT_MS;
+    this.versionCacheTtlMs = options.versionCacheTtlMs ?? VERSION_CACHE_TTL_MS;
+    this.createSocket = options.createSocket ?? makeWASocket;
+  }
+
+  private async resolveVersion(signal: AbortSignal): Promise<WAVersion | undefined> {
+    if (this.cachedVersion && Date.now() < this.cachedVersion.expiresAt) return this.cachedVersion.version;
+    signal.throwIfAborted();
+    const merged = AbortSignal.any([signal, AbortSignal.timeout(this.versionTimeoutMs)]);
+    try {
+      const response = await this.fetchVersion(WA_WEB_SW_URL, { method: "GET", headers: WA_WEB_SW_HEADERS, signal: merged });
+      if (!response.ok) return undefined;
+      const body = await abortable(response.text(), merged);
+      const rev = Number(body.match(CLIENT_REVISION_RE)?.[1]);
+      if (!Number.isSafeInteger(rev) || rev <= 0) return undefined;
+      const version: WAVersion = [2, 3000, rev];
+      this.cachedVersion = { version, expiresAt: Date.now() + this.versionCacheTtlMs };
+      return version;
+    } catch {
+      if (signal.aborted) throw signal.reason;
+      return undefined;
+    }
+  }
 
   async connect(store: WhatsAppAuthStore, events: WhatsAppEvents, signal: AbortSignal) {
     const authError = () => {
@@ -66,11 +120,14 @@ export class BaileysTransport implements WhatsAppTransport {
         set: state.setKeys,
       },
     };
+    const version = await this.resolveVersion(signal);
+    signal.throwIfAborted();
     const agent = this.proxyAgent(signal);
-    const socket = makeWASocket({
+    const socket = this.createSocket({
       auth,
       agent,
       fetchAgent: agent,
+      ...(version ? { version } : {}),
       logger: silentLogger,
       printQRInTerminal: false,
       markOnlineOnConnect: false,
@@ -131,14 +188,18 @@ export class BaileysTransport implements WhatsAppTransport {
         }).catch(authError);
       }
       if (connection === "close") {
-        const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+        const err = lastDisconnect?.error as { output?: { statusCode?: number; payload?: { message?: string } }; message?: string } | undefined;
+        const code = err?.output?.statusCode;
+        if (code === 405) this.cachedVersion = undefined;
+        const message = err?.message || err?.output?.payload?.message;
+        const detail = code !== undefined || message ? { ...(code !== undefined && { statusCode: code }), ...(message && { message }) } : undefined;
         void saved.then(() => {
           if (signal.aborted) return;
           if (code === DisconnectReason.forbidden || code === DisconnectReason.multideviceMismatch) {
-            events.onDisconnected("restricted");
+            events.onDisconnected("restricted", detail);
           } else {
             events.onDisconnected(code === DisconnectReason.loggedOut ? "loggedOut"
-              : code === DisconnectReason.restartRequired ? "restart" : "lost");
+              : code === DisconnectReason.restartRequired ? "restart" : "lost", detail);
           }
         });
       }

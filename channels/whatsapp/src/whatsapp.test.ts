@@ -7,9 +7,11 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, unavailable, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { WhatsAppAuthStore } from "./auth-store.js";
+import { BaileysTransport, qrMatrix } from "./baileys-transport.js";
+import { WhatsAppConnection } from "./connection.js";
 import { AUTH_KEY_SECRET_NAME, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createWhatsAppPlugin } from "./index.js";
-import type { WhatsAppEvents, WhatsAppTransport } from "./transport.js";
+import type { DisconnectDetail, DisconnectReason, WhatsAppEvents, WhatsAppTransport } from "./transport.js";
 import type { PairingSessionState } from "./types.js";
 
 const UI: RpcCallContext = { callerKind: "ui", callerId: PLUGIN_ID };
@@ -206,4 +208,84 @@ test("segmented delivery preserves accepted IDs, rejects on stop and treats dupl
   await pending;
   assert.equal(signal.aborted, true);
   assert.equal((await f.get()).state, "stopped");
+});
+
+test("BaileysTransport fetches and caches WA Web client_revision with fallback and 405 detail", async (t) => {
+  const f = await fixture(t);
+  const store = new WhatsAppAuthStore(f.account);
+  const seenVersions: Array<unknown> = [];
+  const disconnects: Array<[DisconnectReason, DisconnectDetail | undefined]> = [];
+  let onUpdate: ((u: Record<string, unknown>) => void) | undefined;
+  const createSocket = ((cfg: { version?: unknown }) => {
+    seenVersions.push(cfg.version);
+    return { ws: { on() {} }, ev: { on(ev: string, fn: (u: Record<string, unknown>) => void) { if (ev === "connection.update") onUpdate = fn; } },
+      end: async () => undefined };
+  }) as never;
+  const noopEvents: WhatsAppEvents = {
+    onQr() {}, onConnected() {}, onMessage: async () => undefined,
+    onDisconnected: (r, d) => disconnects.push([r, d]),
+  };
+  let calls = 0;
+  const transport = new BaileysTransport(() => undefined, {
+    fetch: async () => { calls += 1; return new Response('self.__sw={"client_revision":1049888777}'); },
+    versionCacheTtlMs: 60_000, createSocket,
+  });
+  const s1 = await transport.connect(store, noopEvents, new AbortController().signal);
+  const s2 = await transport.connect(store, noopEvents, new AbortController().signal);
+  assert.deepEqual([calls, seenVersions], [1, [[2, 3000, 1049888777], [2, 3000, 1049888777]]]);
+  onUpdate?.({ connection: "close", lastDisconnect: { error: { output: { statusCode: 405 }, message: "Connection Failure" } } });
+  await delay(5);
+  assert.deepEqual(disconnects, [["lost", { statusCode: 405, message: "Connection Failure" }]]);
+  const s3 = await transport.connect(store, noopEvents, new AbortController().signal);
+  assert.equal(calls, 2);
+  await Promise.all([s1.close(), s2.close(), s3.close()]);
+
+  const fallbacks: Array<ConstructorParameters<typeof BaileysTransport>[1]> = [
+    { fetch: async () => new Response("error", { status: 503 }) },
+    { fetch: async () => { throw new Error("network down"); } },
+    { fetch: async () => new Response("no revision field") },
+    { fetch: async (_u, init) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(init.signal!.reason))), versionTimeoutMs: 25 },
+  ];
+  for (const opts of fallbacks) {
+    seenVersions.length = 0;
+    const fb = new BaileysTransport(() => undefined, { ...opts, createSocket });
+    const s = await fb.connect(store, noopEvents, new AbortController().signal);
+    assert.deepEqual(seenVersions, [undefined]);
+    await s.close();
+  }
+});
+
+test("link(qr) waits for first QR, exposes 405 failure, and cleans up on timeout", async (t) => {
+  let hooks!: WhatsAppEvents;
+  const f = await fixture(t, (events) => { hooks = events; });
+  let settled = false;
+  const pending = f.call("channel.auth.action", { action: "startQr" }).then(() => { settled = true; });
+  await delay(20);
+  assert.equal(settled, false);
+  hooks.onQr("qr-token-1", qrMatrix("qr-token-1"));
+  await pending;
+  const cfg = await f.get();
+  assert.equal(cfg.authFlow?.mode, "qr");
+  assert.ok((cfg.authFlow?.qr?.size ?? 0) > 0);
+
+  const f405 = await fixture(t, (events) => {
+    setImmediate(() => events.onDisconnected("lost", { statusCode: 405, message: "Connection Failure" }));
+  });
+  await assert.rejects(f405.call("channel.auth.action", { action: "startQr" }), (err: Error) => err.message.includes("405"));
+  const after405 = await f405.get();
+  assert.equal(after405.state, "error");
+  assert.match(after405.lastError ?? "", /405/);
+
+  let closed = 0;
+  const silentTransport: WhatsAppTransport = {
+    async connect() {
+      return { requestPairingCode: async () => "", sendText: async () => "", logout: async () => undefined, close: async () => { closed += 1; } };
+    },
+  };
+  const conn = new WhatsAppConnection(silentTransport, new WhatsAppAuthStore(f.account),
+    { enabled: () => false, changed() {}, linked: async () => undefined, message: async () => undefined }, 40);
+  t.after(() => conn.dispose());
+  await assert.rejects(conn.link({ kind: "qr" }), (err: Error) => err.message.includes("超时"));
+  assert.deepEqual([conn.state, closed], ["error", 1]);
+  assert.match(conn.lastError ?? "", /超时/);
 });
