@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-kimi",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "AI的密径 · AI Passage — Kimi (Desktop / CLI) harness adapter plugin (ACP & Kimi.app daimon).",
   "type": "module",
   "exports": {

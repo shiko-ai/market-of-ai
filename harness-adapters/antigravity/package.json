@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-antigravity",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "AI的密径 · AI Passage — Antigravity Desktop harness adapter plugin (Sidecar + ConversationService + MCP bridge).",
   "type": "module",
   "exports": {
