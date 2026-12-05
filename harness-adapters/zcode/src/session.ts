@@ -22,12 +22,14 @@ interface ActiveTurn {
   acceptedRevision?: number;
   failedRevision?: number;
   nativeTurnId?: string;
+  nativeQueryId?: string;
   terminal?: Terminal;
   evidence: ZcodeTurnEvidence;
   seenEvents: Set<string>;
   text: string[];
   firstDeltaAt?: number;
   lastDeltaAt?: number;
+  stepSnapshot?: Record<string, unknown>;
   metrics?: HarnessSessionMetrics;
   stopping?: Promise<void>;
 }
@@ -72,6 +74,7 @@ export class ZcodeSession implements HarnessSession {
     const isTerminal = kind === "turn.completed" || kind === "turn.failed";
     if (!turn.nativeTurnId && (kind === "turn.started" || isTerminal) && payload.inputId === turn.inputId) {
       turn.nativeTurnId = nativeTurnId;
+      turn.nativeQueryId = asString(payload.queryId) ?? undefined;
     }
     if (turn.nativeTurnId !== nativeTurnId) return;
     const eventId = asString(event.eventId);
@@ -102,27 +105,45 @@ export class ZcodeSession implements HarnessSession {
   }
 
   private observeStep(turn: ActiveTurn, payload: Record<string, unknown>) {
+    if (turn.nativeQueryId && payload.queryId !== undefined && payload.queryId !== turn.nativeQueryId) return;
+    if (payload.type === "model_request_started") {
+      if (turn.evidence.startRequest(payload)) {
+        turn.stepSnapshot = undefined;
+        turn.metrics = undefined;
+      }
+      return;
+    }
     if (payload.type === "model_request_completed") {
       turn.evidence.recordRequest(payload);
       return;
     }
-    if (payload.type !== undefined) return;
-    const usage = asRecord(payload.usage);
-    if (!usage) return;
-    const contextWindowTokens = nativeCount(payload.contextWindow);
-    const durationMs = !turn.evidence.hasTools && nativeCount(payload.toolCallCount) === 0
+    if (payload.type !== undefined || !turn.evidence.latestCompletion) return;
+    turn.stepSnapshot = payload;
+    turn.metrics = this.stepMetrics(turn);
+    if (turn.metrics) this.emit({ type: "metrics", messageId: turn.messageId, metrics: turn.metrics });
+  }
+
+  private stepMetrics(turn: ActiveTurn) {
+    const step = turn.evidence.latestCompletion;
+    if (!step) return undefined;
+    const snapshot = turn.stepSnapshot;
+    const sample = asRecord(snapshot?.usage);
+    const { inputTokens, outputTokens, totalTokens } = step.usage;
+    // A snapshot without a request ID can fill missing input only when it corroborates this step.
+    const snapshotMatches = totalTokens !== undefined && outputTokens !== undefined
+      && sample?.totalTokens === totalTokens && sample?.outputTokens === outputTokens;
+    const durationMs = !turn.evidence.hasTools && nativeCount(snapshot?.toolCallCount) === 0
       && turn.firstDeltaAt !== undefined && turn.lastDeltaAt !== undefined
       ? turn.lastDeltaAt - turn.firstDeltaAt : undefined;
-    turn.metrics = buildSessionMetrics({
-      model: turn.evidence.latestModel,
-      contextUsedTokens: nativeCount(usage.inputTokens),
-      contextWindowTokens,
-      outputTokens: nativeCount(usage.outputTokens),
+    return buildSessionMetrics({
+      model: step.model,
+      contextUsedTokens: inputTokens ?? (snapshotMatches ? nativeCount(sample?.inputTokens) : undefined),
+      contextWindowTokens: nativeCount(snapshot?.contextWindow),
+      outputTokens,
       reasoningAccounting: "included",
       durationMs,
       speedBasis: "stream",
     });
-    if (turn.metrics) this.emit({ type: "metrics", messageId: turn.messageId, metrics: turn.metrics });
   }
 
   private emitDelta(turn: ActiveTurn, { kind, delta }: Record<string, unknown>) {
@@ -158,8 +179,8 @@ export class ZcodeSession implements HarnessSession {
       const text = final || turn.text.join("");
       if (text) result.text = text;
       if (text && !turn.text.length) this.emitDelta(turn, { kind: "text_delta", delta: text });
-      this.lastMetrics = turn.metrics;
-      if (turn.metrics) result.metrics = turn.metrics;
+      this.lastMetrics = this.stepMetrics(turn);
+      if (this.lastMetrics) result.metrics = this.lastMetrics;
       Object.assign(result, turn.evidence.result(payload));
       this.emit({ type: "turn-completed", result });
     }
@@ -168,7 +189,7 @@ export class ZcodeSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.client.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    const metrics = this.activeTurn?.metrics ?? this.lastMetrics;
+    const metrics = this.activeTurn ? this.activeTurn.metrics : this.lastMetrics;
     return { state, nativeSessionId: this.nativeSessionId, ...(metrics && { metrics }) };
   }
 

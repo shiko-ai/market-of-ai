@@ -11,7 +11,8 @@ const counters = {
 } as const;
 type Counter = keyof typeof counters;
 const counterNames = Object.keys(counters) as Counter[];
-type RequestEvidence = { model?: string; usage: Partial<Record<Counter, number>> };
+type CompletedRequest = { model?: string; usage: Partial<Record<Counter, number>> };
+type StartedRequest = { spanId: string | null; completed?: CompletedRequest; conflicted?: boolean };
 
 export function nativeCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -26,25 +27,44 @@ export type ZcodeTool = { callId: string; name: string; status: ToolStatus; inpu
 const terminal = (status: ToolStatus): status is "completed" | "error" => status === "completed" || status === "error";
 
 export class ZcodeTurnEvidence {
-  private readonly requests = new Map<string, RequestEvidence>();
-  private missingRequestId = false;
-  private latestRequest?: RequestEvidence;
+  private readonly requests = new Map<string, StartedRequest>();
+  private latestRequest?: StartedRequest;
   private readonly tools = new Map<string, ZcodeTool>();
   private readonly pendingToolInputs = new Set<string>();
   private unmatchedTool = false;
 
-  get latestModel() { return this.latestRequest?.model; }
+  get latestCompletion() { return this.latestRequest?.completed; }
   get hasTools() { return this.tools.size > 0 || this.pendingToolInputs.size > 0 || this.unmatchedTool; }
+
+  startRequest(payload: Record<string, unknown>): boolean {
+    const id = asString(payload.requestId);
+    if (!id) {
+      this.latestRequest = undefined;
+      return true;
+    }
+    const spanId = asString(payload.spanId);
+    const previous = this.requests.get(id);
+    if (previous) {
+      if (!spanId || !previous.spanId || previous.spanId === spanId) return false;
+      previous.conflicted = true;
+      previous.completed = undefined;
+      this.latestRequest = undefined;
+      return true;
+    }
+    const request = { spanId };
+    this.requests.set(id, request);
+    this.latestRequest = request;
+    return true;
+  }
 
   recordRequest(payload: Record<string, unknown>) {
     const id = asString(payload.requestId);
-    if (!id) {
-      this.missingRequestId = true;
-      return;
-    }
+    const started = id ? this.requests.get(id) : undefined;
+    const spanId = asString(payload.spanId);
+    if (!started || started.conflicted || (started.spanId && spanId && started.spanId !== spanId)) return;
     const raw = asRecord(payload.usage);
     const model = asString(payload.modelId) ?? undefined;
-    const previous = this.requests.get(id);
+    const previous = started.completed;
     if (previous) {
       if (previous.model !== model) previous.model = undefined;
       for (const field of counterNames) {
@@ -52,13 +72,12 @@ export class ZcodeTurnEvidence {
       }
       return;
     }
-    const usage: RequestEvidence["usage"] = {};
+    const usage: CompletedRequest["usage"] = {};
     for (const field of counterNames) {
       const value = nativeCount(raw?.[counters[field]]);
       if (value !== undefined) usage[field] = value;
     }
-    this.latestRequest = { model, usage };
-    this.requests.set(id, this.latestRequest);
+    started.completed = { model, usage };
   }
 
   recordTool(payload: Record<string, unknown>): ZcodeTool | undefined {
@@ -106,8 +125,9 @@ export class ZcodeTurnEvidence {
     const evidence: ReturnType<ZcodeTurnEvidence["result"]> = {};
     const raw = asRecord(payload.usage);
     const count = nativeCount(raw?.modelRequestCount);
-    if (!this.missingRequestId && this.requests.size > 0 && (count === undefined || count === this.requests.size)) {
-      const requests = [...this.requests.values()];
+    const requests = [...this.requests.entries()].flatMap(([id, request]) => request.completed
+      ? [{ id, ...request.completed }] : []);
+    if (requests.length > 0 && (count === undefined || count === requests.length)) {
       const model = requests[0].model;
       if (model && requests.every(request => request.model === model)) {
         evidence.observedModel = model;
@@ -127,8 +147,8 @@ export class ZcodeTurnEvidence {
     return evidence;
   }
 
-  private verifyUsage(raw: Record<string, unknown>, requests: RequestEvidence[]): HarnessTurnUsage | undefined {
-    const verified: RequestEvidence["usage"] = {};
+  private verifyUsage(raw: Record<string, unknown>, requests: (CompletedRequest & { id: string })[]): HarnessTurnUsage | undefined {
+    const verified: CompletedRequest["usage"] = {};
     for (const field of counterNames) {
       const claimed = nativeCount(raw[counters[field]]);
       const steps = requests.map(request => request.usage[field]);
@@ -139,7 +159,7 @@ export class ZcodeTurnEvidence {
       }
     }
     return Object.keys(verified).length
-      ? { source: "zcode_app_server_turn_completed", responseIds: [...this.requests.keys()], ...verified }
+      ? { source: "zcode_app_server_turn_completed", responseIds: requests.map(request => request.id), ...verified }
       : undefined;
   }
 }
