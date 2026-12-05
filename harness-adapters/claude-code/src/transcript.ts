@@ -114,6 +114,7 @@ type ClaudeStep = {
   usage: ClaudeUsageSample;
   sawDelta: boolean;
   stopped: boolean;
+  expectsTool?: boolean;
 };
 type TurnEvidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls">;
 
@@ -124,6 +125,7 @@ class ClaudeTurnEvidence {
   private readonly childParents = new Set<string>();
   private activeStepId?: string;
   private incomplete = false;
+  private usageIdMismatch = false;
   private uncertainTools = false;
 
   consume(frame: Record<string, unknown>, turnId: string) {
@@ -142,7 +144,7 @@ class ClaudeTurnEvidence {
 
     if (frame.type === "stream_event") {
       const event = asRecord(frame.event);
-      if (event) this.consumeStream(event);
+      if (event) this.consumeStream(frame, event);
     } else if (frame.type === "assistant") {
       const message = asRecord(frame.message);
       const id = asString(message?.id);
@@ -166,7 +168,13 @@ class ClaudeTurnEvidence {
     }
   }
 
-  private consumeStream(event: Record<string, unknown>) {
+  private checkUsageMessageId(frame: Record<string, unknown>, expected: string): boolean {
+    const matches = !Object.hasOwn(frame, "api_message_id") || frame.api_message_id === expected;
+    if (!matches) this.usageIdMismatch = true;
+    return matches;
+  }
+
+  private consumeStream(frame: Record<string, unknown>, event: Record<string, unknown>) {
     if (event.type === "message_start") {
       const message = asRecord(event.message);
       const id = asString(message?.id);
@@ -175,6 +183,7 @@ class ClaudeTurnEvidence {
         return;
       }
       this.activeStepId = id;
+      this.checkUsageMessageId(frame, id);
       const initial = extractClaudeUsage(message?.usage, { native: true });
       const prior = this.steps.get(id);
       if (prior && inputKeys.some(key => initial?.[key] !== prior.usage[key])) this.incomplete = true;
@@ -186,15 +195,19 @@ class ClaudeTurnEvidence {
     } else if (event.type === "content_block_start") {
       this.toolUse(asRecord(event.content_block), this.activeStepId);
     } else if (event.type === "message_delta" || event.type === "message_stop") {
-      const step = this.activeStepId ? this.steps.get(this.activeStepId) : undefined;
-      if (!step) {
+      const id = this.activeStepId;
+      const step = id ? this.steps.get(id) : undefined;
+      if (!id || !step) {
         this.incomplete = true;
         return;
       }
+      const usageIdMatches = this.checkUsageMessageId(frame, id);
       if (event.type === "message_stop") {
         step.stopped = true;
         this.activeStepId = undefined;
       } else {
+        if (asRecord(event.delta)?.stop_reason === "tool_use") step.expectsTool = true;
+        if (!usageIdMatches) return;
         const usage = extractClaudeUsage(event.usage, { native: true });
         step.sawDelta = true;
         // Claude streams cumulative values for the current message.
@@ -220,10 +233,18 @@ class ClaudeTurnEvidence {
     const steps = [...this.steps.values()];
     if (this.incomplete || this.activeStepId || steps.length === 0 || steps.some(step => !step.stopped) ||
         (frame.num_turns !== undefined && frame.num_turns !== steps.length)) return {};
-    const turnUsage = steps.every(step => step.sawDelta)
+    const turnUsage = !this.usageIdMismatch && this.matchesBegunMessages(frame) && steps.every(step => step.sawDelta)
       ? this.reconcileUsage(steps, extractClaudeUsage(frame.usage, { native: true })) : undefined;
     const toolCalls = this.pairedCalls(frame.permission_denials);
     return { ...(turnUsage ? { turnUsage } : {}), ...(toolCalls ? { toolObservable: true, toolCalls } : {}) };
+  }
+
+  private matchesBegunMessages(frame: Record<string, unknown>): boolean {
+    if (!Object.hasOwn(frame, "begun_message_ids")) return true;
+    const begun = frame.begun_message_ids;
+    if (!Array.isArray(begun) || begun.length !== this.steps.size) return false;
+    const ids = new Set(begun);
+    return ids.size === this.steps.size && [...this.steps.keys()].every(id => ids.has(id));
   }
 
   private reconcileUsage(steps: ClaudeStep[], totals: ClaudeUsageSample | undefined): HarnessTurnUsage | undefined {
@@ -264,11 +285,14 @@ class ClaudeTurnEvidence {
         (denials != null && (!Array.isArray(denials) || denials.length > 0)) ||
         [...this.childParents].some(id => !this.calls.has(id))) return;
     const calls: HarnessTurnToolCall[] = [];
-    for (const [callId, { name }] of this.calls) {
+    const pairedSteps = new Set<string>();
+    for (const [callId, { name, stepId }] of this.calls) {
       const status = this.outcomes.get(callId);
       if (!status) return;
       calls.push({ callId, name, status });
+      pairedSteps.add(stepId);
     }
+    for (const [id, step] of this.steps) if (step.expectsTool && !pairedSteps.has(id)) return;
     return calls;
   }
 }

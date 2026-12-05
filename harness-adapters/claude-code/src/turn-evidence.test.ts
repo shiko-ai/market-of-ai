@@ -5,20 +5,23 @@ import { ClaudeTurnStream } from "./transcript.js";
 test("Claude verifies cumulative native deltas by message ID and reports only paired tools", () => {
   const stream = new ClaudeTurnStream(() => {});
   const feed = (frame: Record<string, unknown>) => stream.consume(frame, "turn", { text: "" });
-  const event = (type: string, fields = {}) => feed({ type: "stream_event", event: { type, ...fields } });
+  const event = (type: string, fields = {}) => feed({ type: "stream_event", api_message_id: "step", event: { type, ...fields } });
   const tool = { type: "tool_use", id: "read-id", name: "Read" };
   const usage = { input_tokens: 3, cache_read_input_tokens: 9, cache_creation_input_tokens: 0, output_tokens: 0 };
   event("message_start", { message: { id: "step", usage } });
   event("content_block_start", { content_block: tool });
   feed({ type: "assistant", message: { id: "step", usage, content: [tool] } });
   event("message_delta", { usage: { output_tokens: 1 } });
-  event("message_delta", { usage: { output_tokens: 5, completion_tokens_details: { thinking_tokens: 0 } } });
+  event("message_delta", { delta: { stop_reason: "tool_use" }, usage: { output_tokens: 5, completion_tokens_details: { thinking_tokens: 0 } } });
   event("message_stop");
-  const result = { usage: { ...usage, output_tokens: 5, output_tokens_details: { thinking_tokens: 0 } } };
+  const result = { begun_message_ids: ["step"], usage: { ...usage, output_tokens: 5, output_tokens_details: { thinking_tokens: 0 } } };
   feed({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "read-id" }] } });
   assert.deepEqual(stream.terminalEvidence(result), {
     turnUsage: { source: "claude_stream_message_dedup_verified_result", responseIds: ["step"], inputTokens: 12,
       cachedInputTokens: 9, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 },
+    toolObservable: true, toolCalls: [{ callId: "read-id", name: "Read", status: "completed" }],
+  });
+  assert.deepEqual(stream.terminalEvidence({ ...result, begun_message_ids: ["earlier"] }), {
     toolObservable: true, toolCalls: [{ callId: "read-id", name: "Read", status: "completed" }],
   });
   assert.equal(stream.terminalEvidence({ usage: { ...usage, output_tokens: 6 } }).turnUsage, undefined);
