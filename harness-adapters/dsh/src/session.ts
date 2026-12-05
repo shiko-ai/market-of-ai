@@ -14,6 +14,8 @@ import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
 import type { DshAcpConnection } from "./connection.js";
 import { findDshSessionFile, readDshHistory } from "./history.js";
 import { DshAcpTurn } from "./transcript.js";
+import { completedDshTurn } from "./turn-evidence.js";
+import { readDshLogAppend, readDshLogBaseline } from "./turn-log.js";
 
 const METRICS_THROTTLE_MS = 500;
 
@@ -26,7 +28,11 @@ function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionM
 type Turn = {
   messageId: string;
   stream: DshAcpTurn;
-  response: Promise<Record<string, unknown>>;
+  response?: Promise<Record<string, unknown>>;
+  collecting: boolean;
+  usage: Record<string, unknown>[];
+  tools: Record<string, unknown>[];
+  permissionDenied: boolean;
   cancellation?: Promise<void>;
   firstDeltaAt?: number;
   lastDeltaAt?: number;
@@ -82,11 +88,13 @@ export class DshAcpSession implements HarnessSession {
       if (params.sessionId !== this.nativeSessionId) return;
       const update = asRecord(params.update);
       if (!update) return;
+      const turn = this.activeTurn?.collecting ? this.activeTurn : undefined;
       if (update.sessionUpdate === "config_option_update") this.updateModel(update.configOptions);
       if (update.sessionUpdate === "usage_update") {
+        if (turn && update.used != null) turn.usage.push(update);
         const extracted = extractAcpUsageUpdate(update);
         if (extracted) {
-          if (this.activeTurn) this.activeTurn.sawUsageUpdate = true;
+          if (turn) turn.sawUsageUpdate = true;
           if (extracted.contextWindowTokens !== undefined) this.nativeContextWindow = extracted.contextWindowTokens;
           const window = extracted.contextWindowTokens ?? this.nativeContextWindow;
           const patch = buildSessionMetrics({
@@ -99,40 +107,48 @@ export class DshAcpSession implements HarnessSession {
         }
         return;
       }
-      if ((update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") && this.activeTurn) {
+      if ((update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") && turn) {
         const content = asRecord(update.content);
         if (content?.type === "text" && typeof content.text === "string" && content.text) {
           const now = Date.now();
-          if (this.activeTurn.firstDeltaAt === undefined) this.activeTurn.firstDeltaAt = now;
-          this.activeTurn.lastDeltaAt = now;
+          if (turn.firstDeltaAt === undefined) turn.firstDeltaAt = now;
+          turn.lastDeltaAt = now;
         }
       }
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
-        if (this.activeTurn) this.activeTurn.sawTool = true;
+        if (turn) {
+          turn.sawTool = true;
+          turn.tools.push({
+            sessionUpdate: update.sessionUpdate, toolCallId: update.toolCallId, status: update.status,
+            name: update.name, _meta: { toolName: asRecord(update._meta)?.toolName },
+          });
+        }
         const callId = asString(update.toolCallId);
         const meta = asRecord(update._meta);
-        const name = asString(meta?.toolName) ?? asString(update.name) ?? asString(update.title);
+        const name = asString(update.name) ?? asString(meta?.toolName) ?? asString(update.title);
         if (callId && name) this.toolCallNames.set(callId, name);
       }
-      this.activeTurn?.stream.update(update);
+      turn?.stream.update(update);
     });
     connection.peer.onRequest("session/request_permission", (params) => {
       const options = Array.isArray(params.options) ? params.options.map(asRecord) : [];
       const callId = asString(asRecord(params.toolCall)?.toolCallId);
       const trackedName = callId ? this.toolCallNames.get(callId) : undefined;
-      if (isConfiguredAcpMcpPermission(params, configuredMcpServers, trackedName)) {
-        const allow = options.find((option) => option?.kind === "allow_once");
-        const optionId = asString(allow?.optionId);
-        return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
+      const allowed = isConfiguredAcpMcpPermission(params, configuredMcpServers, trackedName);
+      const choice = options.find((option) => option?.kind === (allowed ? "allow_once" : "reject_once"));
+      const optionId = asString(choice?.optionId);
+      if ((!allowed || !optionId) && this.activeTurn?.collecting &&
+          (params.sessionId == null || params.sessionId === this.nativeSessionId)) {
+        this.activeTurn.permissionDenied = true;
       }
-      const reject = options.find((option) => option?.kind === "reject_once");
-      const optionId = asString(reject?.optionId);
-      this.emit({
-        type: "notice",
-        messageId: this.activeTurn?.messageId,
-        level: "warn",
-        text: "DeepSeek Harness requested a tool permission that could not be approved in this session.",
-      });
+      if (!allowed) {
+        this.emit({
+          type: "notice",
+          messageId: this.activeTurn?.messageId,
+          level: "warn",
+          text: "DeepSeek Harness requested a tool permission that could not be approved in this session.",
+        });
+      }
       return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
     });
     connection.peer.onClose((error) => {
@@ -214,10 +230,10 @@ export class DshAcpSession implements HarnessSession {
     const turn: Turn = {
       messageId,
       stream,
-      response: this.connection.peer.call("session/prompt", {
-        sessionId: this.nativeSessionId,
-        prompt: prompt(text.trim()),
-      }, 900_000),
+      collecting: false,
+      usage: [],
+      tools: [],
+      permissionDenied: false,
     };
     this.activeTurn = turn;
     const onAbort = () => { void this.interrupt().catch(() => {}); };
@@ -225,7 +241,18 @@ export class DshAcpSession implements HarnessSession {
 
     try {
       this.emit({ type: "turn-started", messageId });
-      const response = asRecord(await turn.response);
+      const submitted = text.trim();
+      const before = await readDshLogBaseline(this.historyOptions).catch(() => undefined);
+      let response: Record<string, unknown> | null = { stopReason: "cancelled" };
+      if (!(turn.cancellation || options.signal?.aborted || this.closing || this.connection.peer.isClosed)) {
+        turn.collecting = true;
+        turn.response = this.connection.peer.call("session/prompt", {
+          sessionId: this.nativeSessionId,
+          prompt: prompt(submitted),
+        }, 900_000);
+        response = asRecord(await turn.response);
+        turn.collecting = false;
+      }
       const reason = asString(response?.stopReason);
       const error = reason === "cancelled"
         ? "Turn interrupted."
@@ -266,6 +293,9 @@ export class DshAcpSession implements HarnessSession {
       } else {
         this.flushMetrics();
       }
+      const appended = !error && before !== undefined
+        ? await readDshLogAppend(this.historyOptions, before).catch(() => undefined)
+        : undefined;
       const result: HarnessTurnResult = {
         messageId,
         nativeSessionId: this.nativeSessionId,
@@ -274,6 +304,7 @@ export class DshAcpSession implements HarnessSession {
         text: stream.text.join("") || undefined,
         servedModel: this.servedModel,
         ...(error ? { error } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
+        ...(appended ? completedDshTurn(appended, submitted, turn) : {}),
       };
       this.emit(error ? { type: "turn-failed", messageId, error } : { type: "turn-completed", result });
       return result;
@@ -304,6 +335,7 @@ export class DshAcpSession implements HarnessSession {
   }
 
   private async cancelTurn(turn: Turn) {
+    if (!turn.response || !turn.collecting) return;
     this.connection.peer.notify("session/cancel", { sessionId: this.nativeSessionId });
     let timer: NodeJS.Timeout | undefined;
     try {

@@ -23,7 +23,7 @@ function contentText(content: unknown): string | undefined {
   }).join("\n") || undefined;
 }
 
-function toolStatus(status: unknown): ToolPart["status"] {
+export function dshToolStatus(status: unknown): ToolPart["status"] {
   switch (status) {
     case "streaming":
     case "pending":
@@ -39,6 +39,14 @@ function toolStatus(status: unknown): ToolPart["status"] {
     default:
       return undefined;
   }
+}
+
+export function dshObservedModel(message: Record<string, unknown> | undefined): string | undefined {
+  const source = asRecord(message?.source);
+  const recorded = asString(source?.model);
+  const replayed = asString(asRecord(asRecord(source?.replayState)?.response)?.model);
+  if (recorded && replayed && recorded !== replayed) return;
+  return replayed ?? recorded ?? undefined;
 }
 
 export function mapDshSessionEvents(events: unknown[]): HarnessMessage[] {
@@ -105,7 +113,8 @@ export function mapDshSessionEvents(events: unknown[]): HarnessMessage[] {
         }
       }
       if (parts.length > 0) {
-        messages.push({ id, role: "assistant", createdAt, parts });
+        const observedModel = dshObservedModel(msg);
+        messages.push({ id, role: "assistant", createdAt, parts, ...(observedModel ? { observedModel } : {}) });
       }
     } else if (type === "tool/result") {
       const msg = asRecord(data.message);
@@ -146,9 +155,10 @@ export class DshAcpTurn {
       const tool: ToolPart = {
         type: "tool",
         callId,
-        name: asString(update.name) ?? previous?.name ?? asString(update.kind) ?? "tool",
+        name: asString(update.name) ?? asString(asRecord(update._meta)?.toolName) ??
+          asString(update.title) ?? previous?.name ?? asString(update.kind) ?? "tool",
         title: asString(update.title) ?? previous?.title,
-        status: toolStatus(update.status) ?? previous?.status ?? "pending",
+        status: dshToolStatus(update.status) ?? previous?.status ?? "pending",
         input: displayValue(update.rawInput) ?? previous?.input,
         output: contentText(update.content) ?? displayValue(update.rawOutput) ?? previous?.output,
       };
