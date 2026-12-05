@@ -343,7 +343,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         accepted: true,
         complete: true,
         ...(replyText ? { text: replyText } : {}),
-        ...(latestReply?.modelId ? { servedModel: latestReply.modelId } : {}),
+        ...(latestReply?.modelId ? { servedModel: latestReply.modelId, observedModel: latestReply.modelId } : {}),
         ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit({ type: "turn-completed", result });

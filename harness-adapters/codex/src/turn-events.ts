@@ -5,6 +5,9 @@ import { asRecord, asString } from "./app-server.js";
 export interface PendingTurn {
   messageId: string;
   turnId: string | null;
+  settling?: boolean;
+  rolloutStart?: number;
+  observation?: { turnId: string; model: string | undefined };
   turnIdReady: Promise<string | null>;
   resolveTurnId: (turnId: string | null) => void;
   text: string;
@@ -52,11 +55,19 @@ export function handleTurnNotification(
 
   if (method === "model/rerouted" || method === "model/updated") {
     const model = asString(params.toModel) ?? asString(params.to_model) ?? asString(params.model) ?? asString(params.newModel);
+    if (method === "model/rerouted" && pending && threadId === nativeSessionId && eventTurnId) {
+      pending.observation = { turnId: eventTurnId, model: asString(params.toModel) ?? asString(params.to_model) ?? undefined };
+    }
     if (model) onModelRerouted?.(model);
     return;
   }
 
   if (method === "thread/tokenUsage/updated") {
+    const usage = asRecord(params.tokenUsage ?? params.token_usage);
+    const model = asString(params.model) ?? asString(usage?.model);
+    if (pending && threadId === nativeSessionId && eventTurnId && model && asRecord(usage?.last ?? usage?.last_token_usage)) {
+      pending.observation = { turnId: eventTurnId, model };
+    }
     onTokenUsage?.(params);
     return;
   }
@@ -111,6 +122,10 @@ export function handleTurnNotification(
 
   if (method === "turn/completed") {
     const turn = asRecord(params.turn);
+    if (pending && !pending.turnId && threadId === nativeSessionId && eventTurnId) {
+      pending.turnId = eventTurnId;
+      pending.resolveTurnId(eventTurnId);
+    }
     const status = asString(turn?.status) ?? "completed";
     const errObj = asRecord(turn?.error);
     const errText = asString(errObj?.message);

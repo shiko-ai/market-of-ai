@@ -36,10 +36,11 @@ read((request) => {
     ({ input_tokens, output_tokens, input_tokens_details: { cached_tokens }, output_tokens_details: { reasoning_tokens } });
   const records = [
     { type: "session_meta", payload: { id: "test-id", context: "x".repeat(40 * 1024), cwd: workspacePath } },
-    { type: "turn_context", payload: { model: "gpt-5" } },
+    { type: "turn_context", payload: { turn_id: "historic", model: "gpt-5" } },
     ...[usage(60, 10, 12, 4), usage(60, 10, 12, 4), usage(80, 16, 14, 7), usage(6, 2, 0, 0)].map((total_token_usage, i) =>
       ({ timestamp: since + i - 1, payload: { type: "token_count", info: { total_token_usage, last_token_usage: usage(3, 2, 1, 1) } } })),
     { type: "response_item", payload: { type: "message", id: "user", role: "user", content: [{ text: "hello" }] } },
+    { type: "event_msg", payload: { type: "model_reroute", turn_id: "historic", to_model: "rerouted-tool-model" } },
     { type: "response_item", payload: { type: "function_call", id: "tool", call_id: "call", name: "Read", arguments: "{}" } },
     { type: "response_item", payload: { type: "function_call_output", call_id: "call", output: "read" } },
   ];
@@ -62,7 +63,7 @@ read((request) => {
     assert.equal(await session.fileSize?.(), Buffer.byteLength(data));
   } finally { await chmod(locked, 0o700); }
   const page = await session.history!({ limit: 1 }), options = { entryPath, environment, nativeSessionId: "test-id", limit: 1 };
-  assert.equal(page.oldestId, "tool");
+  assert.deepEqual([page.oldestId, page.messages[0].observedModel], ["tool", "rerouted-tool-model"]);
   assert.deepEqual(page.messages[0].parts[0],
     { type: "tool", name: "Read", callId: "call", status: "completed", input: "{}", output: "read" });
   assert.equal((await adapter.readHistory({ ...options, beforeId: page.oldestId })).oldestId, "user");

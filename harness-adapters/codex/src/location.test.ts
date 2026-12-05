@@ -77,9 +77,16 @@ test("Codex approves MCP requests only for configured servers", { timeout: 8_000
 const decisions = {};
 const target = { threadId: "thread", turnId: "turn" };
 read((msg) => {
-  if (msg.method === "thread/start" || msg.method === "thread/resume") return reply(msg, { thread: { id: "thread" } });
+  if (msg.method === "thread/start" || msg.method === "thread/resume") return reply(msg, { thread: { id: "thread", model: "thread-default" } });
   if (msg.method === "turn/start") {
     reply(msg, { turn: { id: "turn", status: "inProgress" } });
+    notify("turn/started", target);
+    notify("model/rerouted", { ...target, threadId: "other", toModel: "unrelated" });
+    notify("model/rerouted", { ...target, turnId: "other", toModel: "stale" });
+    if (msg.params.input[0].text === "try again")
+      notify("thread/tokenUsage/updated", { ...target, tokenUsage: { model: "metered", last: { outputTokens: 1 } } });
+    if (msg.params.input[0].text === "reroute")
+      notify("model/rerouted", { ...target, toModel: "rerouted" });
     if (msg.params.input[0].text === "fail") {
       return notify("turn/failed", { ...target, error: { message: "Model unavailable" } });
     }
@@ -96,20 +103,30 @@ read((msg) => {
 });
 `);
   const session = await new CodexAdapter().openSession({ entryPath, cwd: root, action: "new",
-    environment: { configDir: join(root, "config") },
+    environment: { configDir: join(root, "config") }, model: "requested",
     mcpServers: [{ name: "shiko-group-chat", transport: "stdio", command: process.execPath }] });
   t.after(() => session.close());
   const result = await session.send("run tools");
+  assert.deepEqual([result.servedModel, result.observedModel], ["thread-default", undefined]);
   assert.deepEqual(JSON.parse(result.text ?? "{}"), { "shiko-group-chat": "accept", unknown: "decline" });
   const failed = await session.send("fail");
   assert.equal(failed.error, "Model unavailable");
   assert.deepEqual(await session.status(), { state: "error", nativeSessionId: "thread", reason: failed.error });
-  assert.equal((await session.send("try again")).complete, true);
+  const recovered = await session.send("try again");
+  assert.deepEqual([recovered.complete, recovered.observedModel], [true, "metered"]);
+  assert.equal((await session.send("reroute")).observedModel, "rerouted");
   assert.equal((await session.status()).state, "idle");
 });
 
 test("Codex Desktop queue streams a matched turn without repeating tool or text updates", { timeout: 8_000 }, async (t) => {
   const root = await temporary(t);
+  const sessions = join(root, "config", "sessions");
+  await mkdir(sessions, { recursive: true });
+  await writeFile(join(sessions, "rollout-test-desktop.jsonl"), [
+    { type: "session_meta", payload: { id: "desktop" } },
+    { type: "turn_context", payload: { turn_id: "old", model: "earlier-model" } },
+    { type: "turn_context", payload: { turn_id: "queued", model: "actual-queued-model" } },
+  ].map(row => JSON.stringify(row)).join("\n"));
   const entryPath = await appServer(root, `
 const stateFile = "queued.json";
 if (process.argv[2] === "queue") {
@@ -145,6 +162,7 @@ read((msg) => {
   const events: HarnessTurnEvent[] = [];
   session.onEvent((event) => events.push(event));
   const text = `hello ${entryPath}`, result = await session.send(text, { attachments: [{ path: entryPath, mimeType: "image/png" }] });
+  assert.equal(result.observedModel, "actual-queued-model");
   assert.deepEqual([result.text, JSON.parse(await readFile(join(root, "queued.json"), "utf8")).text], ["desktop-reply", text]);
   assert.deepEqual(events.filter((e) => e.type === "text-delta").map((e) => e.delta), ["desktop-", "reply"]);
   assert.deepEqual(events.filter((e) => e.type === "reasoning-delta").map((e) => e.delta), ["checking files"]);

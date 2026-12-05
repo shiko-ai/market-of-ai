@@ -1,5 +1,6 @@
 import { buildSessionMetrics, cachedFileSize, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
-import { codexHistoryHome, codexRolloutOffset, findCodexRolloutFile, readCodexRollout, threadMessages } from "./history.js";
+import { codexHistoryHome, codexRolloutOffset, codexTurnModels, findCodexRolloutFile, readCodexRollout, threadMessages } from "./history.js";
+import { rolloutStartOffset } from "./turn-models.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, rm } from "node:fs/promises";
@@ -133,6 +134,7 @@ export class CodexAppServerSession implements HarnessSession {
   private readonly readFileSize = cachedFileSize(
     () => findCodexRolloutFile(codexHistoryHome({ env: this.launch.env }), this.nativeSessionId),
   );
+  private readonly rolloutPath?: string;
   private readonly threadSettings: Record<string, unknown>;
   private readonly configuredMcpServers: ReadonlySet<string>;
   private readonly timeoutMs?: number;
@@ -170,6 +172,7 @@ export class CodexAppServerSession implements HarnessSession {
     timeoutMs?: number;
     model?: string;
     threadModel?: string;
+    rolloutPath?: string;
     reasoningEffort?: string;
     cleanupLinks?: string[];
     onCloseCleanup?: () => Promise<void>;
@@ -180,6 +183,7 @@ export class CodexAppServerSession implements HarnessSession {
     this.conn = params.conn;
     this.nativeSessionId = params.nativeSessionId;
     this.launch = params.launch;
+    this.rolloutPath = params.rolloutPath;
     this.threadSettings = params.threadSettings;
     this.configuredMcpServers = params.configuredMcpServers;
     this.timeoutMs = params.timeoutMs;
@@ -477,6 +481,8 @@ export class CodexAppServerSession implements HarnessSession {
         pending.signalCleanup = () => options.signal?.removeEventListener("abort", onAbort);
       }
       const start = async () => {
+        pending.rolloutStart = await rolloutStartOffset(codexHistoryHome({ env: this.launch.env }), this.rolloutPath);
+        if (this.pendingTurn !== pending) return;
         const threadId = this.nativeSessionId;
         if (command === "compact") {
           this.emit({ type: "notice", messageId, level: "info", text: "正在压缩会话。" });
@@ -487,7 +493,7 @@ export class CodexAppServerSession implements HarnessSession {
           ? await conn.peer.call("review/start", { threadId, delivery: "inline",
             target: trimmed ? { type: "custom", instructions: trimmed } : { type: "uncommittedChanges" } })
           : await conn.peer.call("turn/start", {
-            threadId: this.nativeSessionId,
+            threadId,
             input,
             ...(this.model ? { model: this.model } : {}),
             ...(this.reasoningEffort ? { effort: this.reasoningEffort } : {}),
@@ -499,6 +505,7 @@ export class CodexAppServerSession implements HarnessSession {
         const turnStatus = asString(turn?.status) ?? "inProgress";
 
         if (this.pendingTurn !== pending) return;
+        if (turnId && !pending.turnId) pending.turnId = turnId;
         if (TERMINAL_TURN_STATUSES.has(turnStatus)) {
           this.finishTurn(turnStatus, asString(asRecord(turn?.error)?.message) ?? undefined);
         } else if (turnId) {
@@ -628,7 +635,9 @@ export class CodexAppServerSession implements HarnessSession {
         : (temporary = await spawnCodexAppServer({ launch: this.launch, timeoutMs: this.timeoutMs,
             configuredMcpServers: this.configuredMcpServers })).peer;
       const source = await peer.call("thread/read", { threadId: this.nativeSessionId, includeTurns: true });
-      const messages = threadMessages(source);
+      const thread = asRecord(asRecord(source)?.thread);
+      const models = await codexTurnModels(codexHistoryHome({ env: this.launch.env }), thread?.path ?? this.rolloutPath, this.nativeSessionId);
+      const messages = threadMessages(source, models.items);
       if (options.beforeId && !messages.some(({ id }) => id === options.beforeId)) return rollout();
       return pageHistory(messages, options);
     } catch {
@@ -716,14 +725,26 @@ export class CodexAppServerSession implements HarnessSession {
     return pending;
   }
 
-  private finishTurn(status: string, detail?: string): void {
+  private async finishTurn(status: string, detail?: string): Promise<void> {
+    const pending = this.pendingTurn;
+    if (!pending || pending.settling) return;
+    pending.settling = true;
     const complete = status === "completed";
     const interrupted = status === "interrupted";
     const errorMessage = complete ? undefined : interrupted ? "Turn interrupted." : detail ?? this.pendingTurn?.error ?? "Codex turn failed.";
     this.threadState = complete || interrupted ? "idle" : "error";
     this.threadErrorReason = complete || interrupted ? undefined : errorMessage;
-    const pending = this.clearPendingTurn();
-    if (!pending) return;
+    let observedModel: string | undefined;
+    if (complete && pending.turnId) {
+      if (pending.observation?.turnId === pending.turnId) {
+        observedModel = pending.observation.model;
+      } else {
+        const models = await codexTurnModels(codexHistoryHome({ env: this.launch.env }), this.rolloutPath, this.nativeSessionId, pending.rolloutStart);
+        observedModel = models.final.get(pending.turnId);
+      }
+    }
+    if (this.pendingTurn !== pending) return;
+    this.clearPendingTurn();
 
     if (errorMessage) {
       this.lastMetrics = rollbackSpeed(this.lastMetrics, pending.prevMetrics);
@@ -740,6 +761,7 @@ export class CodexAppServerSession implements HarnessSession {
       complete,
       ...(pending.text ? { text: pending.text } : {}),
       ...(this.servedModel ? { servedModel: this.servedModel } : {}),
+      ...(observedModel ? { observedModel } : {}),
       ...(errorMessage ? { error: errorMessage } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
     if (errorMessage) {
