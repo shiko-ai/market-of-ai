@@ -106,7 +106,8 @@ function bindHandlers(peer: JsonRpcPeer): void {
     const offset = typeof p.offset === "number" ? p.offset : undefined;
     const full = typeof p.full === "boolean" ? p.full : undefined;
     const file = transcriptFor(p, full);
-    const result = await readTranscriptRange(file, offset, p.statOnly === true);
+    const scope = typeof p.turnPayload === "string" ? { payload: p.turnPayload, inputSeen: p.turnInputSeen === true } : undefined;
+    const result = await readTranscriptRange(file, offset, p.statOnly === true, scope);
     return { ...result, full: full ?? (result.size > 0 || existsSync(file) ? basename(file) === "transcript_full.jsonl" : undefined) };
   });
   peer.onRequest("conversation.history", (p) => readTranscriptHistory(transcriptFor(p), {

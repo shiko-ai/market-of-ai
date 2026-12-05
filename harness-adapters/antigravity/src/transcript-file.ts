@@ -5,7 +5,7 @@ import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart, Harness
 import { limitToolFields, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
 import { buildSessionMetrics, checkNativeSessionId, limitHistory, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityDataDir } from "./location.js";
-import { isUniqueUnlinkedResult, plannerToolCalls, takeGenericToolResult, type PendingToolCall } from "./transcript-tools.js";
+import { genericToolStatus, isUniqueUnlinkedResult, plannerToolCalls, takeGenericToolResult, type PendingToolCall } from "./transcript-tools.js";
 
 export type { PendingToolCall } from "./transcript-tools.js";
 
@@ -38,6 +38,15 @@ export function antigravitySubmittedText(row: Record<string, unknown>): string |
   const content = string(row.content) ?? string(row.text) ?? "";
   if (row.type === "USER_INPUT") return (/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content).trim();
   if (row.type === "SYSTEM_MESSAGE") return /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1]?.trim();
+}
+
+export function matchesTranscriptPayload(extracted: string, payload: string): boolean {
+  if (extracted === payload) return true;
+  const parts = extracted.split(/\r?\n<truncated \d+ bytes>\r?\n/);
+  if (parts.length !== 2) return false;
+  const [head, tail] = parts;
+  return head.length > 0 && tail.length > 0 && head.length + tail.length < payload.length
+    && payload.startsWith(head) && payload.endsWith(tail);
 }
 
 function transcriptId(row: Record<string, unknown>, offset: number): string {
@@ -119,20 +128,18 @@ export function parseAntigravityTranscript(raw: string, pending: PendingToolCall
 const nonNeg = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
 
+export function mergeAntigravityMetrics(previous: HarnessSessionMetrics | undefined, step: HarnessSessionMetrics) {
+  const metrics = mergeSessionMetrics(previous, step, "static")!;
+  if (step.contextUsedTokens !== undefined) return metrics;
+  const { contextUsedTokens: _used, contextPercent: _percent, ...rest } = metrics;
+  return rest;
+}
+
 export function extractAntigravityMetrics(
   raw: string,
-  options: { start?: number; afterPayload?: (text: string) => boolean; observedAtByStep?: Map<string, number>; nowMs?: number } = {},
+  options: { start?: number; observedAtByStep?: Map<string, number>; nowMs?: number } = {},
 ): HarnessSessionMetrics | undefined {
-  let rows = [...transcriptRows(raw, options.start ?? 0)];
-  if (!rows.length) return undefined;
-  if (options.afterPayload) {
-    const idx = rows.findIndex(({ row, id }) => {
-      const msg = transcriptMessage(row, id);
-      return msg?.role === "user" && msg.parts.some((p) => p.type === "text" && options.afterPayload!(p.text));
-    });
-    if (idx === -1) return undefined;
-    rows = rows.slice(idx + 1);
-  }
+  const rows = [...transcriptRows(raw, options.start ?? 0)];
   const nowMs = options.nowMs ?? Date.now();
   let metrics: HarnessSessionMetrics | undefined;
   for (let i = 0; i < rows.length; i++) {
@@ -142,9 +149,10 @@ export function extractAntigravityMetrics(
     const cacheReadTokens = nonNeg(row.cache_read_tokens);
     const cacheWriteTokens = nonNeg(row.cache_write_tokens);
     const outputTokens = nonNeg(row.output_tokens);
-    if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined && outputTokens === undefined) {
-      continue;
-    }
+    const model = string(row.model);
+    const contextUsedTokens = inputTokens !== undefined && cacheReadTokens !== undefined
+      ? inputTokens + cacheReadTokens + (cacheWriteTokens ?? 0)
+      : undefined;
     let observedAt = options.observedAtByStep?.get(id);
     if (observedAt === undefined) {
       observedAt = nowMs;
@@ -155,17 +163,14 @@ export function extractAntigravityMetrics(
     const endMs = Number.isFinite(nextMs) && nextMs > startMs ? Math.min(nextMs, observedAt) : observedAt;
     const durationMs = Number.isFinite(startMs) && endMs > startMs ? endMs - startMs : undefined;
     const patch = buildSessionMetrics({
-      model: string(row.model),
-      inputTokens,
-      cacheReadTokens,
-      cacheWriteTokens,
-      cacheAccounting: "separate",
+      model,
+      contextUsedTokens,
       outputTokens,
       reasoningAccounting: "included",
       durationMs,
       speedBasis: durationMs !== undefined ? "turn" : undefined,
-    });
-    metrics = mergeSessionMetrics(metrics, patch, "static");
+    }) ?? { model };
+    metrics = mergeAntigravityMetrics(metrics, patch);
   }
   return metrics;
 }
@@ -180,7 +185,8 @@ function compactTranscriptText(raw: string, keepHead: boolean, start: number): {
       const part = limitToolFields({ type: "tool", name: "tool", output: display(row.output ?? row.error ?? row.content ?? row.text) });
       kept.push(JSON.stringify({ type: row.type, id, step_index: row.step_index, created_at: row.created_at,
         tool_name: row.tool_name, name: row.name, tool_call_id: row.tool_call_id, call_id: row.call_id,
-        status: row.status, error: row.error ? true : undefined, output: part.output }));
+        status: genericToolStatus(row) === "error" ? "ERROR" : row.status,
+        error: row.error ? true : undefined, output: part.output }));
       continue;
     }
     const message = transcriptMessage(row, id);
@@ -269,11 +275,50 @@ export async function readTranscriptCwd(file: string) {
   } finally { await fd.close(); }
 }
 
+export type TranscriptTurnState = "waiting" | "matched" | "ended" | "unconfirmed";
+export type TranscriptTurnScope = { payload: string; inputSeen: boolean };
+export type TranscriptRange = { content: string; size: number; truncated: boolean; start?: number; turnState?: TranscriptTurnState };
+
+function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to: number; turnState: TranscriptTurnState } {
+  const unconfirmed = { from: 0, to: 0, turnState: "unconfirmed" } as const;
+  let from = 0;
+  let position = 0;
+  let matched = scope.inputSeen;
+  let lastPlanner: Record<string, unknown> | undefined;
+  for (const line of raw.split("\n")) {
+    const start = position;
+    position += line.length + 1;
+    if (!line.trim()) continue;
+    const row = parseRow(line);
+    if (!row) return unconfirmed;
+    const text = antigravitySubmittedText(row)
+      ?? (row.role === "user" ? (string(row.content) ?? string(row.text) ?? "").trim() : undefined);
+    if (text === undefined) {
+      if (row.type === "SYSTEM_MESSAGE" && /(?:^|\n)\[Message\]/.test(string(row.content) ?? string(row.text) ?? "")) return unconfirmed;
+      if (matched && row.type === "PLANNER_RESPONSE") lastPlanner = row;
+      continue;
+    }
+    const sameInput = matchesTranscriptPayload(text, scope.payload);
+    if (matched) {
+      const completedReply = lastPlanner?.status === "DONE"
+        && (string(lastPlanner.content) ?? string(lastPlanner.text))?.trim()
+        && (lastPlanner.tool_calls === undefined || (Array.isArray(lastPlanner.tool_calls) && !lastPlanner.tool_calls.length));
+      if (sameInput || (!scope.inputSeen && !completedReply)) return unconfirmed;
+      return { from, to: start, turnState: "ended" };
+    }
+    if (!sameInput) return unconfirmed;
+    from = position;
+    matched = true;
+  }
+  return matched ? { from, to: raw.length, turnState: "matched" } : { from: 0, to: 0, turnState: "waiting" };
+}
+
 export async function readTranscriptRange(
   file: string,
   offset?: number,
   statOnly = false,
-): Promise<{ content: string; size: number; truncated: boolean; start?: number }> {
+  scope?: TranscriptTurnScope,
+): Promise<TranscriptRange> {
   let fh;
   try {
     fh = await open(file, "r");
@@ -296,8 +341,10 @@ export async function readTranscriptRange(
     }
     const hasOffset = typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0 && offset <= size;
     const requested = hasOffset ? offset : 0;
+    if (scope && !hasOffset) return { content: "", size, truncated: false, turnState: "unconfirmed" };
     if (requested >= size) return { content: "", size, truncated: false };
     const start = Math.max(requested, size - MAX_TRANSCRIPT_READ_BYTES);
+    if (scope && start > requested) return { content: "", size, truncated: true, turnState: "unconfirmed" };
     const length = size - start;
     const buffer = Buffer.allocUnsafe(length);
     let readTotal = 0;
@@ -310,8 +357,14 @@ export async function readTranscriptRange(
     const end = read.lastIndexOf(10) + 1;
     if (!end) return { content: "", size: requested, truncated: start > requested };
     const first = start > requested ? read.indexOf(10) + 1 : 0;
-    const compacted = compactTranscriptText(read.subarray(first, end).toString("utf8"), hasOffset, start + first);
-    return { content: compacted.content, size: start + end, start: start + first, truncated: start > requested || compacted.truncated };
+    const raw = read.subarray(first, end).toString("utf8");
+    // Match input boundaries before compaction can omit rows from the returned transcript.
+    const turn = scope && selectTurn(raw, scope);
+    const content = turn ? raw.slice(turn.from, turn.to) : raw;
+    const contentStart = start + first + (turn ? Buffer.byteLength(raw.slice(0, turn.from)) : 0);
+    const compacted = compactTranscriptText(content, hasOffset, contentStart);
+    return { content: compacted.content, size: start + end, start: contentStart,
+      truncated: start > requested || compacted.truncated, ...(turn ? { turnState: turn.turnState } : {}) };
   } finally {
     await fh.close();
   }

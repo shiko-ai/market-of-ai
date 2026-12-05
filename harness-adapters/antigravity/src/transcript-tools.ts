@@ -47,7 +47,7 @@ export function plannerToolCalls(row: Row, id: string): PendingToolCall[] | unde
 }
 
 export function genericToolStatus(row: Row): "completed" | "error" | undefined {
-  if (row.status === "ERROR") return "error";
+  if (row.status === "ERROR" || (typeof row.error === "string" && row.error.trim())) return "error";
   if (row.status === "DONE" && !row.error) return "completed";
 }
 

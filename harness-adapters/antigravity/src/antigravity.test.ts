@@ -18,6 +18,21 @@ import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRa
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 
 const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+test("Antigravity scopes a transcript before compacting and clears context on a missing cache read", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-scope-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const own = { type: "PLANNER_RESPONSE", status: "DONE", input_tokens: 3, cache_read_tokens: 0, content: "own answer" };
+  const input = (text: string) => ({ type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${text}\n</SYSTEM_MESSAGE>` });
+  await writeFile(file, jsonl([input("mine"), own, input("later"), { ...own, content: "foreign ".repeat(300_000) }]));
+  const scope = { payload: "mine", inputSeen: false };
+  const confirmed = await readTranscriptRange(file, 0, false, scope);
+  assert.deepEqual([confirmed.turnState, confirmed.content], ["ended", jsonl([own])]);
+  assert.equal(extractAntigravityMetrics(confirmed.content)?.contextUsedTokens, 3);
+  await writeFile(file, jsonl([input("mine"), own, { ...own, cache_read_tokens: undefined }]));
+  const missing = await readTranscriptRange(file, 0, false, scope);
+  assert.equal(extractAntigravityMetrics(missing.content)?.contextUsedTokens, undefined);
+});
+
 test("Antigravity uses the native suffix for a resumed turn and leaves unlinked parallel results unresolved", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "shiko-ag-native-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -246,10 +261,18 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
 });
 
 test("Antigravity warns once when ask_question stalls and cleans up on completion or close", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-watch-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
   let content = "", runState = "RUN_STATE_RUNNING";
   const host = { connected: true, registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
-    callBridge: async (m: string) => m === "conversation.create" ? { conversationId: "c1" } : m === "conversation.get" ? { state: { runState } }
-      : { content, size: Buffer.byteLength(content), start: 0, truncated: false } } as never;
+    async callBridge(method: string, params: { offset: number; turnPayload: string; turnInputSeen: boolean }) {
+      if (method === "conversation.create") return { conversationId: "c1" };
+      if (method === "conversation.get") return { state: { runState } };
+      if (method === "conversation.turnEvidence") return {};
+      await writeFile(file, content);
+      return readTranscriptRange(file, params.offset, false, { payload: params.turnPayload, inputSeen: params.turnInputSeen });
+    },
+  } as never;
   const session = new AntigravityDesktopSession(host, null, undefined, undefined, 10, undefined, undefined, 30);
   t.after(() => session.close());
   const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [];
