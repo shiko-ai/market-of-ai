@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
+import { readDaimonWire } from "./daimon-wire.js";
 
 test("parseKimiVersion extracts Kimi CLI versions and rejects other tools", () => {
   assert.deepEqual(["kimi 1.2.3\n", "v2.4.1", "opencode v2.3.2"].map(parseKimiVersion), ["1.2.3", "2.4.1", null]);
@@ -44,4 +45,45 @@ test("kimi location and loginStatus detect config.toml and API key", async (t) =
   assert.deepEqual(await adapter.loginStatus({ installation, environment: loc.environment }), { state: "logged-out" });
   await adapter.shareLogin({ nativeDir, harnessDir });
   assert.deepEqual(await adapter.loginStatus({ installation, environment: loc.environment }), { state: "logged-in" });
+});
+
+test("Daimon shares the selected provider in an isolated config", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-daimon-login-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const native = join(dir, "native"), profile = join(dir, "profile"), adapter = createKimiAdapter();
+  const installation = { targetId: KIMI_TARGET_ID, displayName: "Kimi", kind: "cli" as const,
+    entryPath: join(dir, "kimi-daimon"), version: "1.0.14", available: true };
+  const { environment } = await adapter.resolveLocation({ installation, harnessDir: profile });
+  await mkdir(join(native, "daimon"), { recursive: true });
+  await mkdir(profile);
+  await writeFile(join(profile, "config.toml"), "default_model = 'unrelated'");
+  assert.equal((await adapter.loginStatus({ installation, environment })).state, "logged-out");
+  await writeFile(join(native, "daimon", "config.json"), JSON.stringify({
+    model: { current: "mock", models: { mock: { provider: "test", model: "mock" } },
+      providers: { test: { credential: "kimiCode" } } },
+    credentials: { kimiCode: { apiKey: "fixture" }, kimiWeb: { accessToken: "unused-fixture" } },
+  }));
+  await adapter.shareLogin({ nativeDir: native, harnessDir: profile, installation });
+  const file = join(profile, "daimon", "config.json");
+  const config = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual([environment.env?.DAIMON_CONFIG_PATH, (await stat(file)).mode & 0o777], [file, 0o600]);
+  assert.deepEqual(config.credentials, { kimiCode: { apiKey: "fixture" } });
+  assert.equal(config.agents.entries.main.agentDir, join(await realpath(profile), "daimon", "agents", "main", "agent"));
+  assert.equal((await adapter.loginStatus({ installation, environment })).state, "logged-in");
+  assert.equal((await adapter.loginStatus({ installation, environment, model: "wrong" })).state, "logged-out");
+});
+
+test("Daimon removes only the native leading timestamp from the recorded prompt", async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "shiko-daimon-wire-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wire = join(dir, "wire.jsonl"), marker = '<meta awareness="low" timestamp="2026-12-06 01:37" />';
+  const prompt = marker + "\nkeep this user content";
+  await writeFile(wire, [
+    { type: "metadata", protocol_version: "1.5" },
+    { type: "turn.prompt", turnId: 0, promptId: "prompt", origin: { kind: "user" },
+      input: [{ type: "text", text: marker + "\n" + prompt }] },
+  ].map(row => JSON.stringify(row)).join("\n") + "\n");
+  const snapshot = await readDaimonWire({ root: dir, wire, cwd: dir, key: "fixture", kernelId: "fixture" });
+  assert.equal(snapshot?.turns[0].prompt, prompt);
+  assert.equal(snapshot?.turns[0].messages[0].parts[0].type, "text");
 });

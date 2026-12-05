@@ -60,8 +60,15 @@ export function resolveDaimonNodeBin(entryPath: string): string | undefined {
   return existsSync(fallback) ? fallback : undefined;
 }
 
-export function nativeKimiDir(): string {
-  const home = homedir();
+export function daimonConfigPath(root: string): string {
+  return join(root, "daimon", "config.json");
+}
+
+export function nativeKimiDir(entryPath?: string, home = homedir()): string {
+  if (entryPath && isKimiDaimonEntry(resolveKimiEntryPath(entryPath))) {
+    const desktop = join(home, "Library", "Application Support", "kimi-desktop", "daimon-share");
+    return process.platform === "darwin" && existsSync(daimonConfigPath(desktop)) ? desktop : join(home, ".kimi");
+  }
   const kimiCode = join(home, ".kimi-code");
   if (existsSync(kimiCode)) return kimiCode;
   return join(home, ".kimi");
@@ -69,12 +76,16 @@ export function nativeKimiDir(): string {
 
 export function kimiEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
   const target = resolveKimiEntryPath(entryPath);
-  const nodeBin = isKimiDaimonEntry(target) ? resolveDaimonNodeBin(target) : undefined;
+  const daimon = isKimiDaimonEntry(target);
+  const nodeBin = daimon ? resolveDaimonNodeBin(target) : undefined;
   const shareDir = environment?.dataDir ?? environment?.configDir;
+  const daimonDir = daimon ? shareDir ?? environment?.env?.KIMI_SHARE_DIR ?? nativeKimiDir(target) : undefined;
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
     ...(shareDir ? { KIMI_SHARE_DIR: shareDir } : {}),
+    ...(daimonDir ? { KIMI_SHARE_DIR: daimonDir,
+      DAIMON_CONFIG_PATH: environment?.env?.DAIMON_CONFIG_PATH ?? daimonConfigPath(daimonDir) } : {}),
     ...(nodeBin ? { DAIMON_BUNDLE_NODE_BIN: nodeBin } : {}),
     ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
   });
