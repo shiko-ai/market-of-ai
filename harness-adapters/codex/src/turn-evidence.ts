@@ -1,0 +1,143 @@
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+import type { HarnessTurnResult, HarnessTurnToolCall } from "@vortex-of-ai/ai-law-contracts";
+import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { asRecord, asString } from "./app-server.js";
+import { findCodexRolloutFile } from "./history.js";
+
+const source = "codex_native_jsonl_dedup_response_id";
+const counters = {
+  input_tokens: "inputTokens",
+  output_tokens: "outputTokens",
+  total_tokens: "totalTokens",
+  cached_input_tokens: "cachedInputTokens",
+  cache_write_input_tokens: "cacheWriteInputTokens",
+  reasoning_output_tokens: "reasoningOutputTokens",
+} as const;
+const calls = new Set(["function_call", "custom_tool_call", "mcp_tool_call"]);
+const outputs = new Set(["function_call_output", "custom_tool_call_output", "mcp_tool_call_output"]);
+type Usage = Partial<Record<keyof typeof counters, number>>;
+type Evidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls">;
+
+function nativeCounters(raw: unknown): Usage | undefined {
+  const record = asRecord(raw);
+  if (!record) return;
+  const usage: Usage = {};
+  for (const key of Object.keys(counters) as (keyof Usage)[]) {
+    if (!Object.hasOwn(record, key)) continue;
+    const value = record[key];
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return;
+    usage[key] = value;
+  }
+  return usage;
+}
+
+function aggregate(responses: Map<string, Usage>): Usage | undefined {
+  const usage: Usage = {};
+  for (const key of Object.keys(counters) as (keyof Usage)[]) {
+    let sum = 0, complete = true;
+    for (const response of responses.values()) {
+      const value = response[key];
+      if (value === undefined) { complete = false; break; }
+      sum += value;
+    }
+    if (!Number.isSafeInteger(sum)) return;
+    if (complete) usage[key] = sum;
+  }
+  return usage;
+}
+
+// A null result means the app-server may still be flushing this turn. An empty result is inconclusive evidence.
+async function readTurn(path: string, threadId: string, turnId: string): Promise<Evidence | null> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > 64 * 1024 * 1024) return {};
+    const responses = new Map<string, Usage>();
+    const tools = new Map<string, HarnessTurnToolCall>();
+    const results = new Map<string, { line: number; error: boolean }>();
+    let header = false, started = false, certainTools = true, lineNumber = 0;
+    for await (const line of file.readLines({ autoClose: false })) {
+      lineNumber++;
+      if (!line.trim()) continue;
+      let entry;
+      try { entry = JSON.parse(line); } catch { return {}; }
+      const value = asRecord(entry?.payload);
+      if (!header) {
+        if (entry?.type !== "session_meta" || value?.id !== threadId) return {};
+        header = true;
+        continue;
+      }
+      if (!value) continue;
+      if (entry.type === "session_meta") return {};
+      if (entry.type === "event_msg" && value.type === "task_started") {
+        if (started) return {};
+        started = value.turn_id === turnId;
+        continue;
+      }
+      if (!started) continue;
+      if (entry.type === "event_msg" && value.type === "task_complete") {
+        if (value.turn_id !== turnId) return {};
+        const usage = responses.size ? aggregate(responses) : undefined;
+        const toolCalls = [...tools.values()].flatMap(call => {
+          const result = results.get(call.callId);
+          return result ? [{ ...call, status: result.error ? "error" as const : call.status, outputLine: result.line }] : [];
+        });
+        return {
+          ...(usage && Object.keys(usage).length && {
+            turnUsage: { source, responseIds: [...responses.keys()],
+              ...Object.fromEntries(Object.entries(usage).map(([key, value]) => [counters[key as keyof Usage], value])) },
+          }),
+          ...(certainTools && toolCalls.length === tools.size && results.size === tools.size &&
+            { toolObservable: true, toolCalls }),
+        };
+      }
+      if (entry.type === "token_usage_record") {
+        if (value.turn_id !== turnId || value.thread_id !== threadId) return {};
+        const id = asString(value.response_id);
+        const current = nativeCounters(value.usage), cumulative = nativeCounters(value.turn_token_usage);
+        if (!id || !current || !cumulative || responses.has(id) && !isDeepStrictEqual(responses.get(id), current)) return {};
+        responses.set(id, current);
+        if (!isDeepStrictEqual(aggregate(responses), cumulative)) return {};
+      }
+      if (entry.type !== "response_item") continue;
+      const kind = asString(value.type) ?? "";
+      const callId = asString(value.call_id);
+      if (calls.has(kind)) {
+        const name = asString(value.name);
+        if (!callId || !name || tools.has(callId)) certainTools = false;
+        else tools.set(callId, { callId, name, status: "completed", sourceLine: lineNumber });
+      } else if (outputs.has(kind)) {
+        if (!callId || results.has(callId)) certainTools = false;
+        else results.set(callId, { line: lineNumber, error: value.is_error === true || asRecord(value.output)?.is_error === true });
+      } else if (callId || kind.endsWith("_call") || kind.endsWith("_call_output")) {
+        certainTools = false;
+      }
+    }
+    return null;
+  } finally { await file.close(); }
+}
+
+export async function codexTurnEvidence(home: string, hint: string | undefined, threadId: string, turnId: string): Promise<Evidence> {
+  try {
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const path = hint ?? await findCodexRolloutFile(home, threadId);
+      if (path) {
+        const canonical = await realpath(path).catch(() => undefined);
+        if (canonical) {
+          const root = await realpath(home);
+          if (!isPathWithin(join(root, "sessions"), canonical) || !basename(path).endsWith("-" + threadId + ".jsonl")) return {};
+          const evidence = await readTurn(path, threadId, turnId);
+          if (evidence) return evidence;
+        }
+      }
+      await delay(50);
+    }
+  } catch {
+    // Missing native evidence leaves optional fields absent.
+  }
+  return {};
+}

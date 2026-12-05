@@ -1,6 +1,7 @@
 import { buildSessionMetrics, cachedFileSize, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, codexRolloutOffset, codexTurnModels, findCodexRolloutFile, readCodexRollout, threadMessages } from "./history.js";
 import { rolloutStartOffset } from "./turn-models.js";
+import { codexTurnEvidence } from "./turn-evidence.js";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, rm } from "node:fs/promises";
@@ -334,7 +335,7 @@ export class CodexAppServerSession implements HarnessSession {
     });
     let externalWriter = false;
     try {
-      const permissionOverrides = await readCodexPermissionOverrides(
+      const permissionOverrides = this.threadSettings.approvalPolicy === "never" ? {} : await readCodexPermissionOverrides(
         peer,
         this.launch.cwd,
         asRecord(this.threadSettings.config) ?? undefined,
@@ -356,11 +357,11 @@ export class CodexAppServerSession implements HarnessSession {
         await stopOwned(child).catch(() => {});
         throw error;
       }
-      if (this.isGateway) {
+      if (this.isGateway || this.threadSettings.approvalPolicy === "never") {
         peer.close();
         await stopOwned(child).catch(() => {});
         throw failedPrecondition(
-          "This gateway Codex thread already has an active writer; gateway sessions cannot fall back to Codex Desktop queue.",
+          "This restricted Codex thread already has an active writer and cannot use the Codex Desktop queue.",
           { code: "GATEWAY_DESKTOP_CONFLICT" },
         );
       }
@@ -714,11 +715,14 @@ export class CodexAppServerSession implements HarnessSession {
     this.threadState = complete || interrupted ? "idle" : "error";
     this.threadErrorReason = complete || interrupted ? undefined : errorMessage;
     let observedModel: string | undefined;
+    let evidence: Awaited<ReturnType<typeof codexTurnEvidence>> = {};
     if (complete && pending.turnId) {
+      const home = codexHistoryHome({ env: this.launch.env });
+      evidence = await codexTurnEvidence(home, this.rolloutPath, this.nativeSessionId, pending.turnId);
       if (pending.observation?.turnId === pending.turnId) {
         observedModel = pending.observation.model;
       } else {
-        const models = await codexTurnModels(codexHistoryHome({ env: this.launch.env }), this.rolloutPath, this.nativeSessionId, pending.rolloutStart);
+        const models = await codexTurnModels(home, this.rolloutPath, this.nativeSessionId, pending.rolloutStart);
         observedModel = models.final.get(pending.turnId);
       }
     }
@@ -736,12 +740,14 @@ export class CodexAppServerSession implements HarnessSession {
     const result: HarnessTurnResult = {
       messageId: pending.messageId,
       nativeSessionId: this.nativeSessionId,
+      ...(pending.turnId && { nativeTurnId: pending.turnId }),
       accepted: true,
       complete,
       ...(pending.text ? { text: pending.text } : {}),
       ...(this.servedModel ? { servedModel: this.servedModel } : {}),
       ...(observedModel ? { observedModel } : {}),
       ...(errorMessage ? { error: errorMessage } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
+      ...evidence,
     };
     if (errorMessage) {
       this.emit({ type: "turn-failed", messageId: pending.messageId, error: errorMessage });
