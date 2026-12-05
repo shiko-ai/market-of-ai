@@ -54,7 +54,8 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
+      ],
+      "dynamicCommands": true
     },
     "cliVersionRange": ">=0.2.0",
     "loginSharing": "link"

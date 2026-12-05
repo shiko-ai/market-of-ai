@@ -59,6 +59,10 @@ export { CODEX_TARGET_ID };
 
 const CODEX_BUNDLE_ID = "com.openai.codex";
 const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  nativeCommands: [
+    { name: "compact", description: "压缩当前 Codex 会话", dispatch: "rpc", source: "builtin" },
+    { name: "review", description: "审阅当前工作区改动", argHint: "[审阅要求]", dispatch: "rpc", source: "builtin" },
+  ],
   detect: true,
   launch: true,
   resume: true,
@@ -437,7 +441,7 @@ export const codexAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize", "adapter.session.command"],
       },
     ],
   },

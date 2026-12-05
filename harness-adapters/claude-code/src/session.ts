@@ -12,6 +12,7 @@ import {
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
   type HarnessImageAttachment,
+  type HarnessNativeCommand,
   type HarnessQuotaUpdate,
   type HarnessSendOptions,
   type HarnessSession,
@@ -147,6 +148,7 @@ export class ClaudeStreamSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private closed = false;
+  private commands?: readonly HarnessNativeCommand[];
   private resolveReady!: () => void;
   private readonly ready = new Promise<void>((resolve) => { this.resolveReady = resolve; });
   private closing?: Promise<void>;
@@ -289,6 +291,7 @@ export class ClaudeStreamSession implements HarnessSession {
     return {
       state: this.isBusy() ? "running" : "idle",
       nativeSessionId: this.nativeSessionId,
+      ...(this.commands && { availableCommands: this.commands }),
       ...metrics,
     };
   }
@@ -503,7 +506,24 @@ export class ClaudeStreamSession implements HarnessSession {
       if (sessionId) this.nativeSessionId = sessionId;
       const initModel = asString(msg.model);
       if (initModel) this.servedModel = initModel;
+      if (Array.isArray(msg.slash_commands)) {
+        const skills = Array.isArray(msg.skills) ? new Set(msg.skills) : undefined;
+        const commands: HarnessNativeCommand[] = [];
+        for (const raw of msg.slash_commands) {
+          const name = asString(raw)?.replace(/^\//, "");
+          if (!name || /[\s/]/.test(name)) continue;
+          commands.push({ name, dispatch: "prompt", ...(skills?.has(name) && { source: "skill" }) });
+        }
+        this.commands = commands;
+        this.emit({ type: "commands", commands });
+      }
       this.resolveReady();
+      return;
+    }
+
+    if (msg.type === "system" && msg.subtype === "compact_boundary") {
+      this.emit({ type: "notice", level: "info", code: "NATIVE_COMPACT_COMPLETED", text: "原生会话已压缩。",
+        messageId: this.pendingTurn?.messageId });
       return;
     }
 

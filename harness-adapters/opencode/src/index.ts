@@ -44,6 +44,7 @@ import { readUsage } from "./usage.js";
 export { OPENCODE_TARGET_ID };
 
 const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,
@@ -316,7 +317,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         sessionId = id;
       }
 
-      return new OpenCodeHttpSession({
+      const session = new OpenCodeHttpSession({
         child,
         baseUrl,
         username: SERVER_USERNAME,
@@ -328,6 +329,8 @@ export class OpenCodeAdapter implements HarnessAdapter {
         reconcileAuth: accountDir && dataDir ? () => reconcileOpenCodeAccountAuth(accountDir, dataDir, true) : undefined,
         model: asString(asRecord(JSON.parse(launch.env.OPENCODE_CONFIG_CONTENT ?? '{}'))?.model) ?? undefined,
       });
+      await session.discoverCommands();
+      return session;
     } catch (error) {
       await stopOwned(child);
       throw error;
@@ -352,7 +355,7 @@ export const openCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.command"],
       },
     ],
   },

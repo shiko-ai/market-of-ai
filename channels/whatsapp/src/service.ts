@@ -11,7 +11,7 @@ import { WhatsAppConnection } from "./connection.js";
 import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { abortable, splitText, type WhatsAppMessage, type WhatsAppTransport } from "./transport.js";
 import {
-  jidToPhoneLabel, normalizeWhatsAppJid, WHATSAPP_USER_JID_RE,
+  jidToPhoneLabel, WHATSAPP_USER_JID_RE,
   type ChannelDeliverInput,
   type ChannelDeliverResponse, type ConfigSaveInput, type PairingSessionState,
   type WhatsAppAllowedSender, type WhatsAppConfig,
@@ -57,7 +57,7 @@ export class WhatsAppService {
     this.connection = new WhatsAppConnection(transport, this.auth, {
       enabled: () => this.config.enabled && this.pendingStops === 0,
       changed: () => this.changed(),
-      linked: (jid, signal) => this.confirmLink(jid, signal),
+      connected: (jid, linking, signal) => this.confirmConnection(jid, linking, signal),
       message: (message, signal) => this.inbound(message, signal),
     });
   }
@@ -87,7 +87,7 @@ export class WhatsAppService {
 
   configuration(): Promise<ProviderConfiguration> {
     return this.withConfig(() => {
-      const { accountJid, linkChallenge, state } = this.connection;
+      const { hasLinkedAccount, linkChallenge, state } = this.connection;
       return {
         pluginId: PLUGIN_ID, displayName: "WhatsApp", enabled: this.config.enabled,
         accountLabel: this.accountLabel(), state, lastError: this.lastError(), nodeId: NODE_ID,
@@ -95,7 +95,7 @@ export class WhatsAppService {
         authFlow: linkChallenge?.kind === "code"
           ? { mode: "code", pairingCode: linkChallenge.pairingCode, status: "等待输入配对码" }
           : { mode: "qr", qr: linkChallenge?.qrMatrix, status: linkChallenge ? "等待扫码" : undefined },
-        actions: accountJid ? ["logout"] : ["startQr", "startCode"], bindings: this.config.bindings,
+        actions: hasLinkedAccount ? ["logout"] : ["startQr", "startCode"], bindings: this.config.bindings,
         pairing: {
           ...this.activePairing(), allowlist: this.config.allowedSenders.map(({ jid, displayName, pairedAt }) =>
             ({ senderId: jid, label: displayName, addedAt: pairedAt })),
@@ -111,10 +111,10 @@ export class WhatsAppService {
       void this.connection.stop();
     }
     return this.withConfig(async () => {
-      const jid = this.connection.accountJid;
-      const bindings = this.bindings.withDefault(fields?.selfChatEnabled === true && !this.config.selfChatEnabled ? jid : undefined);
+      const nextEnabled = enabled ?? this.config.enabled;
+      const bindings = this.selfChatBindings(nextEnabled && (fields?.selfChatEnabled ?? this.config.selfChatEnabled));
       const bindingAdded = bindings !== this.config.bindings;
-      await this.saveConfig({ ...fields, enabled: enabled ?? this.config.enabled, bindings });
+      await this.saveConfig({ ...fields, enabled: nextEnabled, bindings });
       this.changed(bindingAdded);
     }).finally(() => {
       if (stopping) this.pendingStops -= 1;
@@ -133,7 +133,7 @@ export class WhatsAppService {
   private async startLink(request: Parameters<WhatsAppConnection["link"]>[0]): Promise<void> {
     const { linking } = await this.withConfig(async () => {
       if (this.pendingStops) throw failedPrecondition("渠道已停用，已取消获取关联信息。");
-      if (this.connection.accountJid) throw failedPrecondition("请先登出当前设备，再重新关联。");
+      if (this.connection.hasLinkedAccount) throw failedPrecondition("请先登出当前设备，再重新关联。");
       void this.connection.stop();
       const signal = this.connection.signal;
       await this.auth.clear();
@@ -143,16 +143,19 @@ export class WhatsAppService {
     await linking;
   }
 
-  private confirmLink(jid: string, signal: AbortSignal): Promise<void> {
+  private selfChatBindings(enabled: boolean, jid = this.connection.accountJid) {
+    return this.bindings.withDefault(enabled ? jid : undefined);
+  }
+
+  private confirmConnection(jid: string, linking: boolean, signal: AbortSignal): Promise<void> {
     return this.configChanges.run(async () => {
-      if (this.disposed || signal.aborted) return;
-      const bindings = this.bindings.withDefault(this.config.selfChatEnabled ? jid : undefined);
+      if (this.disposed || signal.aborted || this.pendingStops || (!linking && !this.config.enabled)) return;
+      const bindings = this.selfChatBindings(this.config.selfChatEnabled, jid);
       const addBinding = bindings !== this.config.bindings;
       if (this.config.enabled && !addBinding) return;
       await this.saveConfig({ enabled: true, bindings });
       if (this.disposed) return;
       this.changed(addBinding);
-      this.connection.resume();
     });
   }
 
@@ -213,12 +216,14 @@ export class WhatsAppService {
     };
     return this.outbound.run(async () => {
       const externalMessageIds: string[] = [];
+      let submitted = false;
       try {
         await this.withConfig(() => beforeSend(signal));
         await this.connection.useSession(skipRouteCheck, signal, async (session, active) => {
           for (const part of splitText(input.text)) {
             await this.withConfig(() => beforeSend(active));
             active.throwIfAborted();
+            submitted = true;
             const id = await abortable(session.sendText(jid, part, input.replyToExternalId, {
               signal: active,
               onMessageId: (messageId) => remember(this.sentMessageIds, messageId),
@@ -230,10 +235,11 @@ export class WhatsAppService {
         return { delivered: true, externalMessageIds };
       } catch (error) {
         const cause = isVortexError(error) ? error : unavailable("WhatsApp 消息暂未送达。");
-        if (externalMessageIds.length) {
-          throw new VortexError(cause.code, cause.message, { deliveredExternalMessageIds: externalMessageIds });
-        }
-        throw cause;
+        throw new VortexError(cause.code, cause.message, {
+          ...(!externalMessageIds.length && { deliveryUncertain: submitted }),
+          ...cause.details,
+          ...(externalMessageIds.length && { deliveredExternalMessageIds: externalMessageIds }),
+        });
       }
     });
   }
@@ -245,7 +251,7 @@ export class WhatsAppService {
         const signal = this.connection.signal;
         const jid = await this.auth.readLinkedAccount();
         if (!signal.aborted) {
-          this.connection.accountJid = jid ? normalizeWhatsAppJid(jid) ?? undefined : undefined;
+          this.connection.restoreAccount(jid);
           this.restored = true;
           this.connection.resume();
         }

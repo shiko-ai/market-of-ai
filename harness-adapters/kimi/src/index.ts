@@ -16,7 +16,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession, KimiDaimonSession } from "./session.js";
 import {
@@ -37,6 +37,7 @@ export { KIMI_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,
@@ -157,6 +158,7 @@ export class KimiAdapter implements HarnessAdapter {
     }
 
     const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
+    const commands = captureAcpCommands(connection.peer);
     try {
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
       let initialUsage: AcpUsageUpdate | undefined;
@@ -183,10 +185,13 @@ export class KimiAdapter implements HarnessAdapter {
         model: options.model,
         configOptions: attached?.configOptions,
         initialUsage,
+        initialCommands: commands.read(nativeSessionId, attached),
       });
     } catch (error) {
       await connection.stop();
       throw error;
+    } finally {
+      commands.dispose();
     }
   }
 }

@@ -9,7 +9,7 @@ import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, alreadyExists, 
 import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createWeChatPlugin } from "./index.js";
 import { WeChatSessionStore } from "./session-store.js";
-import type { WeChatMessage, WeChatOutbound, WeChatQrResult, WeChatTransport, WeChatUpdates } from "./transport.js";
+import { HttpWeChatTransport, type WeChatMessage, type WeChatOutbound, type WeChatQrResult, type WeChatTransport, type WeChatUpdates } from "./transport.js";
 import type { PairingSessionState } from "./types.js";
 
 const OWNER = "owner@im.wechat";
@@ -30,6 +30,7 @@ async function fixture(t: TestContext) {
   const dataDir = join(home, "private");
   const vault = new Map<string, string>();
   const updates: WeChatUpdates[] = [], sent: WeChatOutbound[] = [], calls: string[] = [], cursors: string[] = [];
+  const transient = new Set(["offline"]);
   const qr: WeChatQrResult = { status: "confirmed", botToken: BOT, ownerUserId: OWNER };
   const transport: WeChatTransport = {
     async getBotQrCode() { return { qrcode: "id", qrContent: "qr", qrMatrix: { size: 1, modules: "1" } }; },
@@ -63,7 +64,7 @@ async function fixture(t: TestContext) {
         calls.push(id);
         if (id === "seen") throw alreadyExists("duplicate");
         if (id === "missing") throw notFound("missing target");
-        if (id === "offline") throw unavailable("retry");
+        if (transient.delete(id)) throw unavailable("retry");
         return { accepted: true, duplicate: id === "duplicate" } as T;
       },
     },
@@ -177,7 +178,7 @@ test("private pairing expires or is consumed once, with no feedback or context f
   assert.equal(f.sent.length, 1);
 });
 
-test("bridge dedup and bounded rejection handling advance cursor, and delivery preserves Unicode text", async (t) => {
+test("temporary bridge failure retains the cursor and delivery preserves Unicode text", async (t) => {
   const f = await fixture(t);
   await f.login();
   const input = { externalChatId: OWNER, text: `${"a".repeat(1999)}😀结束`, replyToExternalId: "x".repeat(140) + "\u0001" };
@@ -185,10 +186,28 @@ test("bridge dedup and bounded rejection handling advance cursor, and delivery p
   await assert.rejects(deliver(), { code: "FAILED_PRECONDITION", message: /激活/ });
   await assert.rejects(f.rpc("channel.sendTest", { externalChatId: OWNER }), { code: "FAILED_PRECONDITION" });
   await f.feed({ getUpdatesBuf: "after", messages: ["seen", "duplicate", "missing", "offline"].map((id) => message(id, "hello")) });
-  assert.deepEqual(f.calls, ["seen", "duplicate", "missing", ...Array<string>(4).fill("offline")]);
+  assert.deepEqual(f.calls, ["seen", "duplicate", "missing", "offline"]);
+  assert.equal(f.cursors.at(-1), "");
+  await f.feed({ getUpdatesBuf: "after", messages: [message("offline", "hello")] });
+  assert.deepEqual(f.calls.slice(-2), ["offline", "offline"]);
   assert.equal(f.cursors.at(-1), "after");
-  assert.equal(f.sent.length, 2);
-  assert.deepEqual((await deliver()).externalMessageIds, ["out-3", "out-4"]);
-  assert.deepEqual(f.sent.slice(2).map(({ clientId: _, ...part }) => part), ["a".repeat(1999), "😀结束"].map((text) =>
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual((await deliver()).externalMessageIds, ["out-2", "out-3"]);
+  assert.deepEqual(f.sent.slice(1).map(({ clientId: _, ...part }) => part), ["a".repeat(1999), "😀结束"].map((text) =>
     ({ toUserId: OWNER, text, contextToken: TOKEN })));
+});
+
+test("iLink preserves wire error codes and parses only one text quote", async () => {
+  const signal = new AbortController().signal;
+  const url = "https://fixture.invalid";
+  const quote = { type: 1, text_item: { text: "quote" }, ref_msg: { message_item: { type: 1, text_item: { text: "nested" } } } };
+  const transport = new HttpWeChatTransport(async input => Response.json(String(input).endsWith("sendmessage")
+    ? { ret: -1, errcode: 71, errmsg: "context_token invalid " + TOKEN }
+    : { ret: 0, msgs: [{ from_user_id: OWNER, message_type: 1, item_list: [
+      { type: 1, msg_id: "inner-id", text_item: { text: "body" }, ref_msg: { message_item: quote } }, { type: 2 },
+    ] }] }));
+  const { messages } = await transport.getUpdates(url, BOT, "", signal);
+  assert.deepEqual(messages?.map(row => [row.externalMessageId, row.text, row.quotedText, row.hasNonText]), [["inner-id", "body", "quote", true]]);
+  await assert.rejects(transport.sendMessage(url, BOT, { toUserId: OWNER, text: "body", contextToken: TOKEN, clientId: "c" }, signal),
+    { details: { code: "WECHAT_CONTEXT_TOKEN_REJECTED", ret: -1, errcode: 71, deliveryUncertain: false } });
 });

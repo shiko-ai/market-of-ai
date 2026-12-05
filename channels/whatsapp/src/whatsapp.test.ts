@@ -103,9 +103,15 @@ test("pairing code survives restart and a temporary connection respects manual s
   assert.equal((await f.get()).enabled, false);
   await f.assertConnected();
   assert.equal((await f.get()).authFlow?.pairingCode, undefined);
-  await f.call("channel.config.save", { enabled: false }); await f.call("channel.sendTest", { externalChatId: SELF });
+  await f.call("channel.config.save", { enabled: false });
+  await f.call("channel.bindings.set", { bindings: [] });
+  await f.call("channel.sendTest", { externalChatId: SELF });
   const { enabled, state } = await f.get();
   assert.deepEqual([enabled, state], [false, "stopped"]);
+  await f.call("channel.config.save", { enabled: true });
+  await f.assertConnected();
+  await f.receive(SELF, "after-reconnect", "hello", true);
+  assert.deepEqual(f.inbound, ["after-reconnect"]);
 });
 test("Vault wraps credentials and Signal keys in private ciphertext cleared by logout", async (t) => {
   const f = await fixture(t); await f.link(); const key = f.vaultKey!;
@@ -154,7 +160,6 @@ test("segmented delivery preserves accepted IDs, rejects on stop and treats dupl
   const signal = await started; await f.call("channel.config.save", { enabled: false }); await pending;
   assert.deepEqual([signal.aborted, (await f.get()).state], [true, "stopped"]);
 });
-
 test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits QR or surfaces 405/timeout", { timeout: 2_000 }, async (t) => {
   const f = await fixture(t), store = new WhatsAppAuthStore(f.account);
   const seen: unknown[] = [], disconnects: Array<[DisconnectReason, DisconnectDetail | undefined]> = [];
@@ -206,7 +211,7 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
       if (stallConnect) await delay(120, undefined, { signal });
       const close = async () => { closed += 1; await new Promise<void>(() => {}); };
       return { requestPairingCode: async () => "", sendText: async () => "", logout: async () => undefined, close };
-    } }, store, { enabled: () => false, changed() {}, linked: async () => undefined, message: async () => undefined }, 40);
+    } }, store, { enabled: () => false, changed() {}, connected: async () => undefined, message: async () => undefined }, 40);
     t.after(() => conn.dispose());
     await Promise.all([assert.rejects(conn.link({ kind: "qr" }), /超时/), delay(60)]);
     assert.deepEqual([conn.state, closed, /超时/.test(conn.lastError ?? "")], ["error", stallConnect ? 0 : 1, true]);

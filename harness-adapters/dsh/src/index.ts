@@ -17,7 +17,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { connectDshAcp } from "./connection.js";
 import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";
@@ -30,6 +30,7 @@ export { DSH_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.2.0";
 
 const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,
@@ -151,6 +152,7 @@ export class DshAdapter implements HarnessAdapter {
     }
 
     const { peer } = connection;
+    const commands = captureAcpCommands(peer);
     try {
       const params = {
         cwd: prepared.plan.cwd,
@@ -229,10 +231,13 @@ export class DshAdapter implements HarnessAdapter {
         configOptions,
         configuredMcpServers,
         initialUsage,
+        commands.read(nativeSessionId, attached),
       );
     } catch (error) {
       await connection.stop();
       throw error;
+    } finally {
+      commands.dispose();
     }
   }
 }

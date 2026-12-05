@@ -9,6 +9,7 @@ import {
   conflict,
   failedPrecondition,
   invalidArgument,
+  notSupported,
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
@@ -391,10 +392,20 @@ export class CodexAppServerSession implements HarnessSession {
     return quota;
   }
 
-  async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+  send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+    return this.executeTurn(text, options);
+  }
+
+  async invokeCommand(name: string, args = "", options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+    if (name !== "compact" && name !== "review") throw notSupported("Unknown Codex native command.");
+    if (name === "compact" && args.trim()) throw invalidArgument("Codex /compact does not accept arguments.");
+    return this.executeTurn(args, options, name);
+  }
+
+  private async executeTurn(text: string, options: HarnessSendOptions, command?: "compact" | "review"): Promise<HarnessTurnResult> {
     options.signal?.throwIfAborted();
     const trimmed = text.trim();
-    if (!trimmed) throw invalidArgument("Message text must not be empty.");
+    if (!trimmed && !command) throw invalidArgument("Message text must not be empty.");
     if (this.closed) {
       throw unavailable("Codex session is closed.");
     }
@@ -422,6 +433,7 @@ export class CodexAppServerSession implements HarnessSession {
       options.signal?.throwIfAborted();
       if (this.closed) throw unavailable("Codex session is closed.");
       if (conn.externalWriter) {
+        if (command) throw failedPrecondition("Codex Desktop currently owns the thread.", { code: "COMMAND_EXTERNAL_WRITER" });
         if (this.isGateway) {
           throw failedPrecondition(
             "This gateway Codex thread already has an active writer; gateway sessions cannot fall back to Codex Desktop queue.",
@@ -465,14 +477,23 @@ export class CodexAppServerSession implements HarnessSession {
         pending.signalCleanup = () => options.signal?.removeEventListener("abort", onAbort);
       }
       const start = async () => {
-        const response = asRecord(
-          await conn.peer.call("turn/start", {
+        const threadId = this.nativeSessionId;
+        if (command === "compact") {
+          this.emit({ type: "notice", messageId, level: "info", text: "正在压缩会话。" });
+          await conn.peer.call("thread/compact/start", { threadId });
+          return;
+        }
+        const response = asRecord(command === "review"
+          ? await conn.peer.call("review/start", { threadId, delivery: "inline",
+            target: trimmed ? { type: "custom", instructions: trimmed } : { type: "uncommittedChanges" } })
+          : await conn.peer.call("turn/start", {
             threadId: this.nativeSessionId,
             input,
             ...(this.model ? { model: this.model } : {}),
             ...(this.reasoningEffort ? { effort: this.reasoningEffort } : {}),
-          }),
-        );
+          }));
+        if (command && typeof response?.reviewThreadId === "string" && response.reviewThreadId !== threadId)
+          throw unavailable("Codex review was started on another thread.");
         const turn = asRecord(response?.turn);
         const turnId = asString(turn?.id);
         const turnStatus = asString(turn?.status) ?? "inProgress";

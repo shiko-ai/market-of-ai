@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
+import { isVortexError, unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
 import type { WeChatLogin } from "./session-store.js";
 import type { WeChatTransport, WeChatUpdates } from "./transport.js";
 import { isLoopbackHttpUrl, normalizeApiBaseUrl, normalizeWeChatUserId, type QrLoginSessionState } from "./types.js";
@@ -123,6 +123,12 @@ export class WeChatPolling {
     this.stop();
   }
 
+  expire(): void {
+    this.sessionExpired = true;
+    this.stop();
+    this.setState("error", "微信登录会话已失效（-14），请重新扫码。");
+  }
+
   start(baseUrl: string, botToken: string): void {
     if (this.active || this.sessionExpired) return;
     this.active = true;
@@ -131,23 +137,26 @@ export class WeChatPolling {
   }
 
   private async poll(baseUrl: string, botToken: string, signal: AbortSignal): Promise<void> {
+    let retryMs = 1_000;
     while (!signal.aborted) {
       try {
         const update = await this.transport.getUpdates(baseUrl, botToken, this.events.cursor(), signal);
         if (signal.aborted) return;
         if (update.sessionExpired) {
-          this.sessionExpired = true;
-          this.stop();
-          this.setState("error", "微信登录会话已失效，请重新扫码。");
+          this.expire();
           return;
         }
-        this.setState("connected");
+        if (update.longPollTimeout) continue;
         await this.events.receive(update, signal);
-        if (!update.messages?.length) await delay(250, undefined, { signal });
-      } catch {
         if (signal.aborted) return;
-        this.setState("reconnecting", "微信轮询暂时不可用，正在重试。");
-        await delay(1000, undefined, { signal });
+        this.setState("connected");
+        retryMs = 1_000;
+        if (!update.messages?.length) await delay(250, undefined, { signal });
+      } catch (error) {
+        if (signal.aborted) return;
+        this.setState("reconnecting", isVortexError(error) ? error.message : "微信轮询暂时不可用，正在重试。");
+        await delay(retryMs, undefined, { signal });
+        retryMs = Math.min(retryMs * 2, 30_000);
       }
     }
   }

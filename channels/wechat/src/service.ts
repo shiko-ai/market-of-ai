@@ -1,6 +1,5 @@
 import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt, randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import {
   CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
   failedPrecondition, isVortexError, unavailable, VortexError, type ChannelBridgeInboundResponse,
@@ -25,6 +24,7 @@ export class WeChatService {
   readonly bindings: ChannelBindingRegistry<WeChatConfig>;
   private readonly changes = new SerialQueue();
   private readonly outbound = new SerialQueue();
+  private readonly noticedMessages = new Set<string>();
   private readonly sessions: WeChatSessionStore;
   private readonly polling: WeChatPolling;
   private readonly qr: WeChatQrLogin;
@@ -179,17 +179,23 @@ export class WeChatService {
           }
           const id = await this.transport.sendMessage(login.baseUrl ?? this.configuredBaseUrl(), login.botToken, {
             toUserId: externalChatId, text: segment, contextToken, clientId: randomUUID(),
-          }, signal).catch((error: unknown) => {
-            if (isVortexError(error)) throw new VortexError(error.code, redactSecrets(error.message, [login.botToken, contextToken]));
-            throw unavailable("微信消息暂未送达。");
+          }, signal).catch(async (error: unknown) => {
+            if (!isVortexError(error)) throw unavailable("微信消息送达结果未知。", { deliveryUncertain: true });
+            const code = error.details?.code;
+            if (code === "WECHAT_SESSION_EXPIRED" && !signal.aborted) this.polling.expire();
+            if (code === "WECHAT_CONTEXT_TOKEN_REJECTED") await this.changes.run(async () => {
+              if (signal.aborted || this.sessions.contextToken(externalChatId) !== contextToken) return;
+              await this.forgetToken(externalChatId);
+            }).catch(() => this.context.logger.warn("微信回推上下文清理未能保存。"));
+            throw new VortexError(error.code, redactSecrets(error.message, [login.botToken, contextToken]), error.details);
           });
           externalMessageIds.push(id);
         }
         return { delivered: true, externalMessageIds };
       } catch (error) {
-        const cause = isVortexError(error) ? error : unavailable("微信发送已中断。");
+        const cause = isVortexError(error) ? error : unavailable("微信发送已中断。", { deliveryUncertain: true });
         if (externalMessageIds.length) {
-          throw new VortexError(cause.code, cause.message, { deliveredExternalMessageIds: externalMessageIds });
+          throw new VortexError(cause.code, cause.message, { ...cause.details, deliveredExternalMessageIds: externalMessageIds });
         }
         throw cause;
       }
@@ -285,26 +291,27 @@ export class WeChatService {
       return target ? { target } : { notice: "当前私聊尚未绑定，请在 Shiko 中检查路由绑定。" };
     });
     if (!action || signal.aborted) return;
-    if (action.notice) return this.notify(userId, action.notice, signal);
-    for (let retries = 0; action.target && !signal.aborted; retries += 1) {
-      if (!this.hasBridge()) return this.notify(userId, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
-      try {
-        const result = await this.callBridge<ChannelBridgeInboundResponse>("channelBridge.inbound", {
-          accountId: this.account.accountId, externalChatId: userId, externalMessageId, senderId: userId, text, target: action.target,
-        });
-        if (message.hasNonText && !result.duplicate) {
-          return this.notify(userId, "当前版本仅支持纯文本消息，本条非文本附件未转达。", signal);
-        }
-        return;
-      } catch (error) {
-        const code = isVortexError(error) ? error.code : "INTERNAL";
-        if (code === "ALREADY_EXISTS") return;
-        if (code !== "UNAVAILABLE" || retries === 3) {
-          return this.notify(userId, PERMANENT_BRIDGE_ERRORS.has(code)
-            ? "当前绑定的目标不可用，请在 Shiko 中检查路由绑定。" : "主应用暂时不可用，请稍后重试。", signal);
-        }
-        await delay(150, undefined, { signal });
-      }
+    const notice = async (body: string) => {
+      const key = userId + "\0" + externalMessageId;
+      if (this.noticedMessages.has(key)) return;
+      this.noticedMessages.add(key);
+      if (this.noticedMessages.size > 500) this.noticedMessages.delete(this.noticedMessages.values().next().value!);
+      await this.notify(userId, body, signal);
+    };
+    if (action.notice) return notice(action.notice);
+    if (!action.target) return;
+    if (!this.hasBridge()) throw unavailable("主应用渠道桥接尚未就绪，微信将继续重试。");
+    try {
+      const result = await this.callBridge<ChannelBridgeInboundResponse>("channelBridge.inbound", {
+        accountId: this.account.accountId, externalChatId: userId, externalMessageId, senderId: userId,
+        text: message.quotedText ? text + "\n\n[微信引用]\n" + message.quotedText : text, target: action.target,
+      });
+      if (message.hasNonText && !result.duplicate) await notice("当前版本仅支持纯文本消息，本条非文本附件未转达。");
+    } catch (error) {
+      const code = isVortexError(error) ? error.code : "INTERNAL";
+      if (code === "ALREADY_EXISTS") return;
+      if (!PERMANENT_BRIDGE_ERRORS.has(code)) throw unavailable("主应用暂时无法接收微信消息，微信将继续重试。");
+      await notice("当前绑定的目标不可用，请在 Shiko 中检查路由绑定。");
     }
   }
 

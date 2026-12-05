@@ -17,10 +17,12 @@ import {
   conflict,
   failedPrecondition,
   invalidArgument,
+  notSupported,
   timeoutError,
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
+  type HarnessNativeCommand,
   type HarnessSendOptions,
   type HarnessSession,
   type HarnessSessionMetrics,
@@ -131,6 +133,7 @@ export class OpenCodeHttpSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private closed = false;
+  private commands?: HarnessNativeCommand[];
 
   constructor(params: {
     child: ChildProcess;
@@ -280,7 +283,7 @@ export class OpenCodeHttpSession implements HarnessSession {
         payload = JSON.stringify(body);
       }
       let status: number, raw: string;
-      if (timeoutMs === 0 && method === "POST" && path === `/session/${encodeURIComponent(this.nativeSessionId)}/message`) {
+      if (timeoutMs === 0 && method === "POST") {
         ({ status, raw } = await postTurn(url, headers, payload, controller.signal));
       } else {
         const response = await fetch(url, {
@@ -331,8 +334,29 @@ export class OpenCodeHttpSession implements HarnessSession {
     return {
       state: exited() ? "exited" : this.activeTurn ? "running" : state,
       nativeSessionId: this.nativeSessionId,
+      ...(this.commands && { availableCommands: this.commands }),
       ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
+  }
+
+  async discoverCommands() {
+    const list = await this.request<unknown>("GET", "/command", undefined, undefined, Math.min(this.requestTimeoutMs, 3_000))
+      .catch(() => undefined);
+    if (!Array.isArray(list)) return;
+    const commands: HarnessNativeCommand[] = [{
+      name: "compact", description: "压缩当前 OpenCode 会话", dispatch: "rpc", source: "builtin",
+    }];
+    for (const raw of list) {
+      const item = asRecord(raw);
+      const name = asString(item?.name)?.replace(/^\//, "");
+      if (!name || /[\s/]/.test(name) || name === "compact") continue;
+      const description = asString(item?.description);
+      const argHint = Array.isArray(item?.hints) ? item.hints.filter((hint): hint is string => typeof hint === "string").join(" ") : "";
+      const source = item?.source === "skill" ? "skill" : item?.source === "command" ? "project" : undefined;
+      commands.push({ name, dispatch: "rpc", ...(description && { description }), ...(argHint && { argHint }), ...(source && { source }) });
+    }
+    this.commands = commands;
+    this.emit({ type: "commands", commands });
   }
 
   private buildPromptBody(text: string): Record<string, unknown> {
@@ -388,10 +412,24 @@ export class OpenCodeHttpSession implements HarnessSession {
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
-    options.signal?.throwIfAborted();
-    if (this.activeTurn) throw conflict("OpenCode session already has an active turn.");
     const trimmed = text.trim();
     if (!trimmed) throw invalidArgument("Message text must not be empty.");
+    return this.executeTurn("message", this.buildPromptBody(trimmed), options);
+  }
+
+  async invokeCommand(name: string, args = "", options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
+    if (!this.commands?.some(command => command.name === name)) throw notSupported("Unknown OpenCode native command.");
+    if (name === "compact" || name === "summarize") {
+      if (args.trim()) throw invalidArgument("OpenCode /compact does not accept arguments.");
+      return this.executeTurn("summarize", this.model, options);
+    }
+    const model = this.model && this.model.providerID + "/" + this.model.modelID;
+    return this.executeTurn("command", { command: name, arguments: args, ...(model && { model }) }, options);
+  }
+
+  private async executeTurn(method: "message" | "command" | "summarize", body: unknown, options: HarnessSendOptions): Promise<HarnessTurnResult> {
+    options.signal?.throwIfAborted();
+    if (this.activeTurn) throw conflict("OpenCode session already has an active turn.");
     const messageId = options.messageId ?? `msg_${randomBytes(13).toString("hex")}`;
     const turn: NonNullable<OpenCodeHttpSession["activeTurn"]> = { controller: new AbortController() };
     this.activeTurn = turn;
@@ -411,6 +449,14 @@ export class OpenCodeHttpSession implements HarnessSession {
     });
     let unsubscribe: Awaited<ReturnType<OpenCodeHttpSession["subscribeTurn"]>>;
     try {
+      const path = `/session/${encodeURIComponent(this.nativeSessionId)}`;
+      if (method === "summarize" && !body) {
+        const history = await this.request<unknown>("GET", path + "/message?limit=20", undefined, signal);
+        const latest = Array.isArray(history) && [...history].reverse().map(row => asRecord(asRecord(row)?.info)).find(row => row?.role === "assistant");
+        const providerID = latest && asString(latest.providerID), modelID = latest && asString(latest.modelID);
+        if (!providerID || !modelID) throw failedPrecondition("OpenCode needs a selected model or an earlier assistant turn for /compact.");
+        body = { providerID, modelID };
+      }
       unsubscribe = await this.subscribeTurn(stream, turn.controller.signal);
       if (signal.aborted) {
         const error = "Turn interrupted.";
@@ -418,15 +464,15 @@ export class OpenCodeHttpSession implements HarnessSession {
         return { messageId, nativeSessionId: this.nativeSessionId, accepted: false, complete: false, error };
       }
       turn.submitted = true;
-      const response = asRecord(
-        await this.request(
-          "POST",
-          `/session/${encodeURIComponent(this.nativeSessionId)}/message`,
-          this.buildPromptBody(trimmed),
-          signal,
-          0,
-        ),
-      );
+      const raw = await this.request("POST", path + "/" + method, body, signal, 0);
+      if (method === "summarize" && raw === true && !signal.aborted) {
+        const result = { messageId, nativeSessionId: this.nativeSessionId, accepted: true, complete: true,
+          ...(this.lastMetrics && { metrics: stripSpeed(this.lastMetrics) }) };
+        this.emit({ type: "notice", messageId, level: "info", text: "原生会话已压缩。" });
+        this.emit({ type: "turn-completed", result });
+        return result;
+      }
+      const response = asRecord(raw);
       const parts = mapOpenCodeParts(response?.parts);
       const replyText = parts
         .filter((p): p is { type: "text"; text: string } => p.type === "text")

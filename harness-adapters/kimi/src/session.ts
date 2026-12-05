@@ -3,13 +3,13 @@ import type { ChildProcess } from "node:child_process";
 import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
   type HarnessHistoryOptions, type HarnessLaunchPlan,
-  type HarnessMessage, type HarnessMessagePart, type HarnessSendOptions,
+  type HarnessMessage, type HarnessMessagePart, type HarnessNativeCommand, type HarnessSendOptions,
   type HarnessSession, type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions,
   type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
 import {
-  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, extractServedModel,
+  acpCommandsUpdate, buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, extractServedModel,
   mergeSessionMetrics, pageHistory, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, KIMI_TARGET_ID } from "./shared.js";
@@ -107,13 +107,15 @@ export class KimiAcpSession implements HarnessSession {
   private metricsDirty = false;
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
+  private commands?: readonly HarnessNativeCommand[];
 
   constructor(
     private readonly connection: KimiAcpConnection,
     readonly nativeSessionId: string,
-    options?: { model?: string; configOptions?: unknown; initialUsage?: AcpUsageUpdate },
+    options?: { model?: string; configOptions?: unknown; initialUsage?: AcpUsageUpdate; initialCommands?: readonly HarnessNativeCommand[] },
   ) {
     this.servedModel = options?.model;
+    this.commands = options?.initialCommands;
     this.updateModel(options?.configOptions);
     if (options?.initialUsage) {
       if (options.initialUsage.contextWindowTokens !== undefined) this.nativeContextWindow = options.initialUsage.contextWindowTokens;
@@ -123,6 +125,12 @@ export class KimiAcpSession implements HarnessSession {
       if (params.sessionId !== this.nativeSessionId) return;
       const update = asRecord(params.update);
       if (!update) return;
+      const commands = acpCommandsUpdate(update);
+      if (commands) {
+        this.commands = commands;
+        this.emit({ type: "commands", commands });
+        return;
+      }
       const type = update.sessionUpdate;
       if (type === "config_option_update") {
         this.updateModel(update.configOptions);
@@ -243,7 +251,8 @@ export class KimiAcpSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.connection.peer.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}) };
+    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics && { metrics: this.lastMetrics }),
+      ...(this.commands && { availableCommands: this.commands }) };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {

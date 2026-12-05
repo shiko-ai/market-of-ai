@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import {
   HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
-  type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
+  type HarnessHistoryOptions, type HarnessNativeCommand, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
   type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult,
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
-  buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
+  acpCommandsUpdate, buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   mergeSessionMetrics, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, DSH_TARGET_ID } from "./shared.js";
@@ -64,6 +64,7 @@ export class DshAcpSession implements HarnessSession {
   private metricsDirty = false;
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
+  private commands?: readonly HarnessNativeCommand[];
 
   constructor(
     private readonly connection: DshAcpConnection,
@@ -72,7 +73,9 @@ export class DshAcpSession implements HarnessSession {
     configOptions: unknown,
     configuredMcpServers: ReadonlySet<string> = new Set(),
     initialUsage?: AcpUsageUpdate,
+    initialCommands?: readonly HarnessNativeCommand[],
   ) {
+    this.commands = initialCommands;
     this.updateModel(configOptions);
     if (initialUsage) {
       if (initialUsage.contextWindowTokens !== undefined) this.nativeContextWindow = initialUsage.contextWindowTokens;
@@ -82,6 +85,12 @@ export class DshAcpSession implements HarnessSession {
       if (params.sessionId !== this.nativeSessionId) return;
       const update = asRecord(params.update);
       if (!update) return;
+      const commands = acpCommandsUpdate(update);
+      if (commands) {
+        this.commands = commands;
+        this.emit({ type: "commands", commands });
+        return;
+      }
       if (update.sessionUpdate === "config_option_update") this.updateModel(update.configOptions);
       if (update.sessionUpdate === "usage_update") {
         const extracted = extractAcpUsageUpdate(update);
@@ -200,7 +209,8 @@ export class DshAcpSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     const state = this.closing || this.connection.peer.isClosed ? "exited" : this.activeTurn ? "running" : "idle";
-    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}) };
+    return { state, nativeSessionId: this.nativeSessionId, ...(this.lastMetrics && { metrics: this.lastMetrics }),
+      ...(this.commands && { availableCommands: this.commands }) };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {

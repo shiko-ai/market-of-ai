@@ -8,7 +8,7 @@ type LinkRequest = { kind: "qr" } | { kind: "code"; phoneNumber: string };
 interface ConnectionHooks {
   enabled(): boolean;
   changed(): void;
-  linked(jid: string, signal: AbortSignal): Promise<void>;
+  connected(jid: string, linking: boolean, signal: AbortSignal): Promise<void>;
   message(message: WhatsAppMessage, signal: AbortSignal): Promise<void>;
 }
 
@@ -28,6 +28,7 @@ const QR_TIMEOUT_MS = 30_000;
 
 export class WhatsAppConnection {
   accountJid?: string;
+  private linkedJid?: string;
   state: ChannelConnectionState = "stopped";
   lastError?: string;
   linkChallenge: LinkChallengeState | null = null;
@@ -48,8 +49,15 @@ export class WhatsAppConnection {
     return this.deliveries.signal;
   }
 
+  get hasLinkedAccount() { return this.linkedJid !== undefined; }
+
+  restoreAccount(jid?: string) {
+    this.linkedJid = jid;
+    this.accountJid = jid ? normalizeWhatsAppJid(jid) ?? undefined : undefined;
+  }
+
   resume(): void {
-    if (this.hooks.enabled() && this.accountJid && !this.attempt && !this.retryTimer && !this.disposed) {
+    if (this.hooks.enabled() && this.hasLinkedAccount && !this.attempt && !this.retryTimer && !this.disposed) {
       this.open();
     }
   }
@@ -65,7 +73,7 @@ export class WhatsAppConnection {
       const session = await abortable(attempt.session, active);
       if (request.kind === "qr") return await abortable(attempt.firstQr, active);
       const pairingCode = await abortable(session.requestPairingCode(request.phoneNumber), signal);
-      if (this.state === "connected" || this.accountJid) return;
+      if (this.state === "connected" || this.hasLinkedAccount) return;
       this.linkChallenge = { ...request, pairingCode, updatedAt: new Date().toISOString() };
       this.hooks.changed();
     } catch (error) {
@@ -82,9 +90,10 @@ export class WhatsAppConnection {
     test: boolean, signal: AbortSignal, use: (session: WhatsAppSession, signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
     signal.throwIfAborted();
-    const attempt = this.attempt ?? (test && this.accountJid && !this.hooks.enabled()
+    const attempt = this.attempt ?? (test && this.hasLinkedAccount && !this.hooks.enabled()
       ? this.open({ temporary: true }) : undefined);
-    if (!attempt || (!test && this.state !== "connected")) throw unavailable("WhatsApp 尚未连接。");
+    if (!attempt || (!test && this.state !== "connected"))
+      throw unavailable("WhatsApp 尚未连接。", { deliveryUncertain: false });
     const active = AbortSignal.any([signal, attempt.controller.signal]);
     try {
       const session = await abortable(attempt.session, active);
@@ -108,7 +117,7 @@ export class WhatsAppConnection {
     this.retryTimer = undefined;
     this.retryMs = INITIAL_RETRY_MS;
     const attempt = this.detach();
-    if (logout) this.accountJid = undefined;
+    if (logout) this.restoreAccount();
     this.update("stopped");
     return this.close(attempt, logout);
   }
@@ -141,7 +150,7 @@ export class WhatsAppConnection {
           if (signal.aborted) return;
           const jid = normalizeWhatsAppJid(account);
           if (!jid) { void this.disconnected(attempt, "invalidAuth"); return; }
-          this.accountJid = jid;
+          this.restoreAccount(jid);
           this.linkChallenge = null;
           this.retryMs = INITIAL_RETRY_MS;
           attempt.resolveQr();
@@ -149,32 +158,28 @@ export class WhatsAppConnection {
             ready();
             return;
           }
-          if (attempt.linking) {
+          void this.hooks.connected(jid, attempt.linking === true, signal).then(() => {
+            if (signal.aborted || this.attempt !== attempt) return;
             attempt.linking = false;
-            void this.hooks.linked(jid, signal).then(() => {
-              if (signal.aborted || this.attempt !== attempt) return;
-              if (!this.hooks.enabled()) {
-                void this.stop();
-                return;
-              }
-              this.update("connected");
-              ready();
-            }).catch(() => {
-              if (signal.aborted || this.attempt !== attempt) return;
-              this.detach();
-              void this.close(attempt);
-              this.update("error", "WhatsApp 设备关联已完成，但保存启用状态失败。");
-            });
-            return;
-          }
-          this.update("connected");
-          ready();
-          if (!this.hooks.enabled()) setImmediate(() => {
-            if (!signal.aborted && !this.hooks.enabled()) void this.stop();
+            if (!this.hooks.enabled()) {
+              void this.stop();
+              return;
+            }
+            this.update("connected");
+            ready();
+          }).catch(() => {
+            if (signal.aborted || this.attempt !== attempt) return;
+            this.detach();
+            void this.close(attempt);
+            this.update("error", "WhatsApp 已关联，但保存账号绑定失败。");
           });
         },
         onDisconnected: (reason, detail) => { void this.disconnected(attempt, reason, detail); },
-        onMessage: (message) => temporary || signal.aborted ? Promise.resolve() : this.hooks.message(message, signal),
+        onMessage: async message => {
+          if (temporary || signal.aborted) return;
+          await abortable(attempt.ready, signal);
+          if (!signal.aborted) await this.hooks.message(message, signal);
+        },
       }, signal)),
     };
     this.attempt = attempt;
@@ -197,16 +202,16 @@ export class WhatsAppConnection {
   private disconnected(attempt: Attempt, reason: DisconnectReason, detail?: DisconnectDetail): Promise<void> {
     if (this.attempt !== attempt) return Promise.resolve();
     const errorMessage = this.formatDisconnectError(reason, detail);
-    const shouldRetry = (this.hooks.enabled() && Boolean(this.accountJid)) || (Boolean(attempt.linking) && reason === "restart");
+    const shouldRetry = (this.hooks.enabled() && this.hasLinkedAccount) || (Boolean(attempt.linking) && reason === "restart");
     const abortReason = reason === "restricted" || reason === "loggedOut" || reason === "invalidAuth" || (!attempt.temporary && !shouldRetry)
       ? unavailable(errorMessage) : undefined;
     this.detach(abortReason);
     const closing = this.close(attempt);
     if (reason === "restricted") {
-      this.accountJid = undefined;
+      this.restoreAccount();
       this.update("error", errorMessage);
     } else if (reason === "loggedOut" || reason === "invalidAuth") {
-      this.accountJid = undefined;
+      this.restoreAccount();
       if (reason === "loggedOut") {
         void this.auth.clear().catch(() => this.update("stopped", "无法清除本机认证状态，请重试登出。"));
       }

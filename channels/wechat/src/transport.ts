@@ -1,6 +1,6 @@
 import type { ChannelFetch } from "@shiko-ai/channel-shared";
 import { randomBytes } from "node:crypto";
-import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import qrcodeGenerator = require("qrcode-generator");
 import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
 import type { WeChatQrStatus } from "./types.js";
@@ -26,11 +26,13 @@ export interface WeChatMessage {
   isGroup?: boolean;
   contextToken?: string;
   text?: string;
+  quotedText?: string;
   hasNonText?: boolean;
 }
 
 export interface WeChatUpdates {
   sessionExpired?: boolean;
+  longPollTimeout?: boolean;
   getUpdatesBuf?: string;
   messages?: WeChatMessage[];
 }
@@ -78,6 +80,7 @@ function messages(value: unknown): WeChatMessage[] {
     let externalMessageId = messageId(row.message_id) ?? messageId(row.msg_id) ?? messageId(row.seq);
     const items = Array.isArray(row.item_list) ? row.item_list : undefined;
     const texts: string[] = [];
+    let quotedText: string | undefined;
     let hasNonText = false;
     for (const entry of items ?? []) {
       const item = object(entry);
@@ -88,19 +91,34 @@ function messages(value: unknown): WeChatMessage[] {
       }
       const text = string(object(item.text_item)?.text);
       if (text) texts.push(text);
+      const quoted = object(object(item.ref_msg)?.message_item);
+      if (quoted?.type === 1) quotedText ??= string(object(quoted.text_item)?.text)?.trim() || undefined;
     }
     if (!externalMessageId) continue;
     result.push({
-      externalMessageId, fromUserId, text: items && texts.join("\n"), hasNonText,
+      externalMessageId, fromUserId, text: items && texts.join("\n"), hasNonText, ...(quotedText && { quotedText }),
       contextToken: string(row.context_token), isGroup: Boolean(row.group_id) || row.is_group === true,
     });
   }
   return result;
 }
 
-function checkResult(data: JsonObject): void {
+function checkResult(data: JsonObject, secrets: (string | undefined)[] = []): void {
   if ((data.ret !== undefined && data.ret !== 0) || (data.errcode !== undefined && data.errcode !== 0)) {
-    throw unavailable("微信 iLink 拒绝了请求，请稍后重试。");
+    const ret = typeof data.ret === "number" ? data.ret : undefined;
+    const errcode = typeof data.errcode === "number" ? data.errcode : undefined;
+    const errorText = string(data.errmsg) ?? "";
+    const tokenRejected = /(?:context[ _-]?token|上下文令牌)/i.test(errorText) && /(?:expired|invalid|失效|过期|无效)/i.test(errorText);
+    const reason = redactSecrets(errorText, secrets).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 180);
+    const codes = [ret === undefined ? "" : "ret=" + ret, errcode === undefined ? "" : "errcode=" + errcode].filter(Boolean).join("，");
+    const details = { ret, errcode, deliveryUncertain: false };
+    if (ret === -14 || errcode === -14)
+      throw failedPrecondition("微信登录会话已失效（-14），请重新扫码。", { ...details, code: "WECHAT_SESSION_EXPIRED" });
+    if (tokenRejected) {
+      const message = "微信回推上下文已失效" + (codes ? "（" + codes + "）" : "") + "，请从同一私聊再发一条消息。";
+      throw failedPrecondition(message, { ...details, code: "WECHAT_CONTEXT_TOKEN_REJECTED" });
+    }
+    throw unavailable("微信 iLink 拒绝了请求" + (codes ? "（" + codes + "）" : "") + (reason ? " · " + reason : "。"), details);
   }
 }
 
@@ -170,9 +188,13 @@ export class HttpWeChatTransport implements WeChatTransport {
   async getUpdates(baseUrl: string, botToken: string, getUpdatesBuf: string, signal: AbortSignal): Promise<WeChatUpdates> {
     const data = await this.request(baseUrl, "getupdates", signal, {
       botToken, body: { get_updates_buf: getUpdatesBuf, base_info: BASE_INFO }, timeout: LONG_POLL_TIMEOUT,
+    }).catch((error: unknown) => {
+      if (isVortexError(error) && error.details?.longPollTimeout === true) return undefined;
+      throw error;
     });
+    if (!data) return { longPollTimeout: true };
     if (data.ret === -14 || data.errcode === -14) return { sessionExpired: true };
-    checkResult(data);
+    checkResult(data, [botToken]);
     return { getUpdatesBuf: string(data.get_updates_buf) || undefined, messages: messages(data.msgs) };
   }
 
@@ -185,7 +207,7 @@ export class HttpWeChatTransport implements WeChatTransport {
       },
       base_info: BASE_INFO,
     } });
-    checkResult(data);
+    checkResult(data, [botToken, message.contextToken]);
     return messageId(data.message_id) ?? messageId(data.msg_id) ?? message.clientId;
   }
 
@@ -198,12 +220,16 @@ export class HttpWeChatTransport implements WeChatTransport {
     };
     if (botToken) headers.Authorization = `Bearer ${botToken}`;
     if (body) headers["Content-Type"] = "application/json";
+    const deadline = AbortSignal.timeout(timeout);
+    const delivery = path === "sendmessage";
     try {
       const response = await this.requestFetch(`${baseUrl}/ilink/bot/${path}`, {
         method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]), redirect: "error",
+        signal: AbortSignal.any([signal, deadline]), redirect: "error",
       });
-      if (!response.ok) throw unavailable(`微信 iLink 请求失败（HTTP ${response.status}）。`);
+      if (!response.ok) throw unavailable(`微信 iLink 请求失败（HTTP ${response.status}）。`, {
+        httpStatus: response.status, ...(delivery && { deliveryUncertain: response.status >= 500 }),
+      });
       const data = object(JSON.parse(await response.text(), (key, value, context?: { source: string }) => {
         if ((key === "message_id" || key === "msg_id" || key === "seq") && typeof value === "number"
           && !Number.isSafeInteger(value) && context && /^\d+$/.test(context.source)) return context.source;
@@ -213,7 +239,9 @@ export class HttpWeChatTransport implements WeChatTransport {
     } catch (error) {
       signal.throwIfAborted();
       if (isVortexError(error)) throw error;
+      if (path === "getupdates" && deadline.aborted)
+        throw unavailable("微信长轮询已续询。", { longPollTimeout: true });
     }
-    throw unavailable("微信 iLink 请求暂时不可用。");
+    throw unavailable("微信 iLink 请求暂时不可用。", delivery ? { deliveryUncertain: true } : undefined);
   }
 }

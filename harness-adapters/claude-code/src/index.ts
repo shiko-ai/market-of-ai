@@ -37,6 +37,7 @@ import { readUsage } from "./usage.js";
 export { CLAUDE_TARGET_ID };
 
 const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,

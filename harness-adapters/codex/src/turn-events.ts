@@ -103,6 +103,9 @@ export function handleTurnNotification(
     if (method === "item/completed" && item?.type === "agentMessage" && typeof item.text === "string" && pending) {
       if (!pending.text) pending.text = item.text;
     }
+    if (method === "item/completed" && item?.type === "exitedReviewMode" && typeof item.review === "string" && pending) {
+      if (!pending.text) pending.text = item.review;
+    }
     return;
   }
 

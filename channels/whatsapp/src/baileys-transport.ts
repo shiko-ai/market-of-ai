@@ -144,13 +144,17 @@ export class BaileysTransport implements WhatsAppTransport {
     const ready = new Promise<void>((resolve) => { connected = resolve; });
     let incoming = abortable(ready, signal).catch(() => undefined);
     let saved = Promise.resolve();
+    let ownPhoneJid: string | null = null;
+    const resolveJid = async (jid: string, alternate?: string | null) =>
+      phoneJid(jid) ?? phoneJid(alternate) ??
+      (isLidUser(jid) ? phoneJid(await socket.signalRepository.lidMapping.getPNForLID(jid)) : null);
     const pendingAcks = new Map<string, { resolve(): void; reject(error: Error): void }>();
     const settleAck = (id: string | null | undefined, rejected: boolean) => {
       if (!id) return;
       const pending = pendingAcks.get(id);
       if (!pending) return;
       pendingAcks.delete(id);
-      if (rejected) pending.reject(unavailable("WhatsApp 服务端拒绝发送消息。"));
+      if (rejected) pending.reject(unavailable("WhatsApp 服务端拒绝发送消息。", { deliveryUncertain: false }));
       else pending.resolve();
     };
     const closeAcks = () => {
@@ -177,17 +181,20 @@ export class BaileysTransport implements WhatsAppTransport {
         events.onQr(qr, qrMatrix(qr));
       }
       if (connection === "open") {
-        const jid = phoneJid(socket.user?.id);
-        if (!jid) {
-          events.onDisconnected("invalidAuth");
-          return;
-        }
-        state.creds.registered = true;
-        saved = state.saveCreds().then(() => {
+        const linkedJid = socket.user?.id;
+        saved = (async () => {
+          ownPhoneJid = linkedJid ? await resolveJid(linkedJid) : null;
           if (signal.aborted) return;
-          events.onConnected(jid);
+          if (!ownPhoneJid) {
+            events.onDisconnected("invalidAuth");
+            return;
+          }
+          state.creds.registered = true;
+          await state.saveCreds();
+          if (signal.aborted) return;
+          events.onConnected(ownPhoneJid);
           connected();
-        }).catch(authError);
+        })().catch(authError);
       }
       if (connection === "close") {
         const err = lastDisconnect?.error as { output?: { statusCode?: number; payload?: { message?: string } }; message?: string } | undefined;
@@ -207,16 +214,13 @@ export class BaileysTransport implements WhatsAppTransport {
       }
     });
 
-    const resolveJid = async (jid: string, alternate?: string | null) =>
-      phoneJid(jid) ?? phoneJid(alternate) ??
-      (isLidUser(jid) ? phoneJid(await socket.signalRepository.lidMapping.getPNForLID(jid)) : null);
     const forward = async ({ key, message, pushName }: WAMessage) => {
       const remote = key.remoteJid;
       if (signal.aborted || !remote || (!isPnUser(remote) && !isLidUser(remote)) || !key.id) return;
       const content = normalizeMessageContent(message);
       if (!content || !Object.entries(content).some(([field, value]) => value != null && !CONTROL_FIELDS.has(field))) return;
       const chatJid = await resolveJid(remote, key.remoteJidAlt);
-      const senderJid = key.fromMe ? phoneJid(socket.user?.id)
+      const senderJid = key.fromMe ? ownPhoneJid
         : key.participant ? await resolveJid(key.participant, key.participantAlt) : chatJid;
       if (signal.aborted || !chatJid || !senderJid) return;
       await events.onMessage({

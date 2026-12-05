@@ -57,7 +57,8 @@
       "subscriptionOAuth": false,
       "supportedModelProtocols": [
         "anthropic-messages"
-      ]
+      ],
+      "dynamicCommands": true
     },
     "cliVersionRange": ">=2.0.0",
     "loginSharing": "link"
