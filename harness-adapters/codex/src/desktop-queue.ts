@@ -1,4 +1,4 @@
-import { codexTurnMessages } from "./history.js";
+import { codexHistoryHome, codexTurnMessages, codexTurnModels } from "./history.js";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { unavailable, type HarnessLaunchPlan, type HarnessTurnEvent, type HarnessTurnResult } from "@vortex-of-ai/ai-law-contracts";
@@ -108,12 +108,17 @@ export async function readQueuedTurn(
       : interrupted
         ? "Turn interrupted."
         : errDetail ?? "Codex turn failed.";
+    const turnId = asString(matched.id);
+    const models = complete && turnId ? await codexTurnModels(codexHistoryHome({ env: launch.env }),
+      asRecord(raw?.thread)?.path, nativeSessionId) : undefined;
+    const observedModel = turnId ? models?.final.get(turnId) : undefined;
     const result: HarnessTurnResult = {
       messageId,
       nativeSessionId: nativeSessionId,
       accepted: true,
       complete,
       ...(replyText ? { text: replyText } : {}),
+      ...(observedModel ? { observedModel } : {}),
       ...(errorMessage ? { error: errorMessage } : {}),
     };
     return { result, interrupted };

@@ -5,6 +5,8 @@ import type { HarnessEnvironmentSpec, HarnessHistoryOptions, HarnessHistoryResul
 import { isPathWithin, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 
+import { readCodexTurnModels } from "./turn-models.js";
+
 function configuredHome(environment?: HarnessEnvironmentSpec) {
   return environment?.configDir ?? environment?.homeDir ?? environment?.env?.CODEX_HOME;
 }
@@ -47,10 +49,15 @@ export function codexTool(item: Record<string, unknown>): ToolPart | undefined {
     };
   }
 }
-export function threadMessages(source: unknown): HarnessMessage[] {
+export function threadMessages(source: unknown, models?: ReadonlyMap<string, string>): HarnessMessage[] {
   const turns = record(record(source)?.thread)?.turns;
   if (!Array.isArray(turns)) return [];
-  return turns.flatMap(codexTurnMessages);
+  return turns.flatMap(codexTurnMessages).map(message => withObservedModel(message, models));
+}
+
+function withObservedModel(message: HarnessMessage, models?: ReadonlyMap<string, string>): HarnessMessage {
+  const observedModel = message.role === "assistant" && models?.get(message.id);
+  return observedModel ? { ...message, observedModel } : message;
 }
 
 export function codexTurnMessages(turn: unknown, turnIndex = 0): HarnessMessage[] {
@@ -174,9 +181,23 @@ export async function findCodexRolloutFile(home: string, nativeSessionId: string
   return find(join(home, "sessions"));
 }
 
+export async function codexTurnModels(home: string, path: unknown, threadId: string, start = 0) {
+  if (!path) {
+    try {
+      const suffix = "-" + checkNativeSessionId(threadId) + ".jsonl";
+      const candidates = await rollouts(join(home, "sessions"), suffix);
+      if (candidates.length === 1) path = candidates[0];
+    } catch {
+      // Native history is optional, including for sessions that cannot be rediscovered.
+    }
+  }
+  return readCodexTurnModels(home, path, threadId, start);
+}
+
 export async function readCodexRollout(home: string, nativeSessionId: string, options: HarnessHistoryOptions) {
   const file = (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0];
   if (!file) return pageHistory([], options);
+  const models = await readCodexTurnModels(home, file, nativeSessionId);
   const fd = await open(file, "r");
   const { limit } = options;
   const beforeOffset = codexRolloutOffset(options.beforeId);
@@ -186,7 +207,7 @@ export async function readCodexRollout(home: string, nativeSessionId: string, op
     const { size } = await fd.stat();
     for (let end = Math.min(beforeOffset ?? size, size); end > 0;) {
       const { lines, previousEnd } = await readJsonlWindow(fd, end, 8 * 1024 * 1024);
-      const messages = rolloutMessages(lines);
+      const messages = rolloutMessages(lines).map(message => withObservedModel(message, models.items));
       const cursor = beforeId === undefined ? messages.length : messages.findIndex(({ id }) => id === beforeId);
       if (cursor >= 0) {
         beforeId = undefined;
