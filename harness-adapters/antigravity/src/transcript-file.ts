@@ -276,8 +276,13 @@ export async function readTranscriptCwd(file: string) {
 }
 
 export type TranscriptTurnState = "waiting" | "matched" | "ended" | "unconfirmed";
-export type TranscriptTurnScope = { payload: string; inputSeen: boolean };
+export type AntigravityTurnInput = "USER_INPUT" | "SYSTEM_MESSAGE";
+export type TranscriptTurnScope = { input: AntigravityTurnInput; payload: string; inputSeen: boolean };
 export type TranscriptRange = { content: string; size: number; truncated: boolean; start?: number; turnState?: TranscriptTurnState };
+
+export function isAntigravityTurnInput(type: unknown): type is AntigravityTurnInput {
+  return type === "USER_INPUT" || type === "SYSTEM_MESSAGE";
+}
 
 function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to: number; turnState: TranscriptTurnState } {
   const unconfirmed = { from: 0, to: 0, turnState: "unconfirmed" } as const;
@@ -291,22 +296,21 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
     if (!line.trim()) continue;
     const row = parseRow(line);
     if (!row) return unconfirmed;
-    const text = antigravitySubmittedText(row)
-      ?? (row.role === "user" ? (string(row.content) ?? string(row.text) ?? "").trim() : undefined);
+    const submitted = antigravitySubmittedText(row);
+    const text = submitted ?? (row.role === "user" ? (string(row.content) ?? string(row.text) ?? "").trim() : undefined);
     if (text === undefined) {
       if (row.type === "SYSTEM_MESSAGE" && /(?:^|\n)\[Message\]/.test(string(row.content) ?? string(row.text) ?? "")) return unconfirmed;
       if (matched && row.type === "PLANNER_RESPONSE") lastPlanner = row;
       continue;
     }
-    const sameInput = matchesTranscriptPayload(text, scope.payload);
     if (matched) {
       const completedReply = lastPlanner?.status === "DONE"
         && (string(lastPlanner.content) ?? string(lastPlanner.text))?.trim()
         && (lastPlanner.tool_calls === undefined || (Array.isArray(lastPlanner.tool_calls) && !lastPlanner.tool_calls.length));
-      if (sameInput || (!scope.inputSeen && !completedReply)) return unconfirmed;
+      if (text === scope.payload || (!scope.inputSeen && !completedReply)) return unconfirmed;
       return { from, to: start, turnState: "ended" };
     }
-    if (!sameInput) return unconfirmed;
+    if (row.type !== scope.input || submitted !== scope.payload) return unconfirmed;
     from = position;
     matched = true;
   }

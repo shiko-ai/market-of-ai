@@ -24,9 +24,8 @@ import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
   extractAntigravityMetrics, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
-  readTranscriptHistory, transcriptFile, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
+  readTranscriptHistory, transcriptFile, type AntigravityTurnInput, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
-import type { AntigravityTurnInput } from "./turn-evidence.js";
 
 const METRICS_THROTTLE_MS = 500;
 
@@ -111,7 +110,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     const result = await this.host.callBridge<TranscriptRange & { full?: boolean }>(
       "conversation.transcript",
       { conversationId, dataDir: this.transcriptDir, offset, full: cursor.full,
-        ...(scope && { turnPayload: scope.payload, turnInputSeen: scope.inputSeen }) },
+        ...(scope && { turnInput: scope.input, turnPayload: scope.payload, turnInputSeen: scope.inputSeen }) },
       timeoutMs,
     );
     cursor.full ??= result.full;
@@ -289,7 +288,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         await delay(this.pollIntervalMs);
         if (this.closed) break;
         const rs = await this.runState(conversationId);
-        const live = await this.readTranscript(conversationId, streamOffset, cursor, { scope: { payload, inputSeen } }).catch(() => undefined);
+        const live = await this.readTranscript(conversationId, streamOffset, cursor, { scope: { input, payload, inputSeen } }).catch(() => undefined);
         if (live?.turnState === "unconfirmed" || (live?.content && !live.turnState)) break;
         if (live?.turnState === "matched") inputSeen = true;
         reachedNextInput ||= live?.turnState === "ended";
@@ -314,7 +313,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (rs === "RUN_STATE_IDLE" || reachedNextInput) {
           idleSince ??= Date.now();
           const appended = await this.readTranscript(conversationId, beforeOffset, cursor, {
-            scope: { payload, inputSeen: false },
+            scope: { input, payload, inputSeen: false },
           }).catch(() => undefined);
           if (appended?.turnState === "unconfirmed") break;
           if (appended?.turnState === "matched" || appended?.turnState === "ended") {

@@ -14,7 +14,8 @@ import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityDesktopAdapter } from "./index.js";
 import { AntigravityDesktopSession } from "./session.js";
-import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile,
+  type AntigravityTurnInput } from "./transcript-file.js";
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 
 const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
@@ -24,10 +25,12 @@ test("Antigravity scopes a transcript before compacting and clears context on a 
   const own = { type: "PLANNER_RESPONSE", status: "DONE", input_tokens: 3, cache_read_tokens: 0, content: "own answer" };
   const input = (text: string) => ({ type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${text}\n</SYSTEM_MESSAGE>` });
   await writeFile(file, jsonl([input("mine"), own, input("later"), { ...own, content: "foreign ".repeat(300_000) }]));
-  const scope = { payload: "mine", inputSeen: false };
+  const scope = { input: "SYSTEM_MESSAGE" as const, payload: "mine", inputSeen: false };
   const confirmed = await readTranscriptRange(file, 0, false, scope);
   assert.deepEqual([confirmed.turnState, confirmed.content], ["ended", jsonl([own])]);
   assert.equal(extractAntigravityMetrics(confirmed.content)?.contextUsedTokens, 3);
+  const wrong = await readTranscriptRange(file, 0, false, { ...scope, input: "USER_INPUT" });
+  assert.deepEqual([wrong.turnState, wrong.content], ["unconfirmed", ""]);
   await writeFile(file, jsonl([input("mine"), own, { ...own, cache_read_tokens: undefined }]));
   const missing = await readTranscriptRange(file, 0, false, scope);
   assert.equal(extractAntigravityMetrics(missing.content)?.contextUsedTokens, undefined);
@@ -136,7 +139,8 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
 const steer = args[3] === "keep going";
-fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "USER_INPUT", content: args[3] },
+fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "SYSTEM_MESSAGE",
+  content: "<SYSTEM_MESSAGE>\\n[Message] source=test content=" + args[3] + "\\n</SYSTEM_MESSAGE>" },
   { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
 if (steer) fs.writeFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "PLANNER_RESPONSE", content: "late full log" }) + "\\n");`, { mode: 0o755 });
   await adapter.bridge.start();
@@ -265,12 +269,12 @@ test("Antigravity warns once when ask_question stalls and cleans up on completio
   t.after(() => rm(dir, { recursive: true, force: true }));
   let content = "", runState = "RUN_STATE_RUNNING";
   const host = { connected: true, registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
-    async callBridge(method: string, params: { offset: number; turnPayload: string; turnInputSeen: boolean }) {
+    async callBridge(method: string, params: { offset: number; turnInput: AntigravityTurnInput; turnPayload: string; turnInputSeen: boolean }) {
       if (method === "conversation.create") return { conversationId: "c1" };
       if (method === "conversation.get") return { state: { runState } };
       if (method === "conversation.turnEvidence") return {};
       await writeFile(file, content);
-      return readTranscriptRange(file, params.offset, false, { payload: params.turnPayload, inputSeen: params.turnInputSeen });
+      return readTranscriptRange(file, params.offset, false, { input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen });
     },
   } as never;
   const session = new AntigravityDesktopSession(host, null, undefined, undefined, 10, undefined, undefined, 30);

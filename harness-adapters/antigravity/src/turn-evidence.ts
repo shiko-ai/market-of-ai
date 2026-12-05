@@ -6,7 +6,7 @@ import type { HarnessTurnResult, HarnessTurnToolCall, HarnessTurnUsage } from "@
 import { isPathWithin, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityDataDir } from "./location.js";
-import { antigravitySubmittedText, parseRow } from "./transcript-file.js";
+import { antigravitySubmittedText, parseRow, type AntigravityTurnInput } from "./transcript-file.js";
 import { isUniqueUnlinkedResult, plannerToolCalls, takeGenericToolResult, type PendingToolCall } from "./transcript-tools.js";
 
 const MAX_NATIVE_BYTES = 32 * 1024 * 1024;
@@ -19,7 +19,6 @@ type Cursor = {
   offset: number; lastStep: number; prefixOffset: number; prefixDigest: string;
   device: number; inode: number; lines?: number;
 };
-export type AntigravityTurnInput = "USER_INPUT" | "SYSTEM_MESSAGE";
 
 function integer(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
