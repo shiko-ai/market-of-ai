@@ -325,10 +325,14 @@ export async function readClaudeHistory(configDir: string, nativeSessionId: stri
       }
       const parts = extractParts(body?.content);
       for (const part of parts) if (part.type === "tool" && part.callId) tools.set(part.callId, part);
-      if (parts.length) messages.push({
-        id: asString(entry.uuid) ?? asString(body?.id) ?? `line-${index}`, role: entry.type, parts,
-        createdAt: asString(entry.timestamp) ?? undefined, modelId: asString(body?.model) ?? undefined,
-      });
+      if (parts.length) {
+        const modelId = asString(body?.model) ?? undefined;
+        messages.push({
+          id: asString(entry.uuid) ?? asString(body?.id) ?? `line-${index}`, role: entry.type, parts,
+          createdAt: asString(entry.timestamp) ?? undefined, modelId,
+          ...(entry.type === "assistant" && modelId ? { observedModel: modelId } : {}),
+        });
+      }
     }
   }
   return pageHistory(messages, options);

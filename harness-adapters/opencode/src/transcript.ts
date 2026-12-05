@@ -64,10 +64,12 @@ export function mapOpenCodeMessages(raw: unknown): HarnessMessage[] {
     if (!info) return [];
     const role = info.role === "user" || info.role === "assistant" ? info.role : "system";
     const created = asRecord(info.time)?.created;
+    const modelId = asString(info.modelID) ?? undefined;
     return [{
       id: asString(info.id) ?? `message-${index}`, role,
       createdAt: typeof created === "number" ? new Date(created).toISOString() : undefined,
-      modelId: asString(info.modelID) ?? undefined,
+      modelId,
+      ...(role === "assistant" && modelId ? { observedModel: modelId } : {}),
       parts: mapOpenCodeParts(record?.parts),
     }];
   });

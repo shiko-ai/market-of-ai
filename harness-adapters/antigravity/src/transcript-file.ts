@@ -95,7 +95,11 @@ function transcriptMessage(row: Record<string, unknown>, id: string, pending?: P
     part = { type: "text", text: content.trim() };
   } else return undefined;
   if (part.type === "tool" || part.text) parts.push(part);
-  return parts.length ? { id, role, ...(createdAt ? { createdAt } : {}), ...(modelId ? { modelId } : {}), parts } : undefined;
+  return parts.length ? {
+    id, role, ...(createdAt ? { createdAt } : {}),
+    ...(modelId ? { modelId, ...(role === "assistant" ? { observedModel: modelId } : {}) } : {}),
+    parts,
+  } : undefined;
 }
 
 function* transcriptRows(raw: string, start: number) {

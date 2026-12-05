@@ -93,7 +93,7 @@ test("Claude isolates login and extensions and incrementally reads usage without
   await share(harnessDir, false);
   assert.deepEqual([await readText(join(harnessDir, "settings.json")), await readlink(join(harnessDir, "commands"))],
     ['{"independent":true}', "../team-commands"]);
-  for (const [key, value] of Object.entries({ CLAUDE_CONFIG_DIR: nativeDir, SHIKO_NATIVE_CLAUDE_DIR: projects })) {
+  for (const [key, value] of Object.entries({ HOME: cwd, CLAUDE_CONFIG_DIR: nativeDir, SHIKO_NATIVE_CLAUDE_DIR: projects })) {
     const previous = process.env[key];
     process.env[key] = value;
     t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
@@ -164,8 +164,8 @@ read(msg => {
   const events: HarnessTurnEvent[] = [];
   session.onEvent(event => events.push(event));
   const turn = await session.send("hello", { messageId: "prompt" });
-  assert.deepEqual([turn.complete, turn.servedModel, events.filter(e => e.type === "text-delta").map(e => e.delta).join("")],
-    [true, "sample-model", turn.text]);
+  assert.deepEqual([turn.complete, turn.servedModel, turn.observedModel, events.filter(e => e.type === "text-delta").map(e => e.delta).join("")],
+    [true, "sample-model", "sample-model", turn.text]);
   assert.ok(events.some(e => e.type === "tool-update" && e.callId === "read" && e.status === "completed"));
   assert.match(events.find(e => e.type === "notice")?.text ?? "", /Write.*Read-only/);
   const { mcpPath, ...artifact } = JSON.parse(turn.text ?? ""), folder = dirname(mcpPath);

@@ -647,7 +647,9 @@ export class ClaudeStreamSession implements HarnessSession {
     const isError = msg.is_error === true || (subtype !== null && subtype !== "success");
     const resultText = typeof msg.result === "string" ? msg.result.trim() : "";
     const text = (settledTurn?.text || followUpBuffer?.text) || resultText;
-    const servedModel = settledTurn?.servedModel ?? followUpBuffer?.servedModel ?? this.servedModel;
+    const turnModel = settledTurn?.servedModel ?? followUpBuffer?.servedModel;
+    const servedModel = turnModel ?? this.servedModel;
+    const observedModel = !isError ? turnModel : undefined;
     const errorText = !isError ? undefined
       : asString(msg.terminal_reason)?.startsWith("aborted_") ? "Turn interrupted."
       : resultText || subtype || "Claude Code turn failed.";
@@ -719,6 +721,7 @@ export class ClaudeStreamSession implements HarnessSession {
       complete: !isError,
       ...(text && !isError ? { text } : {}),
       ...(servedModel ? { servedModel } : {}),
+      ...(observedModel ? { observedModel } : {}),
       ...(errorText ? { error: errorText } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
     };
     if (errorText) this.emit({ type: "turn-failed", messageId, error: errorText });

@@ -464,6 +464,7 @@ export class OpenCodeHttpSession implements HarnessSession {
         ...(failure ? {error:failure} : {}),
         ...(replyText && info?.role === "assistant" ? { text: replyText } : {}),
         ...(servedModel ? { servedModel } : {}),
+        ...(!failure && info?.role === "assistant" && servedModel ? { observedModel: servedModel } : {}),
         ...(!failure && this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit(failure ? {type:"turn-failed",messageId,error:failure} : { type: "turn-completed", result });
