@@ -14,6 +14,14 @@ import { nativeCount, ZcodeTurnEvidence } from "./turn-evidence.js";
 const TURN_TIMEOUT_MS = 900_000;
 
 type Terminal = { payload: Record<string, unknown> } | { error: string };
+interface UnpairedCompletion {
+  requestId: string;
+  inputTokens: number;
+  model?: string;
+  usageEventId?: string;
+  metrics?: HarnessSessionMetrics;
+}
+
 interface ActiveTurn {
   messageId: string;
   inputId: string;
@@ -30,6 +38,7 @@ interface ActiveTurn {
   firstDeltaAt?: number;
   lastDeltaAt?: number;
   stepSnapshot?: Record<string, unknown>;
+  unpairedCompletion?: UnpairedCompletion;
   metrics?: HarnessSessionMetrics;
   stopping?: Promise<void>;
 }
@@ -51,6 +60,7 @@ export class ZcodeSession implements HarnessSession {
       const turn = this.activeTurn;
       if (!turn || turn.terminal || params.sessionId !== this.nativeSessionId) return;
       if (method === "session/event") this.handleSessionEvent(turn, params);
+      if (method === "v4/telemetry/event" && params.kind === "usage.delta") this.observeUsageDelta(turn, params);
       if (method === "state.updated" && params.scope === "session" && params.reason === "prompt_failed") {
         turn.failedRevision = nativeCount(params.revision);
         this.resolveStateFailure(turn);
@@ -89,7 +99,7 @@ export class ZcodeSession implements HarnessSession {
       if (turn.accepted) this.finishTurn(turn, turn.terminal);
       return;
     }
-    if (kind === "session.updated" && payload.querySource === "main_turn") this.observeStep(turn, payload);
+    if (kind === "session.updated" && payload.querySource === "main_turn") this.observeStep(turn, payload, eventId);
     if (kind === "model.streaming") {
       if (payload.kind === "text_delta" || payload.kind === "reasoning_delta") this.emitDelta(turn, payload);
       if (payload.kind === "tool_call" || payload.kind === "tool_input_start") this.emitTool(turn, payload);
@@ -104,20 +114,48 @@ export class ZcodeSession implements HarnessSession {
     }
   }
 
-  private observeStep(turn: ActiveTurn, payload: Record<string, unknown>) {
+  private observeUsageDelta(turn: ActiveTurn, params: Record<string, unknown>) {
+    const completion = turn.unpairedCompletion;
+    if (!completion || !turn.nativeTurnId || params.turnId !== turn.nativeTurnId || params.requestId !== completion.requestId
+        || nativeCount(params.inputTokens) !== completion.inputTokens
+        || (completion.model && params.modelId !== undefined && params.modelId !== completion.model)) return;
+    completion.usageEventId = asString(params.eventId) ?? undefined;
+  }
+
+  private observeStep(turn: ActiveTurn, payload: Record<string, unknown>, eventId: string | null) {
     if (turn.nativeQueryId && payload.queryId !== undefined && payload.queryId !== turn.nativeQueryId) return;
     if (payload.type === "model_request_started") {
       if (turn.evidence.startRequest(payload)) {
         turn.stepSnapshot = undefined;
+        turn.unpairedCompletion = undefined;
         turn.metrics = undefined;
       }
       return;
     }
     if (payload.type === "model_request_completed") {
-      turn.evidence.recordRequest(payload);
+      if (!turn.evidence.recordRequest(payload)) {
+        turn.stepSnapshot = undefined;
+        turn.metrics = undefined;
+        const requestId = asString(payload.requestId);
+        const inputTokens = nativeCount(asRecord(payload.usage)?.inputTokens);
+        turn.unpairedCompletion = requestId && inputTokens !== undefined
+          ? { requestId, inputTokens, model: asString(payload.modelId) ?? undefined }
+          : undefined;
+      }
       return;
     }
-    if (payload.type !== undefined || !turn.evidence.latestCompletion) return;
+    if (payload.type !== undefined) return;
+    const unpaired = turn.unpairedCompletion;
+    if (!turn.evidence.latestCompletion) {
+      // The usage delta and its context snapshot share a native event ID.
+      if (!unpaired || !eventId || eventId !== unpaired.usageEventId
+          || nativeCount(asRecord(payload.usage)?.inputTokens) !== unpaired.inputTokens) return;
+      unpaired.metrics = buildSessionMetrics({
+        model: unpaired.model,
+        contextUsedTokens: unpaired.inputTokens,
+        contextWindowTokens: nativeCount(payload.contextWindow),
+      });
+    }
     turn.stepSnapshot = payload;
     turn.metrics = this.stepMetrics(turn);
     if (turn.metrics) this.emit({ type: "metrics", messageId: turn.messageId, metrics: turn.metrics });
@@ -125,7 +163,7 @@ export class ZcodeSession implements HarnessSession {
 
   private stepMetrics(turn: ActiveTurn) {
     const step = turn.evidence.latestCompletion;
-    if (!step) return undefined;
+    if (!step) return turn.unpairedCompletion?.metrics;
     const snapshot = turn.stepSnapshot;
     const sample = asRecord(snapshot?.usage);
     const { inputTokens, outputTokens, totalTokens } = step.usage;

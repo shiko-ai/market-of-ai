@@ -57,11 +57,14 @@ export class ZcodeTurnEvidence {
     return true;
   }
 
-  recordRequest(payload: Record<string, unknown>) {
+  recordRequest(payload: Record<string, unknown>): boolean {
     const id = asString(payload.requestId);
     const started = id ? this.requests.get(id) : undefined;
     const spanId = asString(payload.spanId);
-    if (!started || started.conflicted || (started.spanId && spanId && started.spanId !== spanId)) return;
+    if (!started || started.conflicted || (started.spanId && spanId && started.spanId !== spanId)) {
+      this.latestRequest = undefined;
+      return false;
+    }
     const raw = asRecord(payload.usage);
     const model = asString(payload.modelId) ?? undefined;
     const previous = started.completed;
@@ -70,7 +73,7 @@ export class ZcodeTurnEvidence {
       for (const field of counterNames) {
         if (previous.usage[field] !== nativeCount(raw?.[counters[field]])) delete previous.usage[field];
       }
-      return;
+      return true;
     }
     const usage: CompletedRequest["usage"] = {};
     for (const field of counterNames) {
@@ -78,6 +81,7 @@ export class ZcodeTurnEvidence {
       if (value !== undefined) usage[field] = value;
     }
     started.completed = { model, usage };
+    return true;
   }
 
   recordTool(payload: Record<string, unknown>): ZcodeTool | undefined {
