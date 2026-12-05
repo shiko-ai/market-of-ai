@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
 import { buildClaudeEnv, prepareSessionArtifacts } from "./artifacts.js";
-import { extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory, restoreClaudeHistory } from "./transcript.js";
+import { claudeContextWindow, extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory, restoreClaudeHistory } from "./transcript.js";
 
 const readText = (path: string) => readFile(path, "utf8");
 const absent = (path: string) => assert.rejects(lstat(path), { code: "ENOENT" });
@@ -108,12 +108,15 @@ test("Claude isolates login and extensions and incrementally reads usage without
   const timestamp = new Date().toISOString(), archive = JSON.stringify({ type: "assistant", timestamp, cwd, message: { id: "reply", model: "sonnet",
     usage: { input_tokens: 10, output_tokens: 7, cache_read_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 2, ephemeral_1h_input_tokens: 3 },
       output_tokens_details: { thinking_tokens: 3 } } } }) + "\n";
-  await writeFile(path, archive);
-  const { scannedFiles: [file] } = await adapter.readUsage({ since: Date.parse(timestamp) });
+  await writeFile(path, archive + archive);
+  const { parserVersion, scannedFiles: [file] } = await adapter.readUsage({ since: Date.parse(timestamp) });
   assert.deepEqual(file.records, [{ id: "reply", ts: timestamp, model: "sonnet", workspacePath: cwd,
     freshInputTokens: 10, outputTokens: 7, reasoningTokens: 3, cacheReadTokens: 5, cacheWriteTokens: 5 }]);
-  const warm = await adapter.readUsage({ knownFiles: { [path]: { mtimeMs: file.mtimeMs, size: file.size } } });
-  assert.deepEqual([warm.presentFiles, warm.scannedFiles, await readText(path)], [[path], [], archive]);
+  const known = { mtimeMs: file.mtimeMs, size: file.size };
+  const warm = await adapter.readUsage({ knownFiles: { [path]: { ...known, parserVersion } } });
+  const previous = await adapter.readUsage({ knownFiles: { [path]: { ...known, parserVersion: 1 } } });
+  assert.deepEqual([warm.presentFiles, warm.scannedFiles, await readText(path)], [[path], [], archive + archive]);
+  assert.deepEqual(previous.scannedFiles[0]?.records, file.records);
 });
 
 test("Claude isolates MCP credentials, streams each update once, and reads the same transcript offline", { timeout: 8_000 }, async (t) => {
@@ -288,6 +291,6 @@ read((msg) => result([msg.uuid], { result: JSON.stringify({
 test("Claude usage extractors read cache creation tiers and native model context windows", () => {
   const u = extractClaudeUsage({ input_tokens: 1200, cache_read_input_tokens: 8000, cache_creation: { ephemeral_5m_input_tokens: 300, ephemeral_1h_input_tokens: 500 }, output_tokens: 250 });
   assert.deepEqual(u, { inputTokens: 1200, cacheReadTokens: 8000, cacheWriteTokens: 800, outputTokens: 250 });
-  const w = extractClaudeModelWindows({ modelUsage: { "claude-sonnet-4-6": { contextWindow: 1_000_000 }, "claude-haiku-4-5": { contextWindow: 200_000 } } });
-  assert.deepEqual([w.get("claude-sonnet-4-6"), w.get("claude-haiku-4-5")], [1_000_000, 200_000]);
+  const w = extractClaudeModelWindows({ modelUsage: { "claude-sonnet-4-6[1m]": { contextWindow: 1_000_000 }, "claude-haiku-4-5": { contextWindow: 200_000 } } });
+  assert.deepEqual([claudeContextWindow(w, "claude-sonnet-4-6"), w.get("claude-haiku-4-5")], [1_000_000, 200_000]);
 });
