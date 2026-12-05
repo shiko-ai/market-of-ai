@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/channel-line",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "LINE \u6e20\u9053 \u00b7 LINE Channel",
   "type": "module",
   "exports": {

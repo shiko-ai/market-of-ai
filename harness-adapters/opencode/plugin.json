@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.opencode",
   "name": "OpenCode CLI Adapter",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "description": "Harness adapter plugin for OpenCode CLI via loopback `opencode serve`.",
   "kind": "harness-adapter",
   "capabilities": [

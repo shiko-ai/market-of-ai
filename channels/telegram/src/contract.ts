@@ -17,7 +17,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.3.5",
+  version: "0.3.6",
   kind: "capability",
   description:
     "External Telegram Bot channel plugin with Vault credentials, private pairing allowlist, and async secretary routing.",

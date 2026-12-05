@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.codex",
   "name": "Codex (Desktop / CLI) Adapter",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Harness adapter plugin for OpenAI Codex CLI via `codex app-server`.",
   "kind": "harness-adapter",
   "capabilities": [
