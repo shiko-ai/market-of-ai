@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  invalidArgument,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
@@ -20,9 +21,10 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
-import { shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
+import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
-import { mapZcodeMessages, ZcodeSession } from "./session.js";
+import { ZcodeSession } from "./session.js";
+import { mapZcodeMessages } from "./transcript.js";
 import {
   asRecord,
   asString,
@@ -65,6 +67,32 @@ export function parseZcodeVersion(output: string): string | null {
 export function isSupportedZcodeVersion(version: string): boolean {
   const [major, minor] = version.split(".").map((n) => Number.parseInt(n, 10));
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 16);
+}
+
+function selectModel(result: Record<string, unknown> | null, { model, reasoningEffort }: HarnessSessionOptions) {
+  const requested = model?.trim();
+  const effort = reasoningEffort && reasoningEffort !== "default" ? reasoningEffort : undefined;
+  if (!requested && !effort) return undefined;
+  const settings = asRecord(asRecord(result?.settings)?.model);
+  const current = asRecord(settings?.current);
+  const choices = (Array.isArray(settings?.available) ? settings.available : []).flatMap((entry: unknown) => {
+    const row = asRecord(entry);
+    const ref = asRecord(row?.ref);
+    const providerId = asString(ref?.providerId);
+    const modelId = asString(ref?.modelId);
+    return providerId && modelId ? [{ providerId, modelId, reasoning: asRecord(row?.reasoning) }] : [];
+  });
+  const qualified = choices.filter(row => `${row.providerId}/${row.modelId}` === requested);
+  const matches = qualified.length ? qualified : choices.filter(row => requested
+    ? row.modelId === requested : row.modelId === current?.modelId && row.providerId === current?.providerId);
+  const picked = matches.length === 1 ? matches[0] : undefined;
+  if (!picked) throw invalidArgument("Select an available, unambiguous ZCode model.");
+  const levels = Array.isArray(picked.reasoning?.levels) ? picked.reasoning.levels : [];
+  if (effort && !levels.some((entry: unknown) => asRecord(entry)?.value === effort)) {
+    throw invalidArgument("The selected ZCode model does not support this reasoning level.");
+  }
+  const reasoningLevel = effort ?? asString(picked.reasoning?.defaultLevel);
+  return { providerId: picked.providerId, modelId: picked.modelId, ...(reasoningLevel && { options: { reasoningLevel } }) };
 }
 
 export class ZcodeAdapter implements HarnessAdapter {
@@ -131,6 +159,7 @@ export class ZcodeAdapter implements HarnessAdapter {
     const cwd = resolve(options.cwd);
     const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--cwd", cwd]);
     const env = zcodeEnv(options.entryPath, environment);
+    if (env.HOME !== homedir()) await prepareZcodeProfile(env.ZCODE_STORAGE_DIR);
     return { command, args, cwd, env };
   }
 
@@ -143,13 +172,7 @@ export class ZcodeAdapter implements HarnessAdapter {
       const res = asRecord(
         resume
           ? await client.call("session/resume", { sessionId: options.nativeSessionId!.trim(), workspace })
-          : await client.call("session/create", {
-              workspace,
-              mode: "yolo",
-              ...(options.reasoningEffort && options.reasoningEffort !== "default"
-                ? { thoughtLevel: options.reasoningEffort }
-                : {}),
-            }),
+          : await client.call("session/create", { workspace, mode: "yolo" }),
       );
       const sessionObj = asRecord(res?.session);
       const nativeSessionId = resume
@@ -162,7 +185,7 @@ export class ZcodeAdapter implements HarnessAdapter {
         sessionId: nativeSessionId,
         deliveryKind: "desktop-continuous",
       });
-      return new ZcodeSession(client, nativeSessionId);
+      return new ZcodeSession(client, nativeSessionId, selectModel(res, options));
     } catch (error) {
       await client.stop();
       throw error;
@@ -171,8 +194,8 @@ export class ZcodeAdapter implements HarnessAdapter {
 
   async listNativeSessions(options: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
     const cwd = resolve(options.cwd ?? homedir());
-    const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--cwd", cwd]);
-    const client = await connectZcodeAppServer({ command, args, cwd, env: zcodeEnv(options.entryPath, options.environment) }, 12_000);
+    const plan = await this.prepareLaunch({ ...options, cwd, action: "new" });
+    const client = await connectZcodeAppServer(plan, 12_000);
     try {
       const res = asRecord(await client.call("session/list", {
         ...(options.cwd ? { workspace: { workspacePath: cwd, workspaceKey: cwd } } : {}),
@@ -197,8 +220,8 @@ export class ZcodeAdapter implements HarnessAdapter {
 
   async readHistory(options: HarnessReadHistoryOptions) {
     const cwd = resolve(options.cwd ?? homedir());
-    const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--cwd", cwd]);
-    const client = await connectZcodeAppServer({ command, args, cwd, env: zcodeEnv(options.entryPath, options.environment) }, 12_000);
+    const plan = await this.prepareLaunch({ ...options, cwd, action: "resume" });
+    const client = await connectZcodeAppServer(plan, 12_000);
     try {
       await client.call("session/resume", {
         sessionId: options.nativeSessionId,

@@ -19,6 +19,7 @@ export class ZcodeProtocolClient {
     if (!child.stdout || !child.stdin) {
       throw unavailable("ZCode app-server did not open its stdio pipes.");
     }
+    child.stderr?.resume();
     this.rl = createInterface({ input: child.stdout });
     this.rl.on("line", (line) => this.handleLine(line));
     child.once("error", (err) => this.handleClose(err));
