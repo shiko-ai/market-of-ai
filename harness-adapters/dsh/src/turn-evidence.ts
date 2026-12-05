@@ -1,7 +1,7 @@
 import type { HarnessTurnResult, HarnessTurnToolCall, HarnessTurnUsage } from "@vortex-of-ai/ai-law-contracts";
 import { asRecord, asString } from "./shared.js";
 import type { DshLogEvent, DshPriorEvents } from "./turn-log.js";
-import { dshObservedModel, dshToolStatus } from "./transcript.js";
+import { dshObservedModel, dshStreamChunks, dshToolResult, dshToolStatus } from "./transcript.js";
 
 type RecordData = Record<string, unknown>;
 type Evidence = Pick<HarnessTurnResult, "observedModel" | "turnUsage" | "toolObservable" | "toolCalls">;
@@ -12,8 +12,6 @@ const nonnegativeInteger = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 const records = (value: unknown): RecordData[] =>
   Array.isArray(value) ? value.map(asRecord).filter((item): item is RecordData => item !== null) : [];
-const chunks = (step: Step, type: string): RecordData[] =>
-  records(step.stream.map(event => event.chunk)).filter(chunk => chunk.type === type);
 
 function completedSteps(events: DshLogEvent[], turn: number): Step[] | undefined {
   const steps: Step[] = [];
@@ -57,13 +55,7 @@ function messageIds(steps: Step[], prior: ReadonlySet<unknown>): string[] | unde
 }
 
 function observedModel(steps: Step[]): string | undefined {
-  const values = steps.map(step => {
-    const model = dshObservedModel(step.message);
-    const finish = chunks(step, "finish");
-    const replay = asRecord(asRecord(finish[0]?.replayState)?.response);
-    const streamed = asString(replay?.model);
-    return finish.length > 1 || (streamed && streamed !== model) ? undefined : model;
-  });
+  const values = steps.map(step => dshObservedModel(step.assistant.data));
   return values.every(value => value === values[0]) ? values[0] : undefined;
 }
 
@@ -78,7 +70,7 @@ function sum(values: Array<number | undefined>): number | undefined {
 
 function stepUsage(step: Step) {
   const stored = asRecord(step.assistant.data.usage);
-  const streamed = chunks(step, "usage");
+  const streamed = dshStreamChunks(step.stream, "usage");
   const wire = streamed.length === 1 ? asRecord(streamed[0].usage) : undefined;
   const agreed = (key: string) => {
     const value = nonnegativeInteger(stored?.[key]);
@@ -126,7 +118,7 @@ function turnUsage(steps: Step[], ids: string[], turn: number, updates: RecordDa
 }
 
 function nativeTools(step: Step, seen: Set<unknown>): HarnessTurnToolCall[] | undefined {
-  const finish = chunks(step, "finish");
+  const finish = dshStreamChunks(step.stream, "finish");
   const stop = finish.length === 1 && asString(asRecord(finish[0].reason)?.kind);
   if (!stop || step.message?.role !== "assistant" || !Array.isArray(step.message.content)) return;
   const content = records(step.message.content);
@@ -142,12 +134,11 @@ function nativeTools(step: Step, seen: Set<unknown>): HarnessTurnToolCall[] | un
     if (!id || !name || seen.has(id)) return;
     const [call, ...otherCalls] = calls.filter(event => event.data.callId === id);
     const [result, ...otherResults] = results.filter(event => asRecord(event.data.message)?.toolCallId === id);
-    const reply = asRecord(result?.data.message);
+    const reply = dshToolResult(result?.data.message);
     if (!call || !result || otherCalls.length || otherResults.length || call.data.name !== name ||
-        call.seq <= step.assistant.seq || result.seq <= call.seq || reply?.role !== "tool" ||
-        typeof reply.isError !== "boolean") return;
+        call.seq <= step.assistant.seq || result.seq <= call.seq || reply?.callId !== id) return;
     seen.add(id);
-    tools.push({ callId: id, name, status: reply.isError ? "error" : "completed", sourceLine: call.seq + 2, outputLine: result.seq + 2 });
+    tools.push({ callId: id, name, status: reply.status, sourceLine: call.seq + 2, outputLine: result.seq + 2 });
   }
   const names = new Map(tools.map(tool => [tool.callId, tool.name]));
   for (const batch of step.stream) {

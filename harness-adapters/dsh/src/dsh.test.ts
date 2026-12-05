@@ -10,6 +10,7 @@ import { listDshSessions, readDshHistory } from "./history.js";
 import { buildDshPatchEntries } from "./launch.js";
 import { completedDshTurn } from "./turn-evidence.js";
 import { readDshLogAppend, readDshLogBaseline } from "./turn-log.js";
+import { mapDshSessionEvents } from "./transcript.js";
 
 const version = "0.2.1-rc.2";
 async function temporary(t: TestContext) {
@@ -184,4 +185,25 @@ test("dsh only attributes a new closed v4 turn and treats usage and tool evidenc
   assert.equal(denied.toolObservable, undefined);
   assert.deepEqual(completedDshTurn(log, "another prompt", { usage: [], tools: [], permissionDenied: false }), {});
   assert.equal(await readDshLogAppend(options, await readDshLogBaseline(options)), undefined);
+});
+
+test("dsh history withholds a conflicting model and leaves unverified tool results pending", () => {
+  const callId = "read-1";
+  const assistant = { type: "assistant/message", data: {
+    message: { id: "response", source: { model: "recorded-model" }, content: [{ type: "tool-call", id: callId, name: "read" }] },
+    stream: [{ chunk: { type: "finish", replayState: { response: { model: "different-model" } } } }],
+  } };
+  const result = { role: "tool", toolCallId: callId, isError: false, source: { callId }, content: "read result" };
+  const history = (...results: object[]) => mapDshSessionEvents([
+    assistant, ...results.map(message => ({ type: "tool/result", data: { message } })),
+  ])[0];
+  for (const uncertain of [{ ...result, isError: undefined }, { ...result, source: { callId: "other" } }]) {
+    const row = history(uncertain);
+    assert.equal(row.observedModel, undefined);
+    assert.deepEqual(row.parts[0], { type: "tool", name: "read", callId, status: "pending", input: undefined });
+  }
+  const [verified] = history({ ...result, source: {}, isError: true }).parts;
+  const [ambiguous] = history(result, result).parts;
+  assert.equal(verified.type === "tool" && verified.status, "error");
+  assert.equal(ambiguous.type === "tool" && ambiguous.status, "pending");
 });
