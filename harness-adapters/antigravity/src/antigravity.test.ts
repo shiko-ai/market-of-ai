@@ -14,9 +14,56 @@ import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityDesktopAdapter } from "./index.js";
 import { AntigravityDesktopSession } from "./session.js";
-import { extractAntigravityMetrics, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile,
+  type AntigravityTurnInput } from "./transcript-file.js";
+import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 
 const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+test("Antigravity scopes a transcript before compacting and clears context on a missing cache read", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-scope-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const own = { type: "PLANNER_RESPONSE", status: "DONE", input_tokens: 3, cache_read_tokens: 0, content: "own answer" };
+  const input = (text: string) => ({ type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${text}\n</SYSTEM_MESSAGE>` });
+  await writeFile(file, jsonl([input("mine"), own, input("later"), { ...own, content: "foreign ".repeat(300_000) }]));
+  const scope = { input: "SYSTEM_MESSAGE" as const, payload: "mine", inputSeen: false };
+  const confirmed = await readTranscriptRange(file, 0, false, scope);
+  assert.deepEqual([confirmed.turnState, confirmed.content], ["ended", jsonl([own])]);
+  assert.equal(extractAntigravityMetrics(confirmed.content)?.contextUsedTokens, 3);
+  const wrong = await readTranscriptRange(file, 0, false, { ...scope, input: "USER_INPUT" });
+  assert.deepEqual([wrong.turnState, wrong.content], ["unconfirmed", ""]);
+  await writeFile(file, jsonl([input("mine"), own, { ...own, cache_read_tokens: undefined }]));
+  const missing = await readTranscriptRange(file, 0, false, scope);
+  assert.equal(extractAntigravityMetrics(missing.content)?.contextUsedTokens, undefined);
+});
+
+test("Antigravity uses the native suffix for a resumed turn and leaves unlinked parallel results unresolved", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-native-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = transcriptFile("native", dir, true);
+  await mkdir(dirname(file), { recursive: true });
+  const previous = { step_index: 0, type: "USER_INPUT", status: "DONE", content: "earlier" };
+  await writeFile(file, jsonl([previous]));
+  const baseline = await readAntigravityNativeCursor("native", dir);
+  assert.ok(baseline);
+  const first = { type: "PLANNER_RESPONSE", status: "DONE", model: "actual",
+    input_tokens: 5, cache_read_tokens: 0, output_tokens: 2 };
+  const calls = [{ name: "read_file", args: "one" }, { name: "read_file", args: "two" }];
+  const rows = [
+    { type: "SYSTEM_MESSAGE", content: "<SYSTEM_MESSAGE>\n[Message] source=test content=now\n</SYSTEM_MESSAGE>" },
+    { ...first, tool_calls: calls, thinking: "x".repeat(2 * 1024 * 1024) },
+    { type: "GENERIC", status: "ERROR", error: "read failed" },
+    { type: "GENERIC", status: "DONE", content: "result" },
+    { ...first, content: "end" },
+  ].map((row, index) => ({ ...row, step_index: index + 1 }));
+  await appendFile(file, jsonl(rows));
+  const actual = await readAntigravityTurnEvidence("native", dir, "SYSTEM_MESSAGE", "now", baseline);
+  assert.deepEqual(actual, { observedModel: "actual", turnUsage: { source: "antigravity_native_transcript_planner_steps",
+    responseIds: ["step-2", "step-5"], inputTokens: 10, cachedInputTokens: 0, outputTokens: 4 } });
+  const parts = parseAntigravityTranscript(jsonl(rows)).flatMap(row => row.parts).filter(part => part.type === "tool");
+  assert.deepEqual(parts.map(part => part.status), ["running", "running"]);
+  assert.deepEqual(await readAntigravityTurnEvidence("native", dir, "SYSTEM_MESSAGE", "other", baseline), {});
+});
+
 test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
   const nativeId = "conv-chat", compactFile = transcriptFile(nativeId, dataDir);
@@ -71,13 +118,14 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
       { id: "output", type: "TOOL_OUTPUT", name: "Read", call_id: "read", content: "read done" },
       { id: "failure", type: "ERROR", content: "tool warning" },
       { id: "planner", type: "PLANNER_RESPONSE", thinking: "checking pair", tool_calls: [
-        { name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
+        { call_id: "inspect", name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
       ] },
       ...(polls > 0 ? [{ type: "PLANNER_RESPONSE", content: reply }] : []),
     ]));
     else if (polls === 2) await appendFile(file, jsonl([
-      { id: "inspected", type: "GENERIC", status: "DONE", content: "inspected" },
-      { id: "patch-failed", type: "GENERIC", status: "ERROR", error: "patch failed" },
+      { id: "inspected", type: "GENERIC", tool_call_id: "inspect", status: "DONE", content: "inspected" },
+      { id: "patch-failed", type: "GENERIC", tool_call_id: "patch", status: "ERROR", error: "patch failed" },
+      { id: "bulk-result", type: "TOOL_OUTPUT", name: "Read", call_id: "bulk", content: "b".repeat(40 * 1024) },
       ...Array.from({ length: 60 }, (_, i) => ({ id: "tool-" + i, type: "GENERIC", content: "t".repeat(40 * 1024) })),
       { id: "reply", type: "PLANNER_RESPONSE", thinking: "summarizing", content: reply },
     ]));
@@ -91,7 +139,8 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
 const steer = args[3] === "keep going";
-fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "USER_INPUT", content: args[3] },
+fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "SYSTEM_MESSAGE",
+  content: "<SYSTEM_MESSAGE>\\n[Message] source=test content=" + args[3] + "\\n</SYSTEM_MESSAGE>" },
   { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
 if (steer) fs.writeFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "PLANNER_RESPONSE", content: "late full log" }) + "\\n");`, { mode: 0o755 });
   await adapter.bridge.start();
@@ -139,8 +188,8 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
     [["running", undefined], ["completed", "read done"]]);
   assert.deepEqual(tools.filter(({ name, output }) => name === "Inspect" || name === "Patch" || output === "inspected" || output === "patch failed")
     .map(({ callId, name, status, output }) => [callId, name, status, output]), [
-    ["planner:tool:0", "Inspect", "running", undefined], ["patch", "Patch", "running", undefined],
-    ["planner:tool:0", "Inspect", "completed", "inspected"], ["patch", "Patch", "error", "patch failed"],
+    ["inspect", "Inspect", "running", undefined], ["patch", "Patch", "running", undefined],
+    ["inspect", "Inspect", "completed", "inspected"], ["patch", "Patch", "error", "patch failed"],
   ]);
   const parts = (await session.history!()).messages.flatMap(message => message.parts);
   assert.ok(parts.some((part) => part.type === "tool" && part.callId === "read" && part.output === "read done"));
@@ -216,10 +265,18 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
 });
 
 test("Antigravity warns once when ask_question stalls and cleans up on completion or close", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-watch-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
   let content = "", runState = "RUN_STATE_RUNNING";
   const host = { connected: true, registerMcp() {}, unregisterMcp() {}, untrackMcpProxy() {},
-    callBridge: async (m: string) => m === "conversation.create" ? { conversationId: "c1" } : m === "conversation.get" ? { state: { runState } }
-      : { content, size: Buffer.byteLength(content), start: 0, truncated: false } } as never;
+    async callBridge(method: string, params: { offset: number; turnInput: AntigravityTurnInput; turnPayload: string; turnInputSeen: boolean }) {
+      if (method === "conversation.create") return { conversationId: "c1" };
+      if (method === "conversation.get") return { state: { runState } };
+      if (method === "conversation.turnEvidence") return {};
+      await writeFile(file, content);
+      return readTranscriptRange(file, params.offset, false, { input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen });
+    },
+  } as never;
   const session = new AntigravityDesktopSession(host, null, undefined, undefined, 10, undefined, undefined, 30);
   t.after(() => session.close());
   const notices: Extract<HarnessTurnEvent, { type: "notice" }>[] = [];

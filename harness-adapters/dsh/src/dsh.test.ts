@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, mkdtemp, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -8,6 +8,9 @@ import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { createDshAdapter, DSH_TARGET_ID, isSupportedDshVersion, parseDshVersion } from "./index.js";
 import { listDshSessions, readDshHistory } from "./history.js";
 import { buildDshPatchEntries } from "./launch.js";
+import { completedDshTurn } from "./turn-evidence.js";
+import { readDshLogAppend, readDshLogBaseline } from "./turn-log.js";
+import { mapDshSessionEvents } from "./transcript.js";
 
 const version = "0.2.1-rc.2";
 async function temporary(t: TestContext) {
@@ -143,4 +146,64 @@ prompt(async sessionId => {
   const stream = events.filter(event => event.type === "reasoning-delta" || event.type === "tool-update" || event.type === "text-delta");
   assert.deepEqual(stream.map(event => event.type), ["reasoning-delta", "tool-update", "tool-update", "tool-update", "tool-update", "text-delta"]);
   assert.deepEqual(JSON.parse(result.text ?? ""), ["allow_once", "reject_once"].map(optionId => ({ outcome: { outcome: "selected", optionId } })));
+});
+
+test("dsh only attributes a new closed v4 turn and treats usage and tool evidence independently", async (t) => {
+  const root = await temporary(t);
+  const options = { entryPath: "dsh", nativeSessionId: "dsh-s1", environment: { env: { DSH_HOME: root } } };
+  const dir = join(root, "sessions", "project", options.nativeSessionId);
+  const path = join(dir, "session.v4.jsonl.zstd");
+  const frame = (rows: object[]) => zstdCompressSync(Buffer.from(rows.map(row => JSON.stringify(row)).join("\n") + "\n"));
+  await mkdir(dir, { recursive: true });
+  await writeFile(path, frame([{ type: "session", version: 4, id: options.nativeSessionId }]));
+  const before = await readDshLogBaseline(options);
+  const usage = { inputTokens: 3, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 5 };
+  const message = { id: "response", role: "assistant", source: { model: "native" }, content: [{ type: "text", text: "ok" }] };
+  const step = { turn: 1, step: 1 };
+  const rows = [
+    ["turn/start", { turn: 1 }], ["step/start", step],
+    ["user/message", { source: { kind: "user" }, content: "test" }],
+    ["assistant/message", { ...step, message, usage, stream: [
+      { chunk: { type: "usage", usage } }, { chunk: { type: "finish", reason: { kind: "stop" } } },
+    ] }],
+    ["step/end", step], ["turn/end", { turn: 1, reason: { kind: "completed" } }],
+  ].map(([type, data], seq) => ({ type, seq, data }));
+  await appendFile(path, Buffer.concat([frame(rows.slice(0, 3)), frame(rows.slice(3))]));
+  const log = await readDshLogAppend(options, before);
+  assert.ok(log);
+  const reconcile = (acp: Record<string, unknown>[], permissionDenied = false) =>
+    completedDshTurn(log, "test", { usage: acp, tools: [], permissionDenied });
+  const verified = reconcile([{ used: 5 }]);
+  assert.equal(verified.observedModel, "native");
+  assert.equal(verified.turnUsage?.cachedInputTokens, 0);
+  assert.deepEqual(verified.toolCalls, []);
+  const stale = reconcile([{ used: 5, messageId: "prior" }]);
+  assert.equal(stale.turnUsage, undefined);
+  assert.deepEqual(stale.toolCalls, []);
+  const denied = reconcile([{ used: 5 }], true);
+  assert.equal(denied.turnUsage?.totalTokens, 5);
+  assert.equal(denied.toolObservable, undefined);
+  assert.deepEqual(completedDshTurn(log, "another prompt", { usage: [], tools: [], permissionDenied: false }), {});
+  assert.equal(await readDshLogAppend(options, await readDshLogBaseline(options)), undefined);
+});
+
+test("dsh history withholds a conflicting model and leaves unverified tool results pending", () => {
+  const callId = "read-1";
+  const assistant = { type: "assistant/message", data: {
+    message: { id: "response", source: { model: "recorded-model" }, content: [{ type: "tool-call", id: callId, name: "read" }] },
+    stream: [{ chunk: { type: "finish", replayState: { response: { model: "different-model" } } } }],
+  } };
+  const result = { role: "tool", toolCallId: callId, isError: false, source: { callId }, content: "read result" };
+  const history = (...results: object[]) => mapDshSessionEvents([
+    assistant, ...results.map(message => ({ type: "tool/result", data: { message } })),
+  ])[0];
+  for (const uncertain of [{ ...result, isError: undefined }, { ...result, source: { callId: "other" } }]) {
+    const row = history(uncertain);
+    assert.equal(row.observedModel, undefined);
+    assert.deepEqual(row.parts[0], { type: "tool", name: "read", callId, status: "pending", input: undefined });
+  }
+  const [verified] = history({ ...result, source: {}, isError: true }).parts;
+  const [ambiguous] = history(result, result).parts;
+  assert.equal(verified.type === "tool" && verified.status, "error");
+  assert.equal(ambiguous.type === "tool" && ambiguous.status, "pending");
 });

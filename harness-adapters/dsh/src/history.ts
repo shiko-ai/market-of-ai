@@ -136,7 +136,7 @@ async function readSessionHeader(sessionDir: string): Promise<{ id: string; cwd?
   return null;
 }
 
-function sessionsRoot(options: { environment?: HarnessReadHistoryOptions["environment"] }): string {
+export function sessionsRoot(options: { environment?: HarnessReadHistoryOptions["environment"] }): string {
   const env = dshEnv(options.environment);
   return join(env.DSH_HOME ?? nativeDshHome(), "sessions");
 }

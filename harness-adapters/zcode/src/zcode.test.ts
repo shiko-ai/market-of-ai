@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { createZcodeAdapter, isSupportedZcodeVersion, parseZcodeVersion, ZCODE_TARGET_ID } from "./index.js";
 
 async function temporary(t: TestContext) {
@@ -27,13 +28,22 @@ test("ZCode discovers supported builds and shares login through an isolated ZCOD
   assert.deepEqual([appProbe.available, appProbe.version, appProbe.entryPath, appLaunch.args[0]], [true, "0.16.9", appEntry, appEntry]);
   assert.deepEqual([(await adapter.probe(badApp)).available, (await adapter.probe(badApp)).reason], [false, "ENTRY_NOT_EXECUTABLE"]);
   const nativeDir = join(root, "native"), harnessDir = join(root, "member");
-  await Promise.all([mkdir(join(nativeDir, "cli"), { recursive: true }), mkdir(harnessDir)]);
-  await writeFile(join(nativeDir, "cli", "config.json"), '{"token":"demo"}', { mode: 0o600 });
+  const profile = join(harnessDir, ".zcode");
+  await Promise.all([join(nativeDir, "cli"), join(nativeDir, "v2"), join(profile, "cli")].map(dir => mkdir(dir, { recursive: true })));
+  const nativeConfig = join(nativeDir, "cli", "config.json");
+  const config = join(profile, "cli", "config.json");
+  await writeFile(nativeConfig, '{"mcp":{"personal":true}}', { mode: 0o600 });
+  await symlink(nativeConfig, config);
+  await writeFile(join(nativeDir, "v2", "provider_config.json"), '{"providers":[{"id":"demo"}]}', { mode: 0o600 });
   const installation = { targetId: ZCODE_TARGET_ID, displayName: "ZCode", kind: "cli" as const, entryPath: join(root, "zcode.cjs"), version: "0.16.9", available: true };
   const { environment } = await adapter.resolveLocation({ installation, harnessDir });
-  assert.equal(environment.env?.ZCODE_DATA_BASE_DIR, harnessDir);
+  assert.deepEqual([environment.homeDir, environment.env?.HOME, environment.env?.ZCODE_DATA_BASE_DIR, environment.env?.ZCODE_STORAGE_DIR],
+    [harnessDir, harnessDir, harnessDir, profile]);
   assert.deepEqual(await adapter.loginStatus({ installation, environment }), { state: "logged-out" });
   await adapter.shareLogin({ nativeDir, harnessDir });
+  assert.deepEqual(JSON.parse(await readFile(config, "utf8")), {});
+  assert.equal(await readFile(nativeConfig, "utf8"), '{"mcp":{"personal":true}}');
+  assert.equal((await lstat(join(profile, "v2", "provider_config.json"))).isSymbolicLink(), true);
   assert.deepEqual(await adapter.loginStatus({ installation, environment }), { state: "logged-in" });
 });
 
@@ -45,7 +55,14 @@ const modeCalls = [];
 const handlers = {
   "session/resume": ({ sessionId }) => ({ session: { sessionId, mode: sessionId === "already-yolo" ? "yolo" : "build" } }),
   "session/setMode": (params) => { modeCalls.push(params); return { ok: true }; },
-  "session/send": () => ({ text: JSON.stringify(modeCalls) }),
+  "session/send": ({ sessionId, inputId }) => {
+    const send = (turnId, payload) => console.log(JSON.stringify({
+      method: "session/event", params: { sessionId, turnId, type: "turn.completed", payload }
+    }));
+    send("old", { inputId: "old", response: "stale" });
+    setImmediate(() => send("current", { inputId, response: JSON.stringify(modeCalls), toolCallCount: 0 }));
+    return { accepted: true, sessionId, stateRevision: 1 };
+  },
   "runtime/capabilities": () => ({}), "session/subscribe": () => ({}), "session/close": () => ({}),
 };
 createInterface({ input: process.stdin }).on("line", (line) => {
@@ -57,7 +74,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   for (const nativeSessionId of ["old-build", "already-yolo"]) {
     const session = await adapter.openSession({ ...resume, nativeSessionId });
     t.after(() => session.close());
-    assert.deepEqual(JSON.parse((await session.send("hi")).text ?? ""), []);
+    const events: HarnessTurnEvent[] = [];
+    session.onEvent(event => events.push(event));
+    const result = await session.send("hi");
+    assert.deepEqual(JSON.parse(result.text ?? ""), []);
+    assert.deepEqual(events.filter(e => e.type === "turn-completed").map(e => e.result), [result]);
+    assert.deepEqual(result.toolCalls, []);
     await session.close();
   }
 });

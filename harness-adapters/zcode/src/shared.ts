@@ -69,15 +69,19 @@ export function zcodeCommandAndArgs(entryPath: string, extraArgs: string[]): { c
 
 export function zcodeEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
   const target = resolveZcodeEntryPath(entryPath);
-  const dataBaseDir = environment?.env?.ZCODE_DATA_BASE_DIR ?? environment?.dataDir ?? environment?.configDir ?? homedir();
+  const dataBaseDir = environment?.env?.ZCODE_DATA_BASE_DIR ?? environment?.dataDir ?? environment?.configDir
+    ?? environment?.homeDir ?? environment?.env?.HOME ?? homedir();
+  const home = environment?.homeDir ?? environment?.env?.HOME ?? dataBaseDir;
+  const storageDir = environment?.env?.ZCODE_STORAGE_DIR ?? join(dataBaseDir, ".zcode");
   const builtinConfig = resolveZcodeBuiltinProviderConfig(target);
-  const personalConfig = join(dataBaseDir, ".zcode", "v2", "provider_config.json");
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
-    HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
+    HOME: home,
+    ...(process.platform === "win32" && { USERPROFILE: home }),
     ZCODE_DATA_BASE_DIR: dataBaseDir,
+    ZCODE_STORAGE_DIR: storageDir,
     ...(builtinConfig ? { ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinConfig } : {}),
-    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalConfig,
+    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: join(storageDir, "v2", "provider_config.json"),
     ...(isZcodeScript(target) && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     // ZCode creates Unix domain sockets (znr-<uuid>.sock) in TMPDIR; keep TMPDIR short on macOS (<104-byte sun_path limit).
     ...(process.platform !== "win32" ? { TMPDIR: "/tmp" } : environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),

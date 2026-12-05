@@ -23,7 +23,7 @@ function contentText(content: unknown): string | undefined {
   }).join("\n") || undefined;
 }
 
-function toolStatus(status: unknown): ToolPart["status"] {
+export function dshToolStatus(status: unknown): ToolPart["status"] {
   switch (status) {
     case "streaming":
     case "pending":
@@ -41,9 +41,40 @@ function toolStatus(status: unknown): ToolPart["status"] {
   }
 }
 
+export function dshStreamChunks(stream: unknown, type: string): Record<string, unknown>[] {
+  if (!Array.isArray(stream)) return [];
+  return stream.flatMap((row) => {
+    const chunk = asRecord(asRecord(row)?.chunk);
+    return chunk?.type === type ? [chunk] : [];
+  });
+}
+
+export function dshObservedModel(data: Record<string, unknown>): string | undefined {
+  const source = asRecord(asRecord(data.message)?.source);
+  const recorded = asString(source?.model);
+  const replayed = asString(asRecord(asRecord(source?.replayState)?.response)?.model);
+  if (recorded && replayed && recorded !== replayed) return;
+  const model = replayed ?? recorded;
+  const finish = dshStreamChunks(data.stream, "finish");
+  const response = asRecord(asRecord(finish[0]?.replayState)?.response);
+  const streamed = asString(response?.model);
+  if (finish.length > 1 || (streamed && streamed !== model)) return;
+  return model ?? undefined;
+}
+
+export function dshToolResult(value: unknown): { callId: string; status: "error" | "completed" } | undefined {
+  const message = asRecord(value);
+  const callId = asString(message?.toolCallId);
+  const sourceCallId = asRecord(message?.source)?.callId;
+  if (message?.role !== "tool" || !callId || typeof message.isError !== "boolean" ||
+      (sourceCallId != null && sourceCallId !== message.toolCallId)) return;
+  return { callId, status: message.isError ? "error" : "completed" };
+}
+
 export function mapDshSessionEvents(events: unknown[]): HarnessMessage[] {
   const messages: HarnessMessage[] = [];
   const toolsByCallId = new Map<string, ToolPart>();
+  const seenToolResults = new Set<string>();
 
   for (const raw of events) {
     const event = asRecord(raw);
@@ -105,17 +136,24 @@ export function mapDshSessionEvents(events: unknown[]): HarnessMessage[] {
         }
       }
       if (parts.length > 0) {
-        messages.push({ id, role: "assistant", createdAt, parts });
+        const observedModel = dshObservedModel(data);
+        messages.push({ id, role: "assistant", createdAt, parts, ...(observedModel ? { observedModel } : {}) });
       }
     } else if (type === "tool/result") {
       const msg = asRecord(data.message);
       const callId = asString(msg?.toolCallId);
       if (!callId) continue;
       const existing = toolsByCallId.get(callId);
-      if (existing) {
-        existing.status = msg?.isError === true ? "error" : "completed";
+      if (!existing) continue;
+      const result = dshToolResult(msg);
+      if (seenToolResults.has(callId)) {
+        existing.status = "pending";
+        delete existing.output;
+      } else if (result) {
+        existing.status = result.status;
         existing.output = contentText(msg?.content) ?? displayValue(msg?.content);
       }
+      seenToolResults.add(callId);
     }
   }
 
@@ -146,9 +184,10 @@ export class DshAcpTurn {
       const tool: ToolPart = {
         type: "tool",
         callId,
-        name: asString(update.name) ?? previous?.name ?? asString(update.kind) ?? "tool",
+        name: asString(update.name) ?? asString(asRecord(update._meta)?.toolName) ??
+          asString(update.title) ?? previous?.name ?? asString(update.kind) ?? "tool",
         title: asString(update.title) ?? previous?.title,
-        status: toolStatus(update.status) ?? previous?.status ?? "pending",
+        status: dshToolStatus(update.status) ?? previous?.status ?? "pending",
         input: displayValue(update.rawInput) ?? previous?.input,
         output: contentText(update.content) ?? displayValue(update.rawOutput) ?? previous?.output,
       };

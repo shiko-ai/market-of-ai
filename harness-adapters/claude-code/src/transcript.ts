@@ -4,7 +4,8 @@ import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, type HarnessEnvironmentSpec, type HarnessHistoryOptions, type HarnessListNativeSessionsOptions,
-  type HarnessMessage, type HarnessMessagePart, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+  type HarnessMessage, type HarnessMessagePart, type HarnessTurnEvent, type HarnessTurnResult,
+  type HarnessTurnToolCall, type HarnessTurnUsage } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, isPathWithin } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CLAUDE_TARGET_ID } from "./location.js";
@@ -57,25 +58,33 @@ export interface ClaudeUsageSample {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   outputTokens?: number;
+  thinkingTokens?: number;
 }
 
 const nonNeg = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
 
-export function extractClaudeUsage(raw: unknown): ClaudeUsageSample | undefined {
+const nativeCount = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+export function extractClaudeUsage(raw: unknown, { native = false } = {}): ClaudeUsageSample | undefined {
   const usage = asRecord(raw);
   if (!usage) return undefined;
+  const count = native ? nativeCount : nonNeg;
   const creation = asRecord(usage.cache_creation);
-  const inputTokens = nonNeg(usage.input_tokens ?? usage.prompt_tokens);
-  const cacheReadTokens = nonNeg(usage.cache_read_input_tokens);
-  const cacheWriteTokens = nonNeg(usage.cache_creation_input_tokens) ?? (creation
-    ? (nonNeg(creation.ephemeral_5m_input_tokens) ?? 0) + (nonNeg(creation.ephemeral_1h_input_tokens) ?? 0)
-    : undefined);
-  const outputTokens = nonNeg(usage.output_tokens ?? usage.completion_tokens);
-  if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined && outputTokens === undefined) {
-    return undefined;
-  }
-  return { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens };
+  const shortCache = count(creation?.ephemeral_5m_input_tokens);
+  const longCache = count(creation?.ephemeral_1h_input_tokens);
+  const tierTotal = creation && (!native || (shortCache !== undefined && longCache !== undefined))
+    ? (shortCache ?? 0) + (longCache ?? 0) : undefined;
+  const inputTokens = count(usage.input_tokens ?? usage.prompt_tokens);
+  const cacheReadTokens = count(usage.cache_read_input_tokens);
+  const cacheWriteTokens = count(usage.cache_creation_input_tokens) ?? count(tierTotal);
+  const outputTokens = count(usage.output_tokens ?? usage.completion_tokens);
+  const thinkingTokens = count(asRecord(usage.output_tokens_details)?.thinking_tokens)
+    ?? count(asRecord(usage.completion_tokens_details)?.thinking_tokens);
+  const sample = { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens,
+    ...(thinkingTokens !== undefined ? { thinkingTokens } : {}) };
+  return Object.values(sample).some(value => value !== undefined) ? sample : undefined;
 }
 
 export function extractClaudeModelWindows(msg: Record<string, unknown>): Map<string, number> {
@@ -89,9 +98,209 @@ export function extractClaudeModelWindows(msg: Record<string, unknown>): Map<str
   return out;
 }
 
+export function claudeContextWindow(windows: ReadonlyMap<string, number>, model: string): number | undefined {
+  const normalized = (name: string) => name.replace(/\[[^\[\]\r\n]+\]$/, "");
+  const key = normalized(model);
+  const exact = windows.get(model) ?? windows.get(key);
+  if (exact !== undefined) return exact;
+  const candidates = new Set([...windows].filter(([name]) => normalized(name) === key).map(([, window]) => window));
+  return candidates.size === 1 ? candidates.values().next().value : undefined;
+}
+
+const usageKeys = ["inputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens", "thinkingTokens"] as const;
+const inputKeys = ["inputTokens", "cacheReadTokens", "cacheWriteTokens"] as const;
+
+type ClaudeStep = {
+  usage: ClaudeUsageSample;
+  sawDelta: boolean;
+  stopped: boolean;
+  expectsTool?: boolean;
+};
+type TurnEvidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls">;
+
+class ClaudeTurnEvidence {
+  private readonly steps = new Map<string, ClaudeStep>();
+  private readonly calls = new Map<string, { name: string; stepId: string }>();
+  private readonly outcomes = new Map<string, HarnessTurnToolCall["status"]>();
+  private readonly childParents = new Set<string>();
+  private activeStepId?: string;
+  private incomplete = false;
+  private usageIdMismatch = false;
+  private uncertainTools = false;
+
+  consume(frame: Record<string, unknown>, turnId: string) {
+    if (frame.parent_tool_use_id != null) {
+      const id = asString(frame.parent_tool_use_id);
+      if (id) this.childParents.add(id);
+      else this.uncertainTools = true;
+      return;
+    }
+    const owner = asString(frame.user_message_uuid);
+    const owners = frame.user_message_uuids;
+    if ((owner && owner !== turnId) || (Array.isArray(owners) && owners.some(id => id !== turnId))) {
+      this.incomplete = true;
+      return;
+    }
+
+    if (frame.type === "stream_event") {
+      const event = asRecord(frame.event);
+      if (event) this.consumeStream(frame, event);
+    } else if (frame.type === "assistant") {
+      const message = asRecord(frame.message);
+      const id = asString(message?.id);
+      if (!id || !this.steps.has(id)) this.incomplete = true;
+      if (Array.isArray(message?.content)) {
+        for (const part of message.content) this.toolUse(asRecord(part), id);
+      }
+    } else if (frame.type === "user") {
+      const message = asRecord(frame.message);
+      if (!Array.isArray(message?.content)) return;
+      for (const part of message.content) {
+        const block = asRecord(part);
+        if (block?.type !== "tool_result") continue;
+        const id = asString(block.tool_use_id);
+        if (!id || this.outcomes.has(id) || (block.is_error !== undefined && typeof block.is_error !== "boolean")) {
+          this.uncertainTools = true;
+          continue;
+        }
+        this.outcomes.set(id, block.is_error === true ? "error" : "completed");
+      }
+    }
+  }
+
+  private checkUsageMessageId(frame: Record<string, unknown>, expected: string): boolean {
+    const matches = !Object.hasOwn(frame, "api_message_id") || frame.api_message_id === expected;
+    if (!matches) this.usageIdMismatch = true;
+    return matches;
+  }
+
+  private consumeStream(frame: Record<string, unknown>, event: Record<string, unknown>) {
+    if (event.type === "message_start") {
+      const message = asRecord(event.message);
+      const id = asString(message?.id);
+      if (!id || this.activeStepId !== undefined) {
+        this.incomplete = true;
+        return;
+      }
+      this.activeStepId = id;
+      this.checkUsageMessageId(frame, id);
+      const initial = extractClaudeUsage(message?.usage, { native: true });
+      const prior = this.steps.get(id);
+      if (prior && inputKeys.some(key => initial?.[key] !== prior.usage[key])) this.incomplete = true;
+      if (!prior) {
+        const usage: ClaudeUsageSample = {};
+        for (const key of inputKeys) usage[key] = initial?.[key];
+        this.steps.set(id, { usage, sawDelta: false, stopped: false });
+      }
+    } else if (event.type === "content_block_start") {
+      this.toolUse(asRecord(event.content_block), this.activeStepId);
+    } else if (event.type === "message_delta" || event.type === "message_stop") {
+      const id = this.activeStepId;
+      const step = id ? this.steps.get(id) : undefined;
+      if (!id || !step) {
+        this.incomplete = true;
+        return;
+      }
+      const usageIdMatches = this.checkUsageMessageId(frame, id);
+      if (event.type === "message_stop") {
+        step.stopped = true;
+        this.activeStepId = undefined;
+      } else {
+        if (asRecord(event.delta)?.stop_reason === "tool_use") step.expectsTool = true;
+        if (!usageIdMatches) return;
+        const usage = extractClaudeUsage(event.usage, { native: true });
+        step.sawDelta = true;
+        // Claude streams cumulative values for the current message.
+        for (const key of usageKeys) if (usage?.[key] !== undefined) step.usage[key] = usage[key];
+      }
+    }
+  }
+
+  private toolUse(block: Record<string, unknown> | null, stepId: string | null | undefined) {
+    const type = asString(block?.type);
+    if (type === "server_tool_use" || type === "mcp_tool_use") this.uncertainTools = true;
+    if (type !== "tool_use") return;
+    const id = asString(block?.id), name = asString(block?.name);
+    const previous = id ? this.calls.get(id) : undefined;
+    if (!id || !name || !stepId || (previous && (previous.name !== name || previous.stepId !== stepId))) {
+      this.uncertainTools = true;
+      return;
+    }
+    this.calls.set(id, { name, stepId });
+  }
+
+  result(frame: Record<string, unknown>): TurnEvidence {
+    const steps = [...this.steps.values()];
+    if (this.incomplete || this.activeStepId || steps.length === 0 || steps.some(step => !step.stopped) ||
+        (frame.num_turns !== undefined && frame.num_turns !== steps.length)) return {};
+    const turnUsage = !this.usageIdMismatch && this.matchesBegunMessages(frame) && steps.every(step => step.sawDelta)
+      ? this.reconcileUsage(steps, extractClaudeUsage(frame.usage, { native: true })) : undefined;
+    const toolCalls = this.pairedCalls(frame.permission_denials);
+    return { ...(turnUsage ? { turnUsage } : {}), ...(toolCalls ? { toolObservable: true, toolCalls } : {}) };
+  }
+
+  private matchesBegunMessages(frame: Record<string, unknown>): boolean {
+    if (!Object.hasOwn(frame, "begun_message_ids")) return true;
+    const begun = frame.begun_message_ids;
+    if (!Array.isArray(begun) || begun.length !== this.steps.size) return false;
+    const ids = new Set(begun);
+    return ids.size === this.steps.size && [...this.steps.keys()].every(id => ids.has(id));
+  }
+
+  private reconcileUsage(steps: ClaudeStep[], totals: ClaudeUsageSample | undefined): HarnessTurnUsage | undefined {
+    if (!totals) return;
+    const matched: ClaudeUsageSample = {};
+    for (const key of usageKeys) {
+      const total = totals[key];
+      if (total === undefined) continue;
+      let observed = 0;
+      for (const step of steps) {
+        const value = step.usage[key];
+        if (value === undefined) {
+          observed = NaN;
+          break;
+        }
+        observed += value;
+      }
+      if (Number.isNaN(observed)) continue;
+      if (!Number.isSafeInteger(observed) || observed !== total) return;
+      matched[key] = total;
+    }
+    const { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, thinkingTokens } = matched;
+    const fullInput = inputTokens !== undefined && cacheReadTokens !== undefined && cacheWriteTokens !== undefined
+      ? nativeCount(inputTokens + cacheReadTokens + cacheWriteTokens) : undefined;
+    if ([fullInput, cacheReadTokens, cacheWriteTokens, outputTokens, thinkingTokens].every(value => value === undefined)) return;
+    return {
+      source: "claude_stream_message_dedup_verified_result", responseIds: [...this.steps.keys()],
+      ...(fullInput !== undefined ? { inputTokens: fullInput } : {}),
+      ...(cacheReadTokens !== undefined ? { cachedInputTokens: cacheReadTokens } : {}),
+      ...(cacheWriteTokens !== undefined ? { cacheWriteInputTokens: cacheWriteTokens } : {}),
+      ...(outputTokens !== undefined ? { outputTokens } : {}),
+      ...(thinkingTokens !== undefined ? { reasoningOutputTokens: thinkingTokens } : {}),
+    };
+  }
+
+  private pairedCalls(denials: unknown): HarnessTurnToolCall[] | undefined {
+    if (this.uncertainTools || this.calls.size !== this.outcomes.size ||
+        (denials != null && (!Array.isArray(denials) || denials.length > 0)) ||
+        [...this.childParents].some(id => !this.calls.has(id))) return;
+    const calls: HarnessTurnToolCall[] = [];
+    const pairedSteps = new Set<string>();
+    for (const [callId, { name, stepId }] of this.calls) {
+      const status = this.outcomes.get(callId);
+      if (!status) return;
+      calls.push({ callId, name, status });
+      pairedSteps.add(stepId);
+    }
+    for (const [id, step] of this.steps) if (step.expectsTool && !pairedSteps.has(id)) return;
+    return calls;
+  }
+}
+
 export class ClaudeTurnStream {
   private partial = { text: "", reasoning: "" };
   private readonly toolNames = new Map<string, string>();
+  private evidence = new ClaudeTurnEvidence();
   private readonly questionWatch: BlockingQuestionWatchdog;
   private stepModel?: string;
   private stepFirstDeltaAt?: number;
@@ -109,11 +318,16 @@ export class ClaudeTurnStream {
   reset(): void {
     this.partial = { text: "", reasoning: "" };
     this.toolNames.clear();
+    this.evidence = new ClaudeTurnEvidence();
     this.questionWatch.clear();
     this.stepModel = undefined;
     this.stepFirstDeltaAt = undefined;
     this.stepLastDeltaAt = undefined;
     this.stepReportedStream = false;
+  }
+
+  terminalEvidence(frame: Record<string, unknown>): TurnEvidence {
+    return this.evidence.result(frame);
   }
 
   private emitTool(event: Extract<HarnessTurnEvent, { type: "tool-update" }>): void {
@@ -122,6 +336,7 @@ export class ClaudeTurnStream {
   }
 
   consume(msg: Record<string, unknown>, messageId: string, target: { text: string; servedModel?: string }): void {
+    this.evidence.consume(msg, messageId);
     if (msg.parent_tool_use_id != null) return;
     if (msg.type === "stream_event") {
       const event = asRecord(msg.event);

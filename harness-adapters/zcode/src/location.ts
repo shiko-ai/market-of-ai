@@ -1,4 +1,4 @@
-import { lstat, stat } from "node:fs/promises";
+import { lstat, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
@@ -6,7 +6,7 @@ import {
   type HarnessLocation, type HarnessLocationOptions,
   type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ZCODE_TARGET_ID, zcodeEnv } from "./shared.js";
 
@@ -18,7 +18,7 @@ export async function zcodeLocation({ installation, harnessDir, identityProfileD
   const nativeDir = join(home, ".zcode");
   harnessDir ??= identityProfileDir;
   if (harnessDir === undefined) {
-    return { nativeDir, environment: { env: { HOME: home, ZCODE_DATA_BASE_DIR: home } } };
+    return { nativeDir, environment: { env: { HOME: home, ZCODE_DATA_BASE_DIR: home, ZCODE_STORAGE_DIR: nativeDir } } };
   }
   if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) {
     throw invalidArgument("harnessDir must be absolute.");
@@ -27,48 +27,67 @@ export async function zcodeLocation({ installation, harnessDir, identityProfileD
   return {
     nativeDir,
     environment: {
-      homeDir: home,
+      homeDir: harnessDir,
       configDir: harnessDir,
       dataDir: harnessDir,
       stateDir: harnessDir,
       cacheDir: join(harnessDir, "cache"),
       tempDir,
       env: {
-        HOME: home,
+        HOME: harnessDir,
+        ...(process.platform === "win32" && { USERPROFILE: harnessDir }),
         ZCODE_DATA_BASE_DIR: harnessDir,
+        ZCODE_STORAGE_DIR: join(harnessDir, ".zcode"),
         TMPDIR: tempDir,
       },
     },
   };
 }
 
-async function optionalFile(path: string): Promise<boolean> {
-  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+async function optionalStat(path: string, followLink = false) {
+  return (followLink ? stat(path) : lstat(path)).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
     throw error;
   });
-  return Boolean(info?.isFile());
+}
+
+async function ensureProfileDirectory(path: string) {
+  await ensureDir(path);
+  if (!(await lstat(path)).isDirectory()) throw failedPrecondition("ZCode profile directories must be local directories.");
+}
+
+export async function prepareZcodeProfile(storageDir: string): Promise<void> {
+  const cliDir = join(storageDir, "cli");
+  await ensureProfileDirectory(storageDir);
+  await ensureProfileDirectory(cliDir);
+  const config = join(cliDir, "config.json");
+  const existing = await optionalStat(config);
+  if (existing?.isFile()) return;
+  // Older profiles linked the daily CLI config, which can contain personal MCP settings.
+  if (existing?.isSymbolicLink()) {
+    await writeJsonAtomic(config, {});
+  } else {
+    await writeFile(config, "{}\n", { flag: "wx", mode: 0o600 }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  }
+  if (!(await lstat(config)).isFile()) throw failedPrecondition("ZCode profile CLI config must be a local file.");
 }
 
 export async function shareZcodeLogin({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions): Promise<void> {
   if (typeof nativeDir !== "string" || typeof harnessDir !== "string") {
     throw invalidArgument("Expected login directories.");
   }
-  if (identityProfileDir === harnessDir) return;
   const sourceBase = identityProfileDir ? join(identityProfileDir, ".zcode") : nativeDir;
   const targetBase = join(harnessDir, ".zcode");
-  let linked = false;
-
-  for (const rel of [join("cli", "config.json"), join("v2", "provider_config.json")]) {
-    const src = join(sourceBase, rel);
-    if (await optionalFile(src)) {
-      await ensureDir(join(targetBase, rel, ".."));
-      await linkLoginFile(src, join(targetBase, rel));
-      linked = true;
-    }
+  await prepareZcodeProfile(targetBase);
+  await ensureProfileDirectory(join(targetBase, "v2"));
+  const source = join(sourceBase, "v2", "provider_config.json");
+  const target = join(targetBase, "v2", "provider_config.json");
+  if (source !== target && (await optionalStat(source, true))?.isFile()) {
+    await linkLoginFile(source, target, { replaceSymlink: true });
   }
-
-  if (!linked) {
+  if (!(await hasProviderConfig(target))) {
     throw failedPrecondition("Log in with ZCode (`zcode login`) before sharing credentials.", {
       code: "LOGIN_REQUIRED",
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
@@ -76,18 +95,15 @@ export async function shareZcodeLogin({ nativeDir, harnessDir, identityProfileDi
   }
 }
 
+async function hasProviderConfig(path: string): Promise<boolean> {
+  const info = await optionalStat(path, true);
+  return Boolean(info?.isFile() && info.size > 0);
+}
+
 export async function zcodeLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") {
     throw invalidArgument("Expected a login environment.");
   }
   const env = zcodeEnv(installation?.entryPath ?? "zcode", environment);
-  const base = join(env.ZCODE_DATA_BASE_DIR ?? homedir(), ".zcode");
-  for (const rel of [join("cli", "config.json"), join("v2", "provider_config.json")]) {
-    const info = await stat(join(base, rel)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return undefined;
-      throw error;
-    });
-    if (info?.isFile() && info.size > 0) return { state: "logged-in" };
-  }
-  return { state: "logged-out" };
+  return { state: await hasProviderConfig(env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE) ? "logged-in" : "logged-out" };
 }
