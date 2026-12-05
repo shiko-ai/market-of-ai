@@ -23,6 +23,7 @@ import { checkNativeSessionId, mergeSessionMetrics } from "@vortex-of-ai/ai-tide
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptHistory, transcriptFile, type PendingToolCall } from "./transcript-file.js";
+import type { AntigravityTurnInput } from "./turn-evidence.js";
 
 const METRICS_THROTTLE_MS = 500;
 
@@ -192,12 +193,17 @@ export class AntigravityDesktopSession implements HarnessSession {
     try {
       let cursor: TranscriptCursor = { offset: 0 };
       let conversationId = this._nativeSessionId;
+      const input: AntigravityTurnInput = conversationId ? "SYSTEM_MESSAGE" : "USER_INPUT";
+      let nativeBaseline: unknown;
       if (conversationId) {
         try {
           cursor = await this.transcriptCursor(conversationId);
         } catch (error) {
           throw unavailable(error instanceof Error ? error.message : String(error), { code: "NOT_SENT" });
         }
+        nativeBaseline = await this.host.callBridge("conversation.nativeTranscriptCursor", {
+          conversationId, dataDir: this.transcriptDir,
+        }).catch(() => undefined);
         options.signal?.throwIfAborted();
         if (this.closed) throw unavailable("Antigravity Desktop session is closed.", { code: "NOT_SENT" });
       }
@@ -284,7 +290,9 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const rs = await this.runState(conversationId);
         const live = await this.readTranscript(conversationId, streamOffset, cursor).catch(() => undefined);
-        stream(parseAntigravityTranscript(live?.content ?? "", pending, live?.start ?? streamOffset), Boolean(live?.truncated));
+        if (live?.truncated) pending.length = 0;
+        stream(parseAntigravityTranscript(live?.content ?? "", live?.truncated ? undefined : pending, live?.start ?? streamOffset, false),
+          Boolean(live?.truncated));
         if (live?.content) {
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
@@ -327,6 +335,13 @@ export class AntigravityDesktopSession implements HarnessSession {
       }
       if (!confirmed || this.closed) throw unavailable("Could not confirm the message in Antigravity Desktop history.");
 
+      const evidence = sawCancelling ? undefined : await this.host.callBridge<
+        Pick<HarnessTurnResult, "observedModel" | "turnUsage" | "toolObservable" | "toolCalls">
+      >("conversation.turnEvidence", { conversationId, dataDir: this.transcriptDir, input, payload, baseline: nativeBaseline })
+        .catch(() => undefined);
+      options.signal?.throwIfAborted();
+      if (this.closed) throw unavailable("Antigravity Desktop session is closed.");
+
       if (finalTurnMetrics) this.lastMetrics = mergeSessionMetrics(this.lastMetrics, finalTurnMetrics, "static");
       if (sawCancelling) this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
       else if (finalTurnMetrics?.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
@@ -343,7 +358,8 @@ export class AntigravityDesktopSession implements HarnessSession {
         accepted: true,
         complete: true,
         ...(replyText ? { text: replyText } : {}),
-        ...(latestReply?.modelId ? { servedModel: latestReply.modelId, observedModel: latestReply.modelId } : {}),
+        ...(latestReply?.modelId ? { servedModel: latestReply.modelId } : {}),
+        ...evidence,
         ...(this.lastMetrics ? { metrics: this.lastMetrics } : {}),
       };
       this.emit({ type: "turn-completed", result });

@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
 
 import { readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 import { adapterVersion } from "./adapter-version.js";
 
 const socketPath = process.argv[2];
@@ -112,6 +113,16 @@ function bindHandlers(peer: JsonRpcPeer): void {
     limit: typeof p.limit === "number" ? p.limit : undefined,
     beforeId: typeof p.beforeId === "string" ? p.beforeId : undefined,
   }));
+  peer.onRequest("conversation.nativeTranscriptCursor", async (p) => (
+    await readAntigravityNativeCursor(String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined)
+      .catch(() => undefined)
+  ) ?? null);
+  peer.onRequest("conversation.turnEvidence", async (p) => {
+    if ((p.input !== "USER_INPUT" && p.input !== "SYSTEM_MESSAGE") || typeof p.payload !== "string") return {};
+    return (await readAntigravityTurnEvidence(
+      String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined, p.input, p.payload, p.baseline,
+    ).catch(() => undefined)) ?? {};
+  });
 }
 
 let stopped = false;

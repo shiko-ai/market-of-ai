@@ -14,9 +14,38 @@ import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityDesktopAdapter } from "./index.js";
 import { AntigravityDesktopSession } from "./session.js";
-import { extractAntigravityMetrics, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 
 const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+test("Antigravity uses the native suffix for a resumed turn and leaves unlinked parallel results unresolved", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-native-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = transcriptFile("native", dir, true);
+  await mkdir(dirname(file), { recursive: true });
+  const previous = { step_index: 0, type: "USER_INPUT", status: "DONE", content: "earlier" };
+  await writeFile(file, jsonl([previous]));
+  const baseline = await readAntigravityNativeCursor("native", dir);
+  assert.ok(baseline);
+  const first = { type: "PLANNER_RESPONSE", status: "DONE", model: "actual",
+    input_tokens: 5, cache_read_tokens: 0, output_tokens: 2 };
+  const calls = [{ name: "read_file", args: "one" }, { name: "read_file", args: "two" }];
+  const rows = [
+    { type: "SYSTEM_MESSAGE", content: "<SYSTEM_MESSAGE>\n[Message] source=test content=now\n</SYSTEM_MESSAGE>" },
+    { ...first, tool_calls: calls, thinking: "x".repeat(2 * 1024 * 1024) },
+    { type: "GENERIC", status: "ERROR", error: "read failed" },
+    { type: "GENERIC", status: "DONE", content: "result" },
+    { ...first, content: "end" },
+  ].map((row, index) => ({ ...row, step_index: index + 1 }));
+  await appendFile(file, jsonl(rows));
+  const actual = await readAntigravityTurnEvidence("native", dir, "SYSTEM_MESSAGE", "now", baseline);
+  assert.deepEqual(actual, { observedModel: "actual", turnUsage: { source: "antigravity_native_transcript_planner_steps",
+    responseIds: ["step-2", "step-5"], inputTokens: 10, cachedInputTokens: 0, outputTokens: 4 } });
+  const parts = parseAntigravityTranscript(jsonl(rows)).flatMap(row => row.parts).filter(part => part.type === "tool");
+  assert.deepEqual(parts.map(part => part.status), ["running", "running"]);
+  assert.deepEqual(await readAntigravityTurnEvidence("native", dir, "SYSTEM_MESSAGE", "other", baseline), {});
+});
+
 test("Antigravity isolates host MCP routing and preserves live and offline transcripts", { timeout: 12_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-session-")), configDir = join(root, "config"), dataDir = join(root, "data");
   const nativeId = "conv-chat", compactFile = transcriptFile(nativeId, dataDir);
@@ -71,13 +100,14 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
       { id: "output", type: "TOOL_OUTPUT", name: "Read", call_id: "read", content: "read done" },
       { id: "failure", type: "ERROR", content: "tool warning" },
       { id: "planner", type: "PLANNER_RESPONSE", thinking: "checking pair", tool_calls: [
-        { name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
+        { call_id: "inspect", name: "Inspect", args: { path: "src" } }, { call_id: "patch", name: "Patch", args: "p".repeat(40 * 1024) },
       ] },
       ...(polls > 0 ? [{ type: "PLANNER_RESPONSE", content: reply }] : []),
     ]));
     else if (polls === 2) await appendFile(file, jsonl([
-      { id: "inspected", type: "GENERIC", status: "DONE", content: "inspected" },
-      { id: "patch-failed", type: "GENERIC", status: "ERROR", error: "patch failed" },
+      { id: "inspected", type: "GENERIC", tool_call_id: "inspect", status: "DONE", content: "inspected" },
+      { id: "patch-failed", type: "GENERIC", tool_call_id: "patch", status: "ERROR", error: "patch failed" },
+      { id: "bulk-result", type: "TOOL_OUTPUT", name: "Read", call_id: "bulk", content: "b".repeat(40 * 1024) },
       ...Array.from({ length: 60 }, (_, i) => ({ id: "tool-" + i, type: "GENERIC", content: "t".repeat(40 * 1024) })),
       { id: "reply", type: "PLANNER_RESPONSE", thinking: "summarizing", content: reply },
     ]));
@@ -139,8 +169,8 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
     [["running", undefined], ["completed", "read done"]]);
   assert.deepEqual(tools.filter(({ name, output }) => name === "Inspect" || name === "Patch" || output === "inspected" || output === "patch failed")
     .map(({ callId, name, status, output }) => [callId, name, status, output]), [
-    ["planner:tool:0", "Inspect", "running", undefined], ["patch", "Patch", "running", undefined],
-    ["planner:tool:0", "Inspect", "completed", "inspected"], ["patch", "Patch", "error", "patch failed"],
+    ["inspect", "Inspect", "running", undefined], ["patch", "Patch", "running", undefined],
+    ["inspect", "Inspect", "completed", "inspected"], ["patch", "Patch", "error", "patch failed"],
   ]);
   const parts = (await session.history!()).messages.flatMap(message => message.parts);
   assert.ok(parts.some((part) => part.type === "tool" && part.callId === "read" && part.output === "read done"));

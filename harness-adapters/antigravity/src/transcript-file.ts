@@ -5,6 +5,9 @@ import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart, Harness
 import { limitToolFields, readJsonlWindow } from "@vortex-of-ai/ai-tide-core";
 import { buildSessionMetrics, checkNativeSessionId, limitHistory, mergeSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { defaultAntigravityDataDir } from "./location.js";
+import { isUniqueUnlinkedResult, plannerToolCalls, takeGenericToolResult, type PendingToolCall } from "./transcript-tools.js";
+
+export type { PendingToolCall } from "./transcript-tools.js";
 
 export function transcriptFile(nativeSessionId: string, dataDir = defaultAntigravityDataDir(), full?: boolean) {
   const logs = join(dataDir, "brain", checkNativeSessionId(nativeSessionId), ".system_generated", "logs");
@@ -21,7 +24,7 @@ const VISIBLE_FIELDS = [
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
 ] as const;
 
-function parseRow(line: string): Record<string, unknown> | undefined {
+export function parseRow(line: string): Record<string, unknown> | undefined {
   try {
     const row: unknown = JSON.parse(line);
     if (row && typeof row === "object" && !Array.isArray(row)) return row as Record<string, unknown>;
@@ -31,52 +34,42 @@ function parseRow(line: string): Record<string, unknown> | undefined {
 function string(value: unknown): string | undefined { return typeof value === "string" ? value : undefined; }
 function display(value: unknown) { return string(value) ?? JSON.stringify(value); }
 
-export type PendingToolCall = Pick<Extract<HarnessMessagePart, { type: "tool" }>, "callId" | "name" | "input">;
+export function antigravitySubmittedText(row: Record<string, unknown>): string | undefined {
+  const content = string(row.content) ?? string(row.text) ?? "";
+  if (row.type === "USER_INPUT") return (/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content).trim();
+  if (row.type === "SYSTEM_MESSAGE") return /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1]?.trim();
+}
 
-function transcriptMessage(row: Record<string, unknown>, id: string, pending?: PendingToolCall[]): HarnessMessage | undefined {
+function transcriptId(row: Record<string, unknown>, offset: number): string {
+  return string(row.id) ?? (typeof row.step_index === "number" ? `step-${row.step_index}` : `transcript-${offset}`);
+}
+
+function transcriptMessage(row: Record<string, unknown>, id: string, pending?: PendingToolCall[], allowUnlinked = false): HarnessMessage | undefined {
   const createdAt = string(row.created_at), modelId = string(row.model);
   const type = row.type;
   const content = string(row.content) ?? string(row.text) ?? "";
+  if (pending && type !== "GENERIC" && type !== "PLANNER_RESPONSE") {
+    for (const call of pending) call.single = false;
+  }
   let role: HarnessMessage["role"] = row.role === "user" ? "user" : "assistant";
   let part: HarnessMessagePart;
   const parts: HarnessMessagePart[] = [];
   if (type === "USER_INPUT" || type === "SYSTEM_MESSAGE") {
-    if (type === "USER_INPUT" && pending) pending.length = 0;
+    const text = antigravitySubmittedText(row);
+    if (text !== undefined && pending) pending.length = 0;
     role = "user";
-    const text = type === "USER_INPUT" ? /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content
-      : /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1];
-    part = { type: "text", text: text?.trim() ?? "" };
+    part = { type: "text", text: text ?? "" };
   } else if (type === "PLANNER_RESPONSE") {
     const thinking = string(row.thinking)?.trim();
     if (thinking) parts.push({ type: "reasoning", text: thinking });
-    const calls: unknown[] = Array.isArray(row.tool_calls) ? row.tool_calls : [];
-    for (const [index, value] of calls.entries()) {
-      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-      const call = value as Record<string, unknown>;
-      const tool = limitToolFields({ type: "tool", status: "running",
-        callId: string(call.id) ?? string(call.call_id) ?? `${id}:tool:${index}`,
-        name: string(call.name) ?? "tool", input: display(call.args) });
-      const { callId, name, input } = tool;
-      pending?.push({ callId, name, input });
-      parts.push(tool);
-    }
+    const calls = plannerToolCalls(row, id) ?? [];
+    if (pending) pending.splice(0, pending.length, ...calls);
+    for (const call of calls) parts.push(call.part);
     part = { type: "text", text: content.trim() };
   } else if (type === "GENERIC") {
-    const explicitId = string(row.tool_call_id) ?? string(row.call_id);
-    let matched: PendingToolCall | undefined;
-    if (explicitId === undefined) {
-      matched = pending?.shift();
-    } else if (pending) {
-      const index = pending.findIndex(call => call.callId === explicitId);
-      if (index >= 0) [matched] = pending.splice(index, 1);
-    }
-    const call = matched ?? {
-      callId: explicitId ?? id,
-      name: string(row.tool_name) ?? string(row.name) ?? "tool",
-    };
-    const status = row.status === "ERROR" || Boolean(row.error) ? "error" : "completed";
-    part = limitToolFields({ type: "tool", ...call, status,
-      output: display(row.output ?? (row.error ? row.error : row.content ?? row.text)) });
+    const result = pending && takeGenericToolResult(row, pending, allowUnlinked);
+    if (!result) return;
+    part = result.part;
   } else if (type === "TOOL_CALL" || type === "TOOL_INVOCATION" || type === "TOOL_OUTPUT" || type === "TOOL_ERROR") {
     const invocation = type === "TOOL_CALL" || type === "TOOL_INVOCATION";
     const nativeStatus = row.status;
@@ -106,18 +99,21 @@ function* transcriptRows(raw: string, start: number) {
   let offset = start;
   for (const line of raw.split("\n")) {
     const row = line.trim() ? parseRow(line) : undefined;
-    if (row) yield { row, id: string(row.id) ?? (typeof row.step_index === "number" ? `step-${row.step_index}` : `transcript-${offset}`) };
+    if (row) yield { row, id: transcriptId(row, offset) };
     offset += Buffer.byteLength(line) + 1;
   }
 }
 
-export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0): HarnessMessage[] {
-  const messages: HarnessMessage[] = [];
-  for (const { row, id } of transcriptRows(raw, start)) {
-    const message = transcriptMessage(row, id, pending);
-    if (message) messages.push(message);
-  }
-  return messages;
+function transcriptMessages(entries: { row: Record<string, unknown>; id: string }[], pending: PendingToolCall[], allowUnlinked: boolean) {
+  const rows = entries.map(entry => entry.row);
+  return entries.flatMap(({ row, id }, index) => {
+    const matched = allowUnlinked && row.type === "GENERIC" && isUniqueUnlinkedResult(rows, index);
+    return transcriptMessage(row, id, pending, matched) ?? [];
+  });
+}
+
+export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0, allowUnlinked = true): HarnessMessage[] {
+  return transcriptMessages([...transcriptRows(raw, start)], pending, allowUnlinked);
 }
 
 const nonNeg = (value: unknown): number | undefined =>
@@ -180,14 +176,19 @@ function compactTranscriptText(raw: string, keepHead: boolean, start: number): {
   }
   const kept: string[] = [];
   for (const { row, id } of transcriptRows(raw, start)) {
+    if (row.type === "GENERIC") {
+      const part = limitToolFields({ type: "tool", name: "tool", output: display(row.output ?? row.error ?? row.content ?? row.text) });
+      kept.push(JSON.stringify({ type: row.type, id, step_index: row.step_index, created_at: row.created_at,
+        tool_name: row.tool_name, name: row.name, tool_call_id: row.tool_call_id, call_id: row.call_id,
+        status: row.status, error: row.error ? true : undefined, output: part.output }));
+      continue;
+    }
     const message = transcriptMessage(row, id);
     if (!message) continue;
     const part = message.parts[0];
     if (part.type === "tool" && row.type !== "PLANNER_RESPONSE") {
-      const status = row.type === "GENERIC" ? (part.status === "error" ? "ERROR" : "DONE") : part.status;
-      const callId = row.type === "GENERIC" ? string(row.tool_call_id) ?? string(row.call_id) : part.callId;
       kept.push(JSON.stringify({ type: row.type, id: message.id, created_at: message.createdAt, model: message.modelId,
-        tool_name: part.name, tool_call_id: callId, status, input: part.input, output: part.output }));
+        tool_name: part.name, tool_call_id: part.callId, status: part.status, input: part.input, output: part.output }));
       continue;
     }
     const slim: Record<string, unknown> = {};
@@ -196,7 +197,7 @@ function compactTranscriptText(raw: string, keepHead: boolean, start: number): {
     }
     slim.id = id;
     if (row.type === "PLANNER_RESPONSE" && Array.isArray(row.tool_calls)) {
-      slim.tool_calls = message.parts.flatMap(part => part.type === "tool" ? [{ id: part.callId, name: part.name, args: part.input }] : []);
+      slim.tool_calls = plannerToolCalls(row, id)?.map(call => ({ id: call.nativeId, name: call.part.name, args: call.part.input }));
     }
     kept.push(JSON.stringify(slim));
   }
@@ -240,11 +241,11 @@ export async function readTranscriptHistory(file: string, { beforeId, limit }: H
     let cursorId = useOffset ? undefined : beforeId;
     for (let end = useOffset ? Math.min(size, offset) : size; end > 0;) {
       const { lines, previousEnd } = await readJsonlWindow(fd, end, MAX_TRANSCRIPT_READ_BYTES);
-      const pending: PendingToolCall[] = [];
-      const messages = lines.flatMap(({ offset, text }) => {
+      const entries = lines.flatMap(({ offset, text }) => {
         const row = parseRow(text);
-        return (row && transcriptMessage(row, string(row.id) ?? `transcript-${offset}`, pending)) ?? [];
+        return row ? [{ row, id: transcriptId(row, offset) }] : [];
       });
+      const messages = transcriptMessages(entries, [], true);
       const cursor = cursorId === undefined ? messages.length : messages.findIndex(({ id }) => id === cursorId);
       if (cursor >= 0) {
         cursorId = undefined;
