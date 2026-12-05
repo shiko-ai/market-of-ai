@@ -87,3 +87,27 @@ test("Daimon removes only the native leading timestamp from the recorded prompt"
   assert.equal(snapshot?.turns[0].prompt, prompt);
   assert.equal(snapshot?.turns[0].messages[0].parts[0].type, "text");
 });
+
+test("Daimon keeps a replayed assistant answer out of a continued turn and its history", async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "shiko-daimon-response-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wire = join(dir, "wire.jsonl");
+  const assistant = (id: string, text: string) => ({ type: "agent.message.appended", message: {
+    meta: { source: "llm", messageId: id }, message: { role: "assistant", content: [{ type: "text", text }] },
+  } });
+  const loop = (event: Record<string, unknown>) => ({ type: "context.append_loop_event", event });
+  const turn = (turnId: number, ...frames: ReturnType<typeof assistant>[]) => [
+    { type: "turn.prompt", turnId, promptId: `prompt-${turnId}`, origin: { kind: "user" }, input: `ask-${turnId}` },
+    loop({ type: "step.begin", turnId, step: 1, uuid: `step-${turnId}` }),
+    loop({ type: "step.end", turnId, step: 1, uuid: `step-${turnId}`, messageId: "old", finishReason: "end_turn" }),
+    ...frames, { type: "turn.ended", turnId, reason: "completed" },
+    { type: "prompt.completed", promptId: `prompt-${turnId}`, reason: "completed" },
+  ];
+  await writeFile(wire, [{ type: "metadata", protocol_version: "1.5" },
+    ...turn(0, assistant("old", "first answer")),
+    ...turn(1, assistant("new", "second answer"), assistant("old", "first answer")),
+  ].map(row => JSON.stringify(row)).join("\n") + "\n");
+  const snapshot = await readDaimonWire({ root: dir, wire, cwd: dir, key: "fixture", kernelId: "fixture" });
+  assert.deepEqual(snapshot?.turns.map(entry => entry.text), ["first answer", undefined]);
+  assert.deepEqual(snapshot?.turns[1].messages.map(message => message.id), ["prompt-1"]);
+});

@@ -123,7 +123,19 @@ function aggregate(steps: Step[], ids: string[]): HarnessTurnUsage | undefined {
     ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) };
 }
 
-function projectTurn(lines: Line[], seen: Set<string>): DaimonTurn | undefined {
+function assistantFrame(row: Row) {
+  if (row.type !== "agent.message.appended") return;
+  const record = asRecord(row.message), meta = asRecord(record?.meta), message = asRecord(record?.message);
+  const id = asString(meta?.messageId);
+  if (id && message?.role === "assistant" && meta?.source === "llm") return { id, content: message.content };
+}
+
+function rememberResponse(row: Row, seen: Set<string>): void {
+  const id = row.type === "step.end" ? asString(row.messageId) : assistantFrame(row)?.id;
+  if (id) seen.add(id);
+}
+
+function projectTurn(lines: Line[], seen: ReadonlySet<string>): DaimonTurn | undefined {
   const first = lines[0], start = first.row;
   const id = turnId(start.turnId), promptId = asString(start.promptId);
   // Daimon prepends a local-time marker to the persisted user input.
@@ -134,25 +146,20 @@ function projectTurn(lines: Line[], seen: Set<string>): DaimonTurn | undefined {
     && done?.reason === "completed" && done.promptId === promptId;
   const steps = readSteps(lines, id) ?? [];
   const ids = steps.flatMap(step => step.id ? [step.id] : []);
-  const distinct = ids.length > 0 && steps.length === ids.length && new Set(ids).size === ids.length && ids.every(value => !seen.has(value));
-  // Remember IDs even if the corresponding turn was incomplete.
-  for (const line of lines) {
-    if (line.row.type !== "step.end") continue;
-    const message = asString(line.row.messageId);
-    if (message) seen.add(message);
-  }
+  const responseCounts = new Map<string, number>();
+  for (const responseId of ids) responseCounts.set(responseId, (responseCounts.get(responseId) ?? 0) + 1);
+  const currentIds = new Set(ids.filter(responseId => responseCounts.get(responseId) === 1 && !seen.has(responseId)));
+  const distinct = currentIds.size > 0 && currentIds.size === steps.length;
   const assistant = new Map<string, string | undefined>();
   for (const { row } of lines) {
-    if (row.type !== "agent.message.appended") continue;
-    const record = asRecord(row.message), meta = asRecord(record?.meta), msg = asRecord(record?.message);
-    const key = asString(meta?.messageId);
-    if (msg?.role === "assistant" && meta?.source === "llm" && key) {
-      assistant.set(key, assistant.has(key) ? undefined : textBlocks(msg.content));
+    const frame = assistantFrame(row);
+    if (frame && currentIds.has(frame.id)) {
+      assistant.set(frame.id, assistant.has(frame.id) ? undefined : textBlocks(frame.content));
     }
   }
   const messages: HarnessMessage[] = [{ id: promptId, role: "user", parts: [{ type: "text", text: prompt }] }];
   for (const step of steps) {
-    if (!step.id) continue;
+    if (!step.id || !currentIds.has(step.id)) continue;
     const text = assistant.get(step.id);
     const parts: HarnessMessagePart[] = [...(text ? [{ type: "text" as const, text }] : []), ...step.tools.map(tool => tool.part)];
     if (parts.length) messages.push({ id: step.id, role: "assistant", parts,
@@ -194,6 +201,7 @@ export async function readDaimonWire(conversation: DaimonConversation, previous?
     const flush = () => {
       const turn = lines.length ? projectTurn(lines, seen) : undefined;
       if (turn) turns.push(turn);
+      for (const { row } of lines) rememberResponse(row, seen);
       lines = [];
     };
     for await (const chunk of file.createReadStream({ end: initial.size - 1, autoClose: false })) {
@@ -209,6 +217,7 @@ export async function readDaimonWire(conversation: DaimonConversation, previous?
         if (!entry) continue;
         if (entry.row.type === "turn.prompt") flush();
         if (entry.row.type === "turn.prompt" || lines.length) lines.push(entry);
+        else rememberResponse(entry.row, seen);
         if (entry.row.type === "prompt.completed") flush();
       }
       tail = Buffer.from(data.subarray(offset));
