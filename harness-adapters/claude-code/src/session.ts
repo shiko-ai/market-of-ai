@@ -522,8 +522,12 @@ export class ClaudeStreamSession implements HarnessSession {
     }
 
     if (msg.type === "system" && msg.subtype === "compact_boundary") {
-      this.emit({ type: "notice", level: "info", code: "NATIVE_COMPACT_COMPLETED", text: "原生会话已压缩。",
-        messageId: this.pendingTurn?.messageId });
+      const { contextUsedTokens: _used, contextPercent: _percent, ...metrics } = this.lastMetrics ?? {};
+      const messageId = this.pendingTurn?.messageId;
+      this.clearMetricsThrottle();
+      this.lastMetrics = { ...metrics, updatedAt: new Date().toISOString() };
+      this.emit({ type: "metrics", messageId, metrics: this.lastMetrics, resetContext: true });
+      this.emit({ type: "notice", level: "info", text: "原生会话已压缩。", messageId });
       return;
     }
 

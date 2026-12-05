@@ -44,7 +44,7 @@ import { readUsage } from "./usage.js";
 export { OPENCODE_TARGET_ID };
 
 const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
-  dynamicCommands: true,
+  nativeCommands: [{ name: "compact", description: "压缩当前 OpenCode 会话", dispatch: "rpc", source: "builtin" }],
   detect: true,
   launch: true,
   resume: true,

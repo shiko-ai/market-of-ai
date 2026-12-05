@@ -146,7 +146,11 @@ export class WeChatPolling {
           this.expire();
           return;
         }
-        if (update.longPollTimeout) continue;
+        if (update.longPollTimeout) {
+          retryMs = 1_000;
+          this.setState(this.state === "reconnecting" ? "connecting" : this.state);
+          continue;
+        }
         await this.events.receive(update, signal);
         if (signal.aborted) return;
         this.setState("connected");

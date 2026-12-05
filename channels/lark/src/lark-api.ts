@@ -105,7 +105,11 @@ export class LarkApi {
       && token.expiresAt > Date.now() + TOKEN_RENEWAL_MS) return token.value;
     const { tenant_access_token: value, expire } = await this.request(
       tokenSchema, "/open-apis/auth/v3/tenant_access_token/internal", auth, { app_id: appId, app_secret: appSecret },
-    );
+    ).catch(error => {
+      if (isVortexError(error) && (error.code === "UNAVAILABLE" || error.code === "TIMEOUT"))
+        throw new VortexError(error.code, error.message, { ...error.details, deliveryUncertain: false });
+      throw error;
+    });
     cancelled(signal);
     this.token = { baseUrl, appId, appSecret, value, expiresAt: Date.now() + expire * 1000 };
     return value;

@@ -343,9 +343,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     const list = await this.request<unknown>("GET", "/command", undefined, undefined, Math.min(this.requestTimeoutMs, 3_000))
       .catch(() => undefined);
     if (!Array.isArray(list)) return;
-    const commands: HarnessNativeCommand[] = [{
-      name: "compact", description: "压缩当前 OpenCode 会话", dispatch: "rpc", source: "builtin",
-    }];
+    const commands: HarnessNativeCommand[] = [];
     for (const raw of list) {
       const item = asRecord(raw);
       const name = asString(item?.name)?.replace(/^\//, "");
@@ -356,7 +354,6 @@ export class OpenCodeHttpSession implements HarnessSession {
       commands.push({ name, dispatch: "rpc", ...(description && { description }), ...(argHint && { argHint }), ...(source && { source }) });
     }
     this.commands = commands;
-    this.emit({ type: "commands", commands });
   }
 
   private buildPromptBody(text: string): Record<string, unknown> {
@@ -418,11 +415,11 @@ export class OpenCodeHttpSession implements HarnessSession {
   }
 
   async invokeCommand(name: string, args = "", options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
-    if (!this.commands?.some(command => command.name === name)) throw notSupported("Unknown OpenCode native command.");
-    if (name === "compact" || name === "summarize") {
+    if (name === "compact") {
       if (args.trim()) throw invalidArgument("OpenCode /compact does not accept arguments.");
       return this.executeTurn("summarize", this.model, options);
     }
+    if (!this.commands?.some(command => command.name === name)) throw notSupported("Unknown OpenCode native command.");
     const model = this.model && this.model.providerID + "/" + this.model.modelID;
     return this.executeTurn("command", { command: name, arguments: args, ...(model && { model }) }, options);
   }

@@ -30,7 +30,6 @@ export { DSH_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.2.0";
 
 const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
-  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,

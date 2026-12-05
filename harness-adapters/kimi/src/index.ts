@@ -37,7 +37,6 @@ export { KIMI_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
-  dynamicCommands: true,
   detect: true,
   launch: true,
   resume: true,

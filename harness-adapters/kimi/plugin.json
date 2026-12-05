@@ -55,8 +55,7 @@
       ],
       "appBundleEntries": [
         "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon"
-      ],
-      "dynamicCommands": true
+      ]
     },
     "cliVersionRange": ">=0.1.0",
     "loginSharing": "link"

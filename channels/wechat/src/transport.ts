@@ -55,6 +55,7 @@ const BASE_INFO = { channel_version: "0.1.0" };
 const LONG_POLL_TIMEOUT = 40_000;
 
 type JsonObject = Record<string, unknown>;
+type RequestOptions = { botToken?: string; body?: JsonObject; timeout?: number };
 
 function object(value: unknown): JsonObject | undefined {
   if (value && typeof value === "object" && !Array.isArray(value)) return value as JsonObject;
@@ -188,9 +189,6 @@ export class HttpWeChatTransport implements WeChatTransport {
   async getUpdates(baseUrl: string, botToken: string, getUpdatesBuf: string, signal: AbortSignal): Promise<WeChatUpdates> {
     const data = await this.request(baseUrl, "getupdates", signal, {
       botToken, body: { get_updates_buf: getUpdatesBuf, base_info: BASE_INFO }, timeout: LONG_POLL_TIMEOUT,
-    }).catch((error: unknown) => {
-      if (isVortexError(error) && error.details?.longPollTimeout === true) return undefined;
-      throw error;
     });
     if (!data) return { longPollTimeout: true };
     if (data.ret === -14 || data.errcode === -14) return { sessionExpired: true };
@@ -211,9 +209,11 @@ export class HttpWeChatTransport implements WeChatTransport {
     return messageId(data.message_id) ?? messageId(data.msg_id) ?? message.clientId;
   }
 
+  private request(baseUrl: string, path: "getupdates", signal: AbortSignal, options: RequestOptions): Promise<JsonObject | undefined>;
+  private request(baseUrl: string, path: string, signal: AbortSignal, options?: RequestOptions): Promise<JsonObject>;
   private async request(baseUrl: string, path: string, signal: AbortSignal,
-    { botToken, body, timeout = 15_000 }: { botToken?: string; body?: JsonObject; timeout?: number } = {},
-  ): Promise<JsonObject> {
+    { botToken, body, timeout = 15_000 }: RequestOptions = {},
+  ): Promise<JsonObject | undefined> {
     const headers: Record<string, string> = {
       AuthorizationType: "ilink_bot_token",
       "X-WECHAT-UIN": Buffer.from(String(randomBytes(4).readUInt32BE())).toString("base64"),
@@ -239,8 +239,7 @@ export class HttpWeChatTransport implements WeChatTransport {
     } catch (error) {
       signal.throwIfAborted();
       if (isVortexError(error)) throw error;
-      if (path === "getupdates" && deadline.aborted)
-        throw unavailable("微信长轮询已续询。", { longPollTimeout: true });
+      if (path === "getupdates" && deadline.aborted) return;
     }
     throw unavailable("微信 iLink 请求暂时不可用。", delivery ? { deliveryUncertain: true } : undefined);
   }
