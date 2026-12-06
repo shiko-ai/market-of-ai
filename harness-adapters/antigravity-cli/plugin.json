@@ -1,0 +1,59 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.antigravity-cli",
+  "name": "Antigravity CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Google Antigravity CLI (agy) via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.models.list",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "antigravity-cli",
+    "displayName": "Antigravity CLI",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": false,
+      "modelOverride": true,
+      "isolatedProfile": false,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "reasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
+      "supportedModelProtocols": []
+    },
+    "cliVersionRange": ">=1.5.0",
+    "loginSharing": "relogin"
+  }
+}

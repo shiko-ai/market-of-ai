@@ -1,0 +1,155 @@
+import * as assert from "node:assert/strict";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  createAntigravityCliAdapter, isSupportedAntigravityCliVersion, parseAntigravityCliVersion,
+  parseAntigravityModels,
+} from "./index.js";
+
+const MODELS_JSON = JSON.stringify({
+  status: "SUCCESS",
+  num_turns: 0,
+  command: { name: "models", data: { models: [
+    { id: "gemini-3-pro", label: "Gemini 3 Pro" },
+    { id: "gemini-3-flash", label: "Gemini 3 Flash" },
+  ] } },
+});
+
+function fakeScript(argvFile: string, stateFile: string,
+  options: { acpHelp?: boolean; modelsOutput?: string; modelsExit?: number } = {}) {
+  const acpHelp = options.acpHelp !== false;
+  return `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
+const args = process.argv.slice(2);
+writeFileSync(${JSON.stringify(argvFile)}, args.join(" "));
+if (args.includes("--version")) { process.stdout.write("agy 1.5.0\\n", () => process.exit(0)); }
+else if (args[0] === "acp" && args[1] === "--help") {
+  process.stdout.write(${JSON.stringify(acpHelp ? "Usage: agy acp\n" : "unknown command\n")}, () => process.exit(${acpHelp ? 0 : 1}));
+}
+else if (args.includes("models")) {
+  process.stdout.write(${JSON.stringify(options.modelsOutput ?? MODELS_JSON)}, () => process.exit(${options.modelsExit ?? 0}));
+}
+else {
+const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
+const sessionId = "fixture-agy";
+const state = { model: "gemini-3-flash", thoughtLevel: "low", calls: [] };
+const thoughtLevels = (model) => model === "gemini-3-pro"
+  ? ["low", "medium", "high", "xhigh", "max"] : ["low", "medium"];
+const configOptions = () => [
+  { id: "model", currentValue: state.model, options: [
+    { value: "gemini-3-flash", name: "Gemini 3 Flash" },
+    { value: "gemini-3-pro", name: "Gemini 3 Pro" },
+  ] },
+  { id: "thought_level", currentValue: state.thoughtLevel,
+    options: thoughtLevels(state.model).map(value => ({ value })) },
+];
+const save = () => writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify(state));
+save();
+peer.onRequest("initialize", () => ({ protocolVersion: 1, agentCapabilities: {}, authMethods: [] }));
+peer.onRequest("session/new", () => ({ sessionId, configOptions: configOptions() }));
+peer.onRequest("session/set_config_option", ({ configId, value }) => {
+  if (configId === "model") {
+    if (value !== "gemini-3-flash" && value !== "gemini-3-pro") throw new Error("unknown model");
+    state.model = value;
+    if (!thoughtLevels(value).includes(state.thoughtLevel)) state.thoughtLevel = "low";
+  } else if (configId === "thought_level") {
+    if (!thoughtLevels(state.model).includes(value)) {
+      throw new Error("thought level " + value + " is not available for " + state.model);
+    }
+    state.thoughtLevel = value;
+  } else {
+    throw new Error("unknown config option " + configId);
+  }
+  state.calls.push(configId + "=" + value);
+  save();
+  return { configOptions: configOptions() };
+});
+peer.onRequest("session/prompt", async () => {
+  const outcomes = [];
+  for (const name of ["mcp__team__echo", "shell"]) {
+    const options = ["allow_once", "reject_once"].map(kind => ({ kind, optionId: kind }));
+    const outcome = await peer.call("session/request_permission", {
+      sessionId, toolCall: { toolCallId: name, name }, options,
+    });
+    outcomes.push(outcome.outcome.optionId);
+  }
+  peer.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: JSON.stringify(outcomes) } } });
+  return { stopReason: "end_turn" };
+});
+}
+`;
+}
+
+async function fakeAgy(t: { after(callback: () => unknown): void },
+  options: { acpHelp?: boolean; modelsOutput?: string; modelsExit?: number } = {}) {
+  const root = await mkdtemp(join(tmpdir(), "shiko-agy-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const argvFile = join(root, "argv.txt");
+  const stateFile = join(root, "state.json");
+  const script = join(root, "agy.mjs");
+  await writeFile(script, fakeScript(argvFile, stateFile, options), { mode: 0o700 });
+  await chmod(script, 0o700);
+  return { root, script, argvFile, stateFile };
+}
+
+test("antigravity-cli parses versions and requires ACP-capable 1.5+", () => {
+  assert.deepEqual(["agy 1.5.0\n", "v1.6.2", "agy 1.4.9"].map(parseAntigravityCliVersion),
+    ["1.5.0", "1.6.2", "1.4.9"]);
+  assert.equal(parseAntigravityCliVersion("opencode v2.3.2"), null);
+  assert.deepEqual(["1.5.0", "1.4.9", "2.0.0"].map(isSupportedAntigravityCliVersion), [true, false, true]);
+});
+
+test("antigravity-cli probes agy --version and rejects builds without agy acp", async (t) => {
+  const adapter = createAntigravityCliAdapter();
+  const good = await fakeAgy(t);
+  const info = await adapter.probe(good.script);
+  assert.deepEqual([info.version, info.available], ["1.5.0", true]);
+  const old = await fakeAgy(t, { acpHelp: false });
+  const rejected = await adapter.probe(old.script);
+  assert.deepEqual([rejected.version, rejected.available, rejected.reason], ["1.5.0", false, "ACP_UNSUPPORTED"]);
+});
+
+test("antigravity-cli reads command.data.models and degrades empty on CLI failure", async (t) => {
+  const adapter = createAntigravityCliAdapter();
+  const good = await fakeAgy(t);
+  const listed = await adapter.listModels({ entryPath: good.script, environment: { env: {} }, timeoutMs: 3_000 });
+  assert.deepEqual(listed.models.map((model) => [model.id, model.label]),
+    [["gemini-3-pro", "Gemini 3 Pro"], ["gemini-3-flash", "Gemini 3 Flash"]]);
+  assert.equal(listed.source, "cli");
+  assert.equal(listed.models.some((model) => "reasoningEfforts" in model), false);
+  assert.deepEqual(parseAntigravityModels('{"models":[{"id":"root-shape"}]}'), []);
+
+  const failing = await fakeAgy(t, { modelsExit: 1 });
+  const empty = await adapter.listModels({ entryPath: failing.script, environment: { env: {} }, timeoutMs: 3_000 });
+  assert.deepEqual(empty.models, []);
+});
+
+test("antigravity-cli applies thought_level after the model switch", async (t) => {
+  const fixture = await fakeAgy(t);
+  const adapter = createAntigravityCliAdapter();
+  const session = await adapter.openSession({
+    entryPath: fixture.script, cwd: fixture.root, action: "new",
+    model: "gemini-3-pro", reasoningEffort: "high",
+  });
+  t.after(() => session.close());
+  const state = JSON.parse(await readFile(fixture.stateFile, "utf8"));
+  assert.deepEqual(state.calls, ["model=gemini-3-pro", "thought_level=high"]);
+  assert.deepEqual([state.model, state.thoughtLevel], ["gemini-3-pro", "high"]);
+});
+
+test("antigravity-cli runs an ACP turn and only approves configured MCP", async (t) => {
+  const fixture = await fakeAgy(t);
+  const adapter = createAntigravityCliAdapter();
+  const session = await adapter.openSession({
+    entryPath: fixture.script, cwd: fixture.root, action: "new",
+    mcpServers: [{ name: "team", transport: "stdio", command: process.execPath }],
+  });
+  t.after(() => session.close());
+  const result = await session.send("Check permissions");
+  assert.equal(result.complete, true);
+  assert.deepEqual(JSON.parse(result.text ?? ""), ["allow_once", "reject_once"]);
+});
