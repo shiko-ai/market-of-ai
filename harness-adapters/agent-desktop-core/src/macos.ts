@@ -35,8 +35,38 @@ on run argv
 end run`;
 }
 
+export const desktopPromptGuard = `
+on sameText(leftText, rightText)
+  if (class of leftText) is not text or (class of rightText) is not text then return false
+  set literalText to current application's NSString's stringWithString:leftText
+  return (literalText's isEqualToString:rightText) as boolean
+end sameText
+
+on beforePaste(draft, clipboardText, expectedText)
+  if not (my sameText(draft, "")) then return "DRAFT_PRESENT"
+  if not (my sameText(clipboardText, expectedText)) then return "CLIPBOARD_CHANGED"
+  return "READY"
+end beforePaste
+
+on beforeSubmit(inputText, expectedText)
+  if not (my sameText(inputText, expectedText)) then return "INPUT_CHANGED"
+  return "READY"
+end beforeSubmit`;
+
 function pasteScript() {
-  return `${raiseExactWindow}
+  return `use framework "Foundation"
+use scripting additions
+${raiseExactWindow}
+${desktopPromptGuard}
+
+on clipboardText()
+  try
+    return the clipboard as text
+  on error
+    return missing value
+  end try
+end clipboardText
+
 on focusedInput(appName, wanted)
   tell application "System Events"
     try
@@ -64,12 +94,17 @@ on run argv
   set submit to item 3 of argv
   set waitSeconds to 0.25
   if (count of argv) > 3 then set waitSeconds to (item 4 of argv) as real
+  set reader to current application's NSFileHandle's fileHandleWithStandardInput()
+  set payload to reader's readDataToEndOfFile()
+  set expectedText to (current application's NSString's alloc()'s initWithData:payload encoding:(current application's NSUTF8StringEncoding)) as text
   if not (my raiseExactWindow(appName, wanted)) then return "NOT_FOCUSED"
   delay 0.15
   set inputField to my focusedInput(appName, wanted)
   if inputField is missing value then return "NO_FOCUSED_INPUT"
   tell application "System Events"
     tell process appName
+      set readiness to my beforePaste(value of inputField, my clipboardText(), expectedText)
+      if readiness is not "READY" then return readiness
       keystroke "v" using command down
     end tell
   end tell
@@ -78,6 +113,8 @@ on run argv
   if currentField is missing value or currentField is not inputField then return "INPUT_FOCUS_CHANGED"
   tell application "System Events"
     tell process appName
+      set readiness to my beforeSubmit(value of currentField, expectedText)
+      if readiness is not "READY" then return readiness
       if submit is "cmd-enter" then
         key code 36 using command down
       else
@@ -89,8 +126,8 @@ on run argv
 end run`;
 }
 
-async function runScript(script: string, args: string[]) {
-  const result = await runProcess("/usr/bin/osascript", ["-e", script, ...args], { timeoutMs: 12_000 });
+async function runScript(script: string, args: string[], stdin?: string) {
+  const result = await runProcess("/usr/bin/osascript", ["-e", script, ...args], { timeoutMs: 12_000, stdin });
   if (result.code !== 0 || result.timedOut)
     throw failedPrecondition("macOS desktop automation failed.", { reason: result.stderr.trim() || "osascript error" });
   return result.stdout.trim();
@@ -171,10 +208,10 @@ export async function dispatchDesktopPrompt(
   const previous = options.restoreFocus ? await frontmostProcess() : null;
   try {
     await writeClipboard(text);
-    const result = await runScript(pasteScript(), [processName, title, submitKey, String((options.submitDelayMs ?? 250) / 1000)]);
+    const result = await runScript(pasteScript(), [processName, title, submitKey, String((options.submitDelayMs ?? 250) / 1000)], text);
     if (result !== "SENT") {
-      throw failedPrecondition("The target desktop input lost focus or is unavailable.", {
-        code: "DESKTOP_INPUT_NOT_FOCUSED", reason: result,
+      throw failedPrecondition("The desktop chat input could not be submitted safely.", {
+        code: "DESKTOP_DISPATCH_BLOCKED", reason: result,
       });
     }
   } finally {

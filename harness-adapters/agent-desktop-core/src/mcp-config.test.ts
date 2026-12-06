@@ -80,6 +80,26 @@ test("desktop MCP config rejects another member before changing a config or wrap
   await second.cleanup();
 });
 
+test("desktop sessions with and without mounted MCP cannot share the same config in either opening order", async (t) => {
+  const { config } = await fixture(t);
+  const profile = { targetId: "fixture", mcpConfigPaths: [config] };
+  const servers = [{ name: "team", transport: "stdio" as const, command: "node" }];
+  const conflict = { code: "FAILED_PRECONDITION", details: { code: "DESKTOP_MCP_BINDING_CONFLICT" } };
+
+  const ordinary = await prepareDesktopMcpConfig(profile, []);
+  await assert.rejects(prepareDesktopMcpConfig(profile, servers), conflict);
+  await assert.rejects(stat(config), { code: "ENOENT" });
+  await ordinary.cleanup();
+
+  const member = await prepareDesktopMcpConfig(profile, servers);
+  await assert.rejects(prepareDesktopMcpConfig(profile, undefined), conflict);
+  assert.equal(JSON.parse(await readFile(config, "utf8")).mcpServers.team.command, "node");
+  await member.cleanup();
+  const reopened = await prepareDesktopMcpConfig(profile, []);
+  await reopened.cleanup();
+  await assert.rejects(stat(config), { code: "ENOENT" });
+});
+
 test("desktop MCP config does not leave an empty mcpServers key", async (t) => {
   const { config } = await fixture(t);
   await mkdir(join(config, ".."), { recursive: true });

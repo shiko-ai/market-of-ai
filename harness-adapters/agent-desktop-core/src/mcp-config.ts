@@ -19,6 +19,7 @@ interface PreparedFile {
 
 interface PreparedConfig {
   refs: number;
+  paths: string[];
   files: PreparedFile[];
   wrapperRoot: string;
   servers: NonNullable<HarnessSessionOptions["mcpServers"]>;
@@ -106,12 +107,10 @@ async function configEntry(server: HarnessMcpServer, wrapperRoot: string) {
   };
 }
 
-async function targetFiles(paths: string[] | undefined) {
-  const candidates = (paths ?? []).map(expand);
-  if (!candidates.length) return [];
+async function targetFiles(paths: string[]) {
   const existing: string[] = [];
-  for (const path of candidates) if (await exists(path)) existing.push(path);
-  return existing.length ? existing : [candidates[0]];
+  for (const path of paths) if (await exists(path)) existing.push(path);
+  return existing.length ? existing : [paths[0]];
 }
 
 async function mergeServers(
@@ -142,15 +141,15 @@ export function prepareDesktopMcpConfig(
   profile: { targetId: string; mcpConfigPaths?: string[] },
   servers: HarnessSessionOptions["mcpServers"],
 ): Promise<{ cleanup: () => Promise<void> }> {
-  return queue.run(() => prepareQueued(profile, servers));
+  return queue.run(() => prepareQueued(profile, servers ?? []));
 }
 
 async function prepareQueued(
   profile: { targetId: string; mcpConfigPaths?: string[] },
-  servers: HarnessSessionOptions["mcpServers"],
+  servers: NonNullable<HarnessSessionOptions["mcpServers"]>,
 ): Promise<{ cleanup: () => Promise<void> }> {
-  if (!servers?.length || !profile.mcpConfigPaths?.length) return { cleanup: async () => {} };
-  const paths = await targetFiles(profile.mcpConfigPaths);
+  if (!profile.mcpConfigPaths?.length) return { cleanup: async () => {} };
+  const paths = [...new Set(profile.mcpConfigPaths.map(expand))];
   const memberKeys = servers.flatMap(server => {
     const keyFile = server.transport === "stdio" ? server.env?.SHIKO_MEMBER_KEY_FILE : undefined;
     return typeof keyFile === "string" ? [keyFile] : [];
@@ -161,7 +160,7 @@ async function prepareQueued(
     current.refs += 1;
     return configLease(key);
   }
-  if ([...prepared.values()].some(entry => entry.files.some(file => paths.includes(file.path)))) {
+  if ([...prepared.values()].some(entry => entry.paths.some(path => paths.includes(path)))) {
     throw failedPrecondition("The desktop app MCP config is already bound to another session.", {
       code: "DESKTOP_MCP_BINDING_CONFLICT",
     });
@@ -169,14 +168,14 @@ async function prepareQueued(
   const scope = createHash("sha256").update(key).digest("hex").slice(0, 16);
   const wrapperRoot = join(shikoHome(), "runtime", "desktop-mcp", `${profile.targetId}-${scope}`);
   const files: PreparedFile[] = [];
-  for (const path of paths) {
+  for (const path of servers.length ? await targetFiles(paths) : []) {
     await ensureDir(dirname(path));
     const created = !(await exists(path));
     const config = created ? {} : await readConfig(path);
     files.push({ path, created, hadMcpServers: Object.hasOwn(config, "mcpServers"),
       previous: new Map(), written: new Map() });
   }
-  prepared.set(key, { refs: 1, files, wrapperRoot, servers });
+  prepared.set(key, { refs: 1, paths, files, wrapperRoot, servers });
   try {
     for (const file of files) await mergeServers(file, servers, wrapperRoot);
   } catch (error) {
@@ -202,7 +201,7 @@ async function release(key: string) {
   try {
     await Promise.all(entry.files.map((file) => restore(file)));
   } finally {
-    await rm(entry.wrapperRoot, { recursive: true, force: true }).catch(() => undefined);
+    if (entry.files.length) await rm(entry.wrapperRoot, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
