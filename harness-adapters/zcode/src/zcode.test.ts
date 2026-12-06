@@ -5,6 +5,8 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { createZcodeAdapter, isSupportedZcodeVersion, parseZcodeVersion, ZCODE_TARGET_ID } from "./index.js";
+import { zcodeProtocolMcpServers } from "./mcp.js";
+import { prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
 
 async function temporary(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "zcode-test-"));
@@ -82,4 +84,48 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.deepEqual(result.toolCalls, []);
     await session.close();
   }
+});
+
+test("ZCode maps host MCP servers to the app-server protocol shape", () => {
+  assert.deepEqual(zcodeProtocolMcpServers([
+    { name: "shiko-group-chat", transport: "stdio", command: process.execPath, args: ["/tmp/host.mjs"], env: { SHIKO_HOME: "home" } },
+    { name: "remote", transport: "http", url: "https://example.test/mcp", headers: { Authorization: "Bearer x" } },
+  ]), [
+    { name: "shiko-group-chat", command: process.execPath, args: ["/tmp/host.mjs"], env: [{ name: "SHIKO_HOME", value: "home" }] },
+    { name: "remote", type: "http", url: "https://example.test/mcp", headers: [{ name: "Authorization", value: "Bearer x" }] },
+  ]);
+});
+
+test("ZCode gateway config writes a provider/model and restores the prior CLI config", async (t) => {
+  const root = await temporary(t), cli = join(root, "cli"), file = join(cli, "config.json");
+  await mkdir(cli, { recursive: true });
+  const previous = { plugins: { demo: true }, model: { main: "native/model" },
+    provider: { native: { name: "Native", kind: "anthropic", options: { apiKey: "key", baseURL: "https://native" } } } };
+  await writeFile(file, JSON.stringify(previous));
+  const gateway = await prepareZcodeGatewayConfig(root, {
+    protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "sk-test",
+    defaultModelId: "model-a", models: [{ id: "model-a" }],
+  }, "model-a", { entryPath: process.execPath, cwd: root, action: "new" });
+  const generated = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(generated.model.main, "shiko-gateway/model-a");
+  assert.deepEqual(generated.provider["shiko-gateway"].options, {
+    baseURL: "https://gateway.example/v1", apiKey: "sk-test", apiKeyRequired: true,
+  });
+  assert.deepEqual(generated.plugins, { demo: true });
+  await gateway.restore();
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), previous);
+});
+
+test("ZCode seeds the headless CLI config from the desktop provider registry", async (t) => {
+  const root = await temporary(t), storage = join(root, ".zcode");
+  await mkdir(join(storage, "v2"), { recursive: true });
+  await writeFile(join(storage, "v2", "config.json"), JSON.stringify({ provider: {
+    disabled: { name: "Disabled", enabled: false, options: { apiKey: "x" }, models: { m: {} } },
+    native: { name: "Native", kind: "anthropic", enabled: true, options: { apiKey: "key", baseURL: "https://native" }, models: { "glm-5": {} } },
+  } }));
+  await seedZcodeCliConfig(storage, [storage]);
+  const cli = JSON.parse(await readFile(join(storage, "cli", "config.json"), "utf8"));
+  assert.equal(cli.model.main, "native/glm-5");
+  assert.equal(cli.provider.native.options.apiKey, "key");
+  assert.equal(cli.provider.disabled, undefined);
 });

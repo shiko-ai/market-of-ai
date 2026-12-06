@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { LineTransport } from "@vortex-of-ai/ai-tide-core";
-import { ClaudeQuotaTracker } from "./quota.js";
+import { ClaudeQuotaTracker, readClaudeOfflineQuota } from "./quota.js";
 import { ClaudeStreamSession } from "./session.js";
 import { ClaudeTurnStream } from "./transcript.js";
 
@@ -51,6 +51,28 @@ test("Claude reports the actual upstream reason and uses a finite cooldown", () 
     assert.deepEqual([quota?.state, quota?.resetsAt, quota?.message], ["exhausted", new Date(now + cooldown).toISOString(), message]);
   }
   assert.equal(new ClaudeQuotaTracker().consumeRateLimitError({}, "API Error: invalid input at line 429", now), null);
+});
+
+test("Claude reads the newest transcript quota window while offline", async t => {
+  const configDir = await mkdtemp(join(tmpdir(), "claude-offline-quota-"));
+  t.after(() => import("node:fs/promises").then(fs => fs.rm(configDir, { recursive: true, force: true })));
+  const project = join(configDir, "projects", "fixture");
+  await mkdir(project, { recursive: true });
+  const weeklyReset = new Date(now + 7 * 86_400_000).toISOString();
+  const fiveHourReset = new Date(now + 3_600_000).toISOString();
+  const file = join(project, "sess-1.jsonl");
+  await writeFile(file, [
+    JSON.stringify({ type: "rate_limit_event", timestamp: new Date(now).toISOString(),
+      rate_limits: { five_hour: { utilization: 0.42, resets_at: fiveHourReset },
+        seven_day: { status: "allowed_warning", utilization: 82, resets_at: weeklyReset } } }),
+    JSON.stringify({ type: "assistant", error: "overloaded", timestamp: new Date(now + 1_000).toISOString() }),
+  ].join("\n") + "\n");
+  const quota = await readClaudeOfflineQuota({ environment: { configDir } });
+  assert.equal(quota?.state, "low");
+  assert.equal(quota?.source, "harness-event");
+  assert.deepEqual(quota?.windows?.map(window => `${window.key}:${window.usedPercent}`), ["5h:42", "7d:82"]);
+  const missing = await readClaudeOfflineQuota({ environment: { configDir }, nativeSessionId: "sess-2" });
+  assert.equal(missing, null);
 });
 
 test("Claude accepts stream-json quota before a turn and suppresses native quota on gateway routes", async t => {

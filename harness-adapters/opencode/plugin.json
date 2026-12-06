@@ -52,6 +52,7 @@
       "history": true,
       "mcp": true,
       "skills": true,
+      "toolFreeSessions": true,
       "modelOverride": true,
       "isolatedProfile": true,
       "identityLogin": true,

@@ -1,6 +1,9 @@
-import { classifyQuotaState, primaryQuotaWindowKey, type HarnessQuotaUpdate, type QuotaWindow } from "@vortex-of-ai/ai-law-contracts";
+import { lstat, open, readdir } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import { classifyQuotaState, primaryQuotaWindowKey, type HarnessQuotaUpdate, type HarnessReadQuotaOptions, type QuotaWindow } from "@vortex-of-ai/ai-law-contracts";
 import { redactLogText } from "@vortex-of-ai/ai-tide-core";
-import { asRecord, asString, extractParts } from "./transcript.js";
+import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
+import { asRecord, asString, claudeConfigDir, extractParts } from "./transcript.js";
 
 const DEFAULT_COOLDOWN_MS = 60_000;
 const DURATION_MS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
@@ -154,4 +157,94 @@ export class ClaudeQuotaTracker {
     }
     return [...this.windows.values()];
   }
+}
+
+const MAX_OFFLINE_FILES = 12;
+const OFFLINE_TAIL_BYTES = 32 * 1024 * 1024;
+const OFFLINE_LINE_BYTES = 64 * 1024;
+
+async function offlineTranscripts(root: string, suffix?: string) {
+  const projects = join(root, "projects");
+  const dirs = await readdir(projects, { withFileTypes: true }).catch(() => []);
+  const rows: Array<{ file: string; mtimeMs: number }> = [];
+  for (const dir of dirs) {
+    if (!dir.isDirectory()) continue;
+    const folder = join(projects, dir.name);
+    const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+      if (suffix && entry.name !== suffix) continue;
+      if (!suffix) {
+        try { checkNativeSessionId(entry.name.slice(0, -".jsonl".length)); } catch { continue; }
+      }
+      const file = join(folder, entry.name);
+      const info = await lstat(file).catch(() => undefined);
+      if (info?.isFile()) rows.push({ file, mtimeMs: info.mtimeMs });
+    }
+  }
+  return rows;
+}
+
+async function offlineTail(file: string, mtimeMs: number) {
+  const handle = await open(file, "r").catch(() => undefined);
+  if (!handle) return [];
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size <= 0) return [];
+    const length = Math.min(info.size, OFFLINE_TAIL_BYTES);
+    const buffer = Buffer.allocUnsafe(length);
+    await handle.read(buffer, 0, length, info.size - length);
+    const lines = buffer.toString("utf8").split("\n");
+    if (info.size > length) lines.shift();
+    const rows: Array<{ row: Record<string, unknown>; at: number }> = [];
+    for (const line of lines) {
+      if (!line || line.length > OFFLINE_LINE_BYTES) continue;
+      if (!/"(?:quotaLimits|rate_limit_info|rate_limit_event)"|"error":"rate_limit/.test(line)) continue;
+      let row: Record<string, unknown> | null = null;
+      try { row = asRecord(JSON.parse(line)); } catch { continue; }
+      if (!row) continue;
+      const parsed = Date.parse(asString(row.timestamp) ?? "");
+      rows.push({ row, at: Number.isFinite(parsed) ? parsed : mtimeMs });
+    }
+    return rows;
+  } finally {
+    await handle.close();
+  }
+}
+
+function offlineQuota(row: Record<string, unknown>, tracker: ClaudeQuotaTracker, at: number) {
+  const info = asRecord(asRecord(row.apiErrorParams)?.rate_limit_info)
+    ?? asRecord(row.quotaLimits)
+    ?? asRecord(row.rate_limit_info);
+  if (info) return tracker.consumeRateLimitEvent({ rate_limit_info: info }, at);
+  if (row.type === "rate_limit_event") return tracker.consumeRateLimitEvent(row, at);
+  if (row.type === "assistant" && (row.error === "rate_limit" || row.error === "rate_limit_error"))
+    return tracker.consumeRateLimitError(row, asString(row.error) ?? undefined, at);
+  if (row.type === "result" && row.is_error === true)
+    return tracker.consumeRateLimitError(row, asString(row.result) ?? asString(row.error) ?? undefined, at);
+  return null;
+}
+
+export async function readClaudeOfflineQuota({
+  environment, nativeSessionId, extraDirs,
+}: HarnessReadQuotaOptions = {}): Promise<HarnessQuotaUpdate | null> {
+  const defaultDir = environment ? claudeConfigDir(environment)
+    : resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || claudeConfigDir());
+  const roots = new Set<string>([
+    ...(environment || extraDirs === undefined ? [defaultDir] : []),
+    ...(extraDirs ?? []).filter(isAbsolute).map(dir => resolve(dir)),
+  ]);
+  const suffix = nativeSessionId === undefined ? undefined : checkNativeSessionId(nativeSessionId) + ".jsonl";
+  const files = (await Promise.all([...roots].map(root => offlineTranscripts(root, suffix))))
+    .flat().sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_OFFLINE_FILES);
+  const latest = await Promise.all(files.map(async ({ file, mtimeMs }) => {
+    const tracker = new ClaudeQuotaTracker();
+    let last: HarnessQuotaUpdate | null = null;
+    for (const { row, at } of (await offlineTail(file, mtimeMs)).sort((a, b) => a.at - b.at)) {
+      last = offlineQuota(row, tracker, at) ?? last;
+    }
+    return last;
+  }));
+  return latest.filter((quota): quota is HarnessQuotaUpdate => quota !== null)
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0] ?? null;
 }

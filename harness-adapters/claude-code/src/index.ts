@@ -33,6 +33,7 @@ import { CLAUDE_TARGET_ID, claudeLocation, claudeLoginStatus, discoverClaudeExec
 import { ClaudeStreamSession } from "./session.js";
 import { claudeConfigDir, listClaudeSessions, preserveClaudeHistory, readClaudeHistory, restoreClaudeHistory } from "./transcript.js";
 import { readUsage } from "./usage.js";
+import { readClaudeOfflineQuota } from "./quota.js";
 
 export { CLAUDE_TARGET_ID };
 
@@ -67,6 +68,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly cliVersionRange = ">=2.0.0";
   readonly targetId = CLAUDE_TARGET_ID;
   readonly readUsage = readUsage;
+  readonly readQuotaOffline = readClaudeOfflineQuota;
   readonly displayName = "Claude (Desktop / CLI)";
   readonly kind = "cli" as const;
   readonly capabilities = { ...CLAUDE_CAPABILITIES, workspaceSandboxLaunch: true };
@@ -269,7 +271,7 @@ export const claudeCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.usage.read", "adapter.quota.readOffline", "adapter.session.fileSize"],
       },
     ],
   },

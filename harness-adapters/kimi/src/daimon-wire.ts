@@ -180,7 +180,7 @@ function projectTurn(lines: Line[], seen: ReadonlySet<string>): DaimonTurn | und
 function collectLine(bytes: Buffer, line: number): Line | undefined {
   const row = asRecord(JSON.parse(bytes.toString("utf8")));
   if (!row) throw new Error("Invalid Kimi Daimon wire frame.");
-  if (line === 1 && (row.type !== "metadata" || row.protocol_version !== "1.5")) {
+  if (line === 1 && (row.type !== "metadata" || (row.protocol_version !== "1.4" && row.protocol_version !== "1.5"))) {
     throw new Error("Unsupported Kimi Daimon wire protocol.");
   }
   if (row.type === "context.append_loop_event") {

@@ -12,17 +12,22 @@ import {
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListNativeSessionsOptions,
+  type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, buildAcpMcpServers, captureAcpCommands, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
+import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
+import { prepareKimiGatewayHome } from "./gateway.js";
+import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import {
   asRecord,
   asString,
@@ -46,7 +51,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   resume: true,
   interrupt: true,
   history: true,
-  mcp: false,
+  mcp: true,
   skills: false,
   modelOverride: true,
   isolatedProfile: true,
@@ -146,10 +151,6 @@ export class KimiAdapter implements HarnessAdapter {
       throw notSupported("Kimi Desktop uses its configured provider. Gateway routing requires the Kimi CLI.");
     }
     const env = kimiEnv(command, environment);
-    if (options.modelEndpoint?.apiKey) {
-      env.KIMI_API_KEY = options.modelEndpoint.apiKey;
-      env.MOONSHOT_API_KEY = options.modelEndpoint.apiKey;
-    }
     const args = isKimiDaimonEntry(command) ? ["run"] : ["acp"];
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
@@ -159,15 +160,41 @@ export class KimiAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
       if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
-      const conversation = options.action === "resume"
-        ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
-        : undefined;
-      return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort, options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT);
+      const mcp = await prepareKimiDaimonMcp(plan.env.KIMI_SHARE_DIR, options.mcpServers);
+      try {
+        const conversation = options.action === "resume"
+          ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
+          : undefined;
+        return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort,
+          options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT, mcp.cleanup);
+      } catch (error) {
+        await mcp.cleanup();
+        throw error;
+      }
     }
 
-    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
+    let gatewayHome: Awaited<ReturnType<typeof prepareKimiGatewayHome>> | undefined;
+    if (options.modelEndpoint) {
+      gatewayHome = await prepareKimiGatewayHome(options.modelEndpoint, options.model, options.environment);
+      plan.env.HOME = gatewayHome.home;
+      delete plan.env.KIMI_API_KEY;
+      delete plan.env.MOONSHOT_API_KEY;
+      delete plan.env.USERPROFILE;
+    }
+    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000).catch(async (error) => {
+      await gatewayHome?.cleanup();
+      throw error;
+    });
     const commands = captureAcpCommands(connection.peer);
     try {
+      const configuredMcpServers = new Set((options.mcpServers ?? []).map(server => server.name).filter(Boolean));
+      const mcpServers = await buildAcpMcpServers(options.mcpServers, {
+        label: this.displayName,
+        cwd: plan.cwd,
+        env: plan.env,
+        extraDirs: kimiExtraDirs(),
+        agentCapabilities: connection.agentCapabilities,
+      });
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
       let initialUsage: AcpUsageUpdate | undefined;
       let res: unknown;
@@ -179,12 +206,12 @@ export class KimiAdapter implements HarnessAdapter {
           if (extracted) initialUsage = { ...initialUsage, ...extracted };
         });
         try {
-          res = await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: requested, mcpServers: [] });
+          res = await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: requested, mcpServers });
         } finally {
           offReplay();
         }
       } else {
-        res = await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers: [] });
+        res = await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers });
       }
       const attached = asRecord(res);
       const nativeSessionId = (resume ? options.nativeSessionId!.trim() : asString(attached?.sessionId));
@@ -194,9 +221,12 @@ export class KimiAdapter implements HarnessAdapter {
         configOptions: attached?.configOptions,
         initialUsage,
         initialCommands: commands.read(nativeSessionId, attached),
+        approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configuredMcpServers),
+        cleanup: gatewayHome?.cleanup,
       });
     } catch (error) {
       await connection.stop();
+      await gatewayHome?.cleanup();
       throw error;
     } finally {
       commands.dispose();
@@ -205,10 +235,16 @@ export class KimiAdapter implements HarnessAdapter {
 
   async readHistory(options: HarnessReadHistoryOptions) {
     const entry = resolveKimiEntryPath(options.entryPath);
-    if (!isKimiDaimonEntry(entry)) throw notSupported("Offline history unavailable.");
+    if (!isKimiDaimonEntry(entry)) return readKimiCliHistory(options);
     const env = kimiEnv(entry, options.environment);
     const conversation = await findDaimonConversation(env.KIMI_SHARE_DIR, options.nativeSessionId, options.cwd);
     return readDaimonHistory(conversation, options);
+  }
+
+  async listNativeSessions(options: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
+    const entry = resolveKimiEntryPath(options.entryPath);
+    if (isKimiDaimonEntry(entry)) return [];
+    return listKimiCliSessions(options);
   }
 }
 

@@ -1,0 +1,18 @@
+{
+  "specVersion": "1",
+  "id": "groq",
+  "name": "Groq",
+  "description": "Groq Cloud OpenAI 兼容接口预设，支持模型列表刷新。",
+  "categories": ["模型网关", "研发"],
+  "tags": ["Groq", "官方API"],
+  "supportedProtocols": ["openai-chat"],
+  "defaultUpstreamUrl": "https://api.groq.com/openai/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": { "listModels": true, "queryQuota": false, "classifyError": true },
+  "egress": {
+    "categoryId": "groq",
+    "label": "Groq",
+    "domains": ["api.groq.com"]
+  },
+  "adapter": "generic-openai"
+}

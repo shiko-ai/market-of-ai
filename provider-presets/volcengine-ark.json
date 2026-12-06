@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "volcengine-ark",
+  "name": "火山方舟",
+  "description": "火山引擎方舟 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "火山引擎",
+    "方舟",
+    "豆包"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://ark.cn-beijing.volces.com/api/v3",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "volcengine-ark",
+    "label": "火山方舟",
+    "domains": [
+      "ark.cn-beijing.volces.com"
+    ]
+  },
+  "adapter": "volcengine-ark"
+}

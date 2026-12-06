@@ -45,6 +45,7 @@ export class KimiDaimonSession implements HarnessSession {
     private readonly model?: string,
     private readonly thinking?: string,
     private readonly managedTempRoot?: string,
+    private readonly cleanup?: () => Promise<void>,
   ) {}
 
   get nativeSessionId(): string | null {
@@ -191,6 +192,7 @@ export class KimiDaimonSession implements HarnessSession {
     if (this.closed) return;
     this.closed = true;
     await this.interrupt();
+    await this.cleanup?.().catch(() => undefined);
     this.emit({ type: "session-closed" });
     this.listeners.clear();
     this.nativeListeners.clear();

@@ -1,0 +1,57 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.grok-cli",
+  "name": "Grok Build (CLI) Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for xAI Grok Build via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "grok-cli",
+    "displayName": "Grok Build (CLI)",
+    "kind": "cli",
+    "capabilities": {
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": false,
+      "modelOverride": true,
+      "isolatedProfile": false,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    },
+    "cliVersionRange": ">=0.1.0",
+    "loginSharing": "relogin"
+  }
+}
