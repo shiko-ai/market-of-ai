@@ -12,19 +12,30 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir } from "@vortex-of-ai/ai-tide-core";
 
-export async function syncCodexSkills(codexHome: string, skills: HarnessSkillMaterial[] | undefined): Promise<string[]> {
+export async function syncCodexSkills(codexHome: string, skills: HarnessSkillMaterial[] | undefined, replaceLinks = true): Promise<string[]> {
   if (!skills?.length) return [];
   const skillsDir = await ensureDir(join(codexHome, "skills"));
   const linked: string[] = [];
   for (const skill of skills) {
     const linkPath = join(skillsDir, skill.name);
     const existing = await lstat(linkPath).catch(() => undefined);
-    if (existing?.isSymbolicLink()) await rm(linkPath, { force: true });
+    if (existing?.isSymbolicLink() && replaceLinks) await rm(linkPath, { force: true });
     else if (existing) continue;
     await symlink(resolve(skill.dirPath), linkPath);
     linked.push(linkPath);
   }
   return linked;
+}
+
+export async function mountAssessmentSkills(workspace: string, skills: HarnessSkillMaterial[]): Promise<string[]> {
+  const scope = join(workspace, ".agents");
+  for (const path of [scope, join(scope, "skills")]) {
+    const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (info && !info.isDirectory()) throw failedPrecondition("Assessment skills require a local workspace directory.");
+  }
+  return syncCodexSkills(scope, skills, false);
 }
 
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;

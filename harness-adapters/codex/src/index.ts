@@ -49,7 +49,7 @@ import {
   runProcess,
   stopOwned,
 } from "@vortex-of-ai/ai-tide-core";
-import { buildCodexEnv, buildCodexMcp, codexMcpOverride, syncCodexSkills } from "./launch.js";
+import { buildCodexEnv, buildCodexMcp, codexMcpOverride, mountAssessmentSkills, syncCodexSkills } from "./launch.js";
 import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
 import { CodexAppServerSession } from "./session.js";
 import { readUsage } from "./usage.js";
@@ -309,10 +309,10 @@ export class CodexAdapter implements HarnessAdapter {
     const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
     if (explicitHome) {
       await ensureDir(effectiveHome);
-      await syncCodexSkills(effectiveHome, options.skills);
+      if (!options.assessmentWorkspace && !options.omitTools) await syncCodexSkills(effectiveHome, options.skills);
       args.push("-c", FILE_AUTH, "-c", `sqlite_home=${JSON.stringify(resolve(options.environment?.dataDir ?? effectiveHome))}`);
       args.push("-c", `log_dir=${JSON.stringify(join(effectiveHome, "log"))}`);
-    } else if (options.skills?.length) {
+    } else if (!options.assessmentWorkspace && !options.omitTools && options.skills?.length) {
       await syncCodexSkills(effectiveHome, options.skills);
     }
     if (options.modelEndpoint) {
@@ -337,11 +337,13 @@ export class CodexAdapter implements HarnessAdapter {
     const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
     const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
     let cleanupLinks: string[] = [];
-    if (!explicitHome && options.skills?.length) {
+    if (options.assessmentWorkspace && options.skills?.length) {
+      cleanupLinks = await mountAssessmentSkills(await realpath(options.cwd), options.skills);
+    } else if (!explicitHome && !options.omitTools && options.skills?.length) {
       cleanupLinks = await syncCodexSkills(effectiveHome, options.skills);
     }
     const launch = await this.prepareLaunch(
-      explicitHome ? options : { ...options, skills: undefined },
+      explicitHome || options.assessmentWorkspace ? options : { ...options, skills: undefined },
       mcp,
     ).catch(async (error) => {
       for (const link of cleanupLinks) await rm(link, { force: true }).catch(() => undefined);
