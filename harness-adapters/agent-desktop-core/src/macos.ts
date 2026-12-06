@@ -40,6 +40,8 @@ on run argv
   set appName to item 1 of argv
   set wanted to item 2 of argv
   set submit to item 3 of argv
+  set waitSeconds to 0.25
+  if (count of argv) > 3 then set waitSeconds to (item 4 of argv) as real
   tell application "System Events"
     if not (exists process appName) then return "NOT_RUNNING"
     tell process appName
@@ -54,10 +56,11 @@ on run argv
           end if
         end repeat
         if matched is false then return "NOT_FOUND"
+        if (name of front window) does not contain wanted then return "NOT_FOCUSED"
       end if
       delay 0.15
       keystroke "v" using command down
-      delay 0.25
+      delay waitSeconds
       if submit is "cmd-enter" then
         key code 36 using command down
       else
@@ -74,6 +77,17 @@ async function runScript(script: string, args: string[]) {
   if (result.code !== 0 || result.timedOut)
     throw failedPrecondition("macOS desktop automation failed.", { reason: result.stderr.trim() || "osascript error" });
   return result.stdout.trim();
+}
+
+export async function frontmostProcess(): Promise<string | null> {
+  const result = await runProcess("/usr/bin/osascript", ["-e",
+    'tell application "System Events" to get name of first application process whose frontmost is true'], { timeoutMs: 8_000 });
+  return result.code === 0 ? result.stdout.trim() || null : null;
+}
+
+export async function activateProcess(name: string): Promise<void> {
+  await runProcess("/usr/bin/osascript", ["-e",
+    `tell application "System Events" to set frontmost of process ${JSON.stringify(name)} to true`], { timeoutMs: 8_000 });
 }
 
 export async function listProcesses(): Promise<string[]> {
@@ -129,20 +143,28 @@ async function writeClipboard(text: string) {
   if (result.code !== 0) throw unavailable("Could not write the macOS clipboard.");
 }
 
+export interface DesktopDispatchOptions {
+  restoreFocus?: boolean;
+  submitDelayMs?: number;
+}
+
 export async function dispatchDesktopPrompt(
   processNames: string[],
   title: string,
   text: string,
   submitKey: "return" | "cmd-enter",
+  options: DesktopDispatchOptions = {},
 ): Promise<void> {
   await mkdir(join(homedir(), ".shiko", "runtime"), { recursive: true, mode: 0o700 });
   await acquireDispatchLock();
   const clipboard = await readClipboard();
+  const previous = options.restoreFocus ? await frontmostProcess() : null;
   try {
     await writeClipboard(text);
     let running = false;
     for (const name of processNames) {
-      const result = await runScript(pasteScript(), [name, title, submitKey]).catch(() => "NOT_RUNNING");
+      const result = await runScript(pasteScript(), [name, title, submitKey,
+        String((options.submitDelayMs ?? 250) / 1000)]).catch(() => "NOT_RUNNING");
       if (result === "NOT_RUNNING") continue;
       running = true;
       if (result === "SENT") return;
@@ -150,7 +172,10 @@ export async function dispatchDesktopPrompt(
     throw unavailable(running ? "The target desktop window was not found." : "The target desktop app is not running.");
   } finally {
     await delay(350);
-    await writeClipboard(clipboard).catch(() => undefined);
+    const current = await readClipboard();
+    if (current === text) await writeClipboard(clipboard).catch(() => undefined);
+    if (options.restoreFocus && previous && !processNames.includes(previous))
+      await activateProcess(previous).catch(() => undefined);
     await releaseDispatchLock();
   }
 }

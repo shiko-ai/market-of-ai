@@ -23,7 +23,8 @@
         "adapter.session.status",
         "adapter.session.send",
         "adapter.session.history",
-        "adapter.session.close"
+        "adapter.session.close",
+        "adapter.history.list"
       ]
     }
   ],
