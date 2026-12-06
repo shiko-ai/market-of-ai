@@ -774,6 +774,21 @@
         "字节",
         "桌面自动化"
       ]
+    },
+    {
+      "id": "vortex.adapter.antigravity-cli",
+      "path": "harness-adapters/antigravity-cli/plugin.json",
+      "name": "Antigravity CLI 适配器",
+      "description": "Harness adapter plugin for Google Antigravity CLI (agy) via ACP stdio.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Antigravity",
+        "CLI",
+        "ACP"
+      ]
     }
   ],
   "providerPresets": [
@@ -1311,9 +1326,142 @@
       "files": [
         "SKILL.md"
       ]
+    },
+    {
+      "id": "code-review",
+      "path": "skills/code-review",
+      "name": "代码审查",
+      "description": "以证据为准审查代码变更，区分必修与可延后，给出最小修复面。",
+      "categories": [
+        "工程",
+        "研发"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "3ecc9a2f36d7097802e58c07fc88082a95dfd40c327025252590ce391fa312c4",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "id": "root-cause-debugging",
+      "path": "skills/root-cause-debugging",
+      "name": "根因定位",
+      "description": "用最小复现和证据链定位根因，避免猜测式修补。",
+      "categories": [
+        "工程",
+        "测试"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "2fc0d1cbe995a742a0eb4a0c8519f449b5df24222c1520bf19265fb2877d1a6d",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "id": "regression-test-first",
+      "path": "skills/regression-test-first",
+      "name": "回归测试先行",
+      "description": "修缺陷或改行为前先写失败用例，再最小实现，防止回归。",
+      "categories": [
+        "测试",
+        "工程"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "5d5abaf1bbc0ed1373ebc46890094154784ceb6f1114c477f3af6d10c2b645bc",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "id": "repo-context-map",
+      "path": "skills/repo-context-map",
+      "name": "仓库上下文地图",
+      "description": "快速建立仓库地图，定位入口、构建、测试、契约与数据流。",
+      "categories": [
+        "知识沉淀",
+        "研发"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "362f168e3a767ec65a48cbef6c6d77c785a5fb14db91187a2f35c4e7de913cf0",
+      "files": [
+        "SKILL.md"
+      ]
     }
   ],
-  "mcps": [],
+  "mcps": [
+    {
+      "id": "github",
+      "path": "mcps/github.json",
+      "name": "GitHub MCP",
+      "description": "GitHub 官方远程 MCP（Streamable HTTP）：检索仓库、Issue、Pull Request 与代码。密钥使用 Authorization 头，值为「Bearer <个人访问令牌>」。",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "GitHub",
+        "MCP",
+        "HTTP",
+        "代码托管"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "9072738324a5b1f93d5aaac525f26bff841dcb4e99675e5ed62e767f2d717cd0"
+    },
+    {
+      "id": "context7",
+      "path": "mcps/context7.json",
+      "name": "Context7 文档 MCP",
+      "description": "按库名检索最新官方文档与代码示例的远程 MCP。安装时在 CONTEXT7_API_KEY 中填入 API Key（该头为上游要求的凭据）。",
+      "categories": [
+        "研发",
+        "知识沉淀"
+      ],
+      "tags": [
+        "Context7",
+        "文档",
+        "MCP",
+        "HTTP"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "5204d8b329da5417b8d855d779db30f58acc3c11a938b9687019d082b7a44e54"
+    },
+    {
+      "id": "fetch",
+      "path": "mcps/fetch.json",
+      "name": "Fetch 网页抓取 MCP",
+      "description": "官方网页抓取与转换 MCP：把网页内容转为 Markdown 供模型阅读，无需凭据。需要本机安装 uv（uvx）。",
+      "categories": [
+        "通用",
+        "知识沉淀"
+      ],
+      "tags": [
+        "Fetch",
+        "网页",
+        "MCP",
+        "stdio"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "5b01500d3533d4bcadd47dedc0c759df81083e1ea969b3f754e3f80853fdf6c6"
+    },
+    {
+      "id": "playwright",
+      "path": "mcps/playwright.json",
+      "name": "Playwright 浏览器 MCP",
+      "description": "官方 Playwright MCP：模型通过可访问性树操作浏览器，完成页面检查与端到端验证，无需凭据。首次运行会由 npx 拉取依赖。",
+      "categories": [
+        "测试",
+        "研发"
+      ],
+      "tags": [
+        "Playwright",
+        "浏览器",
+        "MCP",
+        "stdio"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "15920d001850fb1ec00a12085f81846328d064623d636d279f2a90f38db219af"
+    }
+  ],
   "combinations": [
     {
       "id": "release-handoff",
@@ -1326,6 +1474,45 @@
       ],
       "version": "1.0.0",
       "fingerprint": "3e145f2c0ebcc7e6e2e18d4b921c899f3c34fc51acb13f1e7d465b30726931b9"
+    },
+    {
+      "id": "code-review-loop",
+      "path": "combinations/code-review-loop.json",
+      "name": "代码审查闭环",
+      "description": "用代码审查 Skill 核对变更，以回归用例验证修复，并通过 GitHub MCP 读取 PR 与评论。",
+      "categories": [
+        "研发",
+        "工程",
+        "审校"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "4ecc4916573c40b1c149a3486d1296aaf6605ad82b3f9bcb8b2fe0088edd27ed"
+    },
+    {
+      "id": "bug-fix-triage",
+      "path": "combinations/bug-fix-triage.json",
+      "name": "缺陷定位与修复",
+      "description": "用根因分析 Skill 建立证据链，先补失败用例再最小修复，并通过 GitHub 与 Context7 获取问题单和依赖文档。",
+      "categories": [
+        "研发",
+        "工程",
+        "测试"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "020d2304215116005d94e27ed491b618a59b841629549143c52b2a5058a2da62"
+    },
+    {
+      "id": "repo-onboarding",
+      "path": "combinations/repo-onboarding.json",
+      "name": "仓库快速上手",
+      "description": "用仓库地图 Skill 定位入口、构建与测试，并通过 Fetch 与 Context7 查阅项目与依赖文档。",
+      "categories": [
+        "知识沉淀",
+        "研发",
+        "通用"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "bbccc41390ba78a3406169f4df82c1faf1de51055041470c8b3a503375cf1891"
     }
   ],
   "gatewayGroups": [
@@ -1340,6 +1527,30 @@
       ],
       "version": "1.0.0",
       "fingerprint": "3a102d25eefcb793459c7c20e5afee324931b497af24f50b959c4b69650cddc5"
+    },
+    {
+      "id": "cn-coding-group",
+      "path": "gateway-groups/cn-coding-group.json",
+      "name": "国内编程模型组",
+      "description": "在国内可直连的编程模型供应商之间按优先级切换：DeepSeek → Moonshot（Kimi）→ SiliconFlow。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "c698a1ab831ceec176929b2fed80170596363ff0818a3c400da8e03f22eb33cd"
+    },
+    {
+      "id": "local-first-responses-group",
+      "path": "gateway-groups/local-first-responses-group.json",
+      "name": "本地优先 Responses 组",
+      "description": "优先使用本机 Ollama，再回退到 OpenAI Responses 与通用 OpenAI 兼容端点。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "bae877809ccec41a42585641942a385fe403e5c36c6fc81dc0fd5055a1a19a2e"
     }
   ]
 }
