@@ -16,14 +16,22 @@ import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { failedPrecondition, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError, timeoutError, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, HOST_MCP_NAMES, type HostMcpName, type StdioMcpProxy } from "./mcp-proxy.js";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { adapterVersion } from "./adapter-version.js";
+import {
+  desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopRefused, desktopRequestFailed, desktopTimeout,
+} from "./desktop-errors.js";
 
 const SIDECAR_ID = "shiko-antigravity-bridge";
 const LIST_CHANGED = JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n";
+const bridgeMessages = new Set([
+  desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopRefused, desktopRequestFailed, desktopTimeout,
+]);
 type SyncResult = HostMcpSyncResult & { connectedAdapterVersion?: string };
 
 async function readOptionalJsonObject(filePath: string): Promise<Record<string, unknown>> {
@@ -380,12 +388,31 @@ export class AntigravityBridgeHost {
   }
 
   async callBridge<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<T> {
-    if (!this.bridgePeer || this.bridgePeer.isClosed) {
-      throw unavailable(
-        "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
-      );
+    const peer = this.bridgePeer;
+    const sending = method === "conversation.create" || method === "conversation.send";
+    if (!peer || peer.isClosed) {
+      throw unavailable(desktopNotConnected, sending ? { code: "NOT_SENT" } : undefined);
     }
-    return this.bridgePeer.call<T>(method, params, timeoutMs);
+    try {
+      return await peer.call<T>(method, params, timeoutMs);
+    } catch (error) {
+      const failure = isVortexError(error) ? error : undefined;
+      if (failure?.code === "TIMEOUT") throw timeoutError(desktopTimeout);
+      const message = failure?.code === "UNAVAILABLE" && bridgeMessages.has(failure.message) ? failure.message : undefined;
+      // Older sidecars included the HTTP status in the error prefix before the response body.
+      const oldStatus = /^ConversationService\/(?:CreateConversation|GetConversation) failed \(HTTP ([1-5]\d{2})\)/.exec(failure?.message ?? "");
+      const status = failure?.details?.status ?? Number(oldStatus?.[1]);
+      const hasStatus = typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599;
+      if (!message && !hasStatus && peer.isClosed) throw unavailable(desktopDisconnected);
+      const code = failure?.details?.code;
+      const notSent = sending && code === "NOT_SENT" &&
+        (message === desktopNotConnected || message === desktopNotSubmitted || message === desktopRefused);
+      const details = {
+        ...(hasStatus && { status }),
+        ...(notSent ? { code: "NOT_SENT" } : message === desktopRefused && code === "ECONNREFUSED" ? { code } : {}),
+      };
+      throw unavailable(message ?? desktopRequestFailed, Object.keys(details).length ? details : undefined);
+    }
   }
 
   private async handleMcpRequest(channel: HostMcpChannel, raw: string): Promise<Record<string, unknown> | null> {

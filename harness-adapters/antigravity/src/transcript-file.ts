@@ -34,10 +34,25 @@ export function parseRow(line: string): Record<string, unknown> | undefined {
 function string(value: unknown): string | undefined { return typeof value === "string" ? value : undefined; }
 function display(value: unknown) { return string(value) ?? JSON.stringify(value); }
 
+function isInternalSystemMessage(row: Record<string, unknown>, content: string): boolean {
+  if (row.type !== "SYSTEM_MESSAGE") return false;
+  const lowPriority = /^(?:MESSAGE_PRIORITY_)?LOW$/i;
+  const backgroundCallback = /^background[ _-]callback$/i;
+  if (lowPriority.test(string(row.priority) ?? "") || backgroundCallback.test(string(row.source) ?? "")) return true;
+  const opening = /^\s*<SYSTEM_MESSAGE\b[^>\r\n]*>\s*/.exec(content);
+  // Read envelope metadata only. A user's submitted text can contain the same markers.
+  const header = content.slice(opening?.[0].length ?? 0).trimStart().split(/\r?\n|\scontent\s*=/, 1)[0];
+  return /^\[(?:Notice|Callback|Background[ _-]Callback)\]/i.test(header)
+    || /\bpriority\s*=\s*["']?(?:MESSAGE_PRIORITY_)?LOW\b/i.test((opening?.[0] ?? "") + header)
+    || /\bsource\s*=\s*["']?background[ _-]callback\b/i.test(header);
+}
+
 export function antigravitySubmittedText(row: Record<string, unknown>): string | undefined {
   const content = string(row.content) ?? string(row.text) ?? "";
   if (row.type === "USER_INPUT") return (/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content)?.[1] ?? content).trim();
-  if (row.type === "SYSTEM_MESSAGE") return /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1]?.trim();
+  if (row.type === "SYSTEM_MESSAGE" && !isInternalSystemMessage(row, content)) {
+    return /\[Message\][^\n]*?\scontent=([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/.exec(content)?.[1]?.trim();
+  }
 }
 
 export function matchesTranscriptPayload(extracted: string, payload: string): boolean {
@@ -57,6 +72,7 @@ function transcriptMessage(row: Record<string, unknown>, id: string, pending?: P
   const createdAt = string(row.created_at), modelId = string(row.model);
   const type = row.type;
   const content = string(row.content) ?? string(row.text) ?? "";
+  if (isInternalSystemMessage(row, content)) return;
   if (pending && type !== "GENERIC" && type !== "PLANNER_RESPONSE") {
     for (const call of pending) call.single = false;
   }
@@ -284,6 +300,21 @@ export function isAntigravityTurnInput(type: unknown): type is AntigravityTurnIn
   return type === "USER_INPUT" || type === "SYSTEM_MESSAGE";
 }
 
+function completedPlannerReply(row?: Record<string, unknown>): boolean {
+  return row?.status === "DONE"
+    && Boolean((string(row.content) ?? string(row.text))?.trim())
+    && (row.tool_calls === undefined || (Array.isArray(row.tool_calls) && !row.tool_calls.length));
+}
+
+export function hasCompletedTranscriptReply(content: string): boolean {
+  const lines = content.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const row = parseRow(lines[i]);
+    if (row?.type === "PLANNER_RESPONSE") return completedPlannerReply(row);
+  }
+  return false;
+}
+
 function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to: number; turnState: TranscriptTurnState } {
   const unconfirmed = { from: 0, to: 0, turnState: "unconfirmed" } as const;
   let from = 0;
@@ -296,18 +327,17 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
     if (!line.trim()) continue;
     const row = parseRow(line);
     if (!row) return unconfirmed;
+    const content = string(row.content) ?? string(row.text) ?? "";
+    if (isInternalSystemMessage(row, content)) continue;
     const submitted = antigravitySubmittedText(row);
-    const text = submitted ?? (row.role === "user" ? (string(row.content) ?? string(row.text) ?? "").trim() : undefined);
+    const text = submitted ?? (row.role === "user" ? content.trim() : undefined);
     if (text === undefined) {
-      if (row.type === "SYSTEM_MESSAGE" && /(?:^|\n)\[Message\]/.test(string(row.content) ?? string(row.text) ?? "")) return unconfirmed;
+      if (row.type === "SYSTEM_MESSAGE" && /(?:^|\n)\[Message\]/.test(content)) return unconfirmed;
       if (matched && row.type === "PLANNER_RESPONSE") lastPlanner = row;
       continue;
     }
     if (matched) {
-      const completedReply = lastPlanner?.status === "DONE"
-        && (string(lastPlanner.content) ?? string(lastPlanner.text))?.trim()
-        && (lastPlanner.tool_calls === undefined || (Array.isArray(lastPlanner.tool_calls) && !lastPlanner.tool_calls.length));
-      if (text === scope.payload || (!scope.inputSeen && !completedReply)) return unconfirmed;
+      if (text === scope.payload || (!scope.inputSeen && !completedPlannerReply(lastPlanner))) return unconfirmed;
       return { from, to: start, turnState: "ended" };
     }
     if (row.type !== scope.input || submitted !== scope.payload) return unconfirmed;

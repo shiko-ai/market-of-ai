@@ -10,8 +10,9 @@ import { json } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { internalError, isVortexError, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { AntigravityBridgeHost } from "./bridge-host.js";
 import { AntigravityDesktopAdapter } from "./index.js";
 import { AntigravityDesktopSession } from "./session.js";
 import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile,
@@ -19,6 +20,22 @@ import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRa
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 
 const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+const restartNotice = { type: "SYSTEM_MESSAGE",
+  content: "<SYSTEM_MESSAGE>\n[Message] priority=MESSAGE_PRIORITY_LOW content=[Notice] Background tasks stopped due to server restart.\n</SYSTEM_MESSAGE>" };
+const sidecarScript = fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url));
+const capFetchTimeout = "data:text/javascript," + encodeURIComponent(`
+  const fetchDesktop = globalThis.fetch;
+  globalThis.fetch = (url, init) => fetchDesktop(url, {
+    ...init, signal: AbortSignal.any([init.signal, AbortSignal.timeout(400)]),
+  });
+`);
+
+async function waitForBridge(bridge: AntigravityBridgeHost, connected: boolean, timeoutMs = 1_500) {
+  const deadline = Date.now() + timeoutMs;
+  while (bridge.connected !== connected && Date.now() < deadline) await delay(25);
+  assert.equal(bridge.connected, connected);
+}
+
 test("Antigravity scopes a transcript before compacting and clears context on a missing cache read", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "shiko-ag-scope-")), file = join(dir, "transcript.jsonl");
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -34,6 +51,27 @@ test("Antigravity scopes a transcript before compacting and clears context on a 
   await writeFile(file, jsonl([input("mine"), own, { ...own, cache_read_tokens: undefined }]));
   const missing = await readTranscriptRange(file, 0, false, scope);
   assert.equal(extractAntigravityMetrics(missing.content)?.contextUsedTokens, undefined);
+});
+
+test("Antigravity skips background system messages while scoping a resumed turn", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-notice-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const payload = "User text containing [Notice] priority=LOW";
+  const input = (text: string) => ({ type: "SYSTEM_MESSAGE",
+    content: `<SYSTEM_MESSAGE>\n[Message] priority=MESSAGE_PRIORITY_HIGH content=${text}\n</SYSTEM_MESSAGE>` });
+  const callback = { type: "SYSTEM_MESSAGE", role: "user",
+    content: "<SYSTEM_MESSAGE>\n[Message] source=background_callback content=Task completed\n</SYSTEM_MESSAGE>" };
+  const notice = { type: "SYSTEM_MESSAGE", role: "user", content: "[Notice] Ready" };
+  const reply = { type: "PLANNER_RESPONSE", status: "DONE", content: "The resumed answer" };
+  const scope = { input: "SYSTEM_MESSAGE" as const, payload, inputSeen: false };
+  await writeFile(file, jsonl([callback, input(payload), restartNotice, notice, reply]));
+  const turn = await readTranscriptRange(file, 0, false, scope);
+  assert.equal(turn.turnState, "matched");
+  assert.deepEqual(parseAntigravityTranscript(turn.content).map(message => [message.role, message.parts]), [
+    ["assistant", [{ type: "text", text: reply.content }]],
+  ]);
+  await writeFile(file, jsonl([input(payload), restartNotice, input("Another user turn"), reply]));
+  assert.equal((await readTranscriptRange(file, 0, false, scope)).turnState, "unconfirmed");
 });
 
 test("Antigravity uses the native suffix for a resumed turn and leaves unlinked parallel results unresolved", async (t) => {
@@ -103,10 +141,11 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   assert.deepEqual([assets.skills[0].origin, assets.mcps.map(({ name, config }) => [name, config]), adapter.capabilities.isolatedProfile],
     ["plugin", [["user", userMcp]], false]);
 
-  let running = false, polls = 0, createdPrompt = "";
+  let running = false, stallStatus = false, polls = 0, createdPrompt = "";
   const service = createServer(async (req, res) => {
     const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
     const create = req.url?.endsWith("/CreateConversation");
+    if (!create && stallStatus) return;
     if (!create) polls += 1;
     if (create) createdPrompt = payload.prompt[0].text;
     const state = { runState: running || polls === 1 ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
@@ -140,18 +179,18 @@ const args = process.argv.slice(2);
 if (args[0] !== "send-message" || args[2] !== ${JSON.stringify(nativeId)}) process.exit(1);
 const steer = args[3] === "keep going";
 fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "SYSTEM_MESSAGE",
-  content: "<SYSTEM_MESSAGE>\\n[Message] source=test content=" + args[3] + "\\n</SYSTEM_MESSAGE>" },
-  { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
+  content: "<SYSTEM_MESSAGE>\\n[Message] priority=MESSAGE_PRIORITY_HIGH content=" + args[3] + "\\n</SYSTEM_MESSAGE>" },
+  ${JSON.stringify(restartNotice)},
+  { type: "PLANNER_RESPONSE", status: "DONE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
 if (steer) fs.writeFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "PLANNER_RESPONSE", content: "late full log" }) + "\\n");`, { mode: 0o755 });
   await adapter.bridge.start();
-  const sidecar = spawn(process.execPath, [fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url)), adapter.bridge.bridgeSocketPath], {
+  const sidecar = spawn(process.execPath, ["--import", capFetchTimeout, sidecarScript, adapter.bridge.bridgeSocketPath], {
     env: { ...process.env, SHIKO_AGENTAPI_PATH: agentApi,
       ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port },
-    stdio: "ignore",
+    stdio: ["pipe", "ignore", "ignore"],
   });
   t.after(() => { sidecar.kill("SIGKILL"); });
-  for (let i = 0; i < 40 && !adapter.bridge.connected; i++) await delay(25);
-  assert.ok(adapter.bridge.connected);
+  await waitForBridge(adapter.bridge, true);
   const mcp = `import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
 const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
 peer.onRequest("initialize", () => ({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }));
@@ -233,6 +272,13 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const resumedPrompt = JSON.parse((await readTranscriptRange(file, offset)).content.split("\n", 1)[0]).content as string;
   assert.match(resumedPrompt, /\[Mounted Skills\]\n.*refreshed.*corresponding SKILL\.md/);
   assert.ok(resumedPrompt.includes(refreshed) && !resumedPrompt.includes(originalPrompt) && !resumedPrompt.includes("relative skills"));
+  stallStatus = true;
+  const statusWhileStalled = await resumed.status();
+  assert.match(statusWhileStalled.state === "unknown" ? statusWhileStalled.reason ?? "" : "", /连接 Antigravity 桌面端超时/);
+  const confirmedFromTranscript = await resumed.send("Answer even while status queries time out");
+  assert.deepEqual([confirmedFromTranscript.accepted, confirmedFromTranscript.complete, confirmedFromTranscript.text],
+    [true, true, "resumed"]);
+  stallStatus = false;
   const withPrompt = await adapter.openSession({ ...options, action: "new", systemPrompt: `  ${originalPrompt}  `, skills: [skill] });
   t.after(() => withPrompt.close());
   assert.equal((await withPrompt.send("new with instructions")).text, reply);
@@ -256,12 +302,94 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
     page = await session.history!({ limit: 200, beforeId: page.oldestId });
   }
   assert.deepEqual(paged, rows.map((_, i) => "page " + i));
-  sidecar.kill("SIGKILL");
-  await once(sidecar, "exit");
-  for (let i = 0; i < 40 && adapter.bridge.connected; i++) await delay(25);
+  const exited = once(sidecar, "exit");
+  sidecar.stdin!.end();
+  assert.deepEqual(await exited, [0, null]);
+  await waitForBridge(adapter.bridge, false);
+  await assert.rejects(session.send("Bridge is down"), { code: "UNAVAILABLE", message: /未连接到 Antigravity 桌面端/,
+    details: { code: "NOT_SENT" } });
+  await assert.rejects(adapter.openSession({ ...options, action: "new" }), { code: "UNAVAILABLE", message: /请打开 Antigravity Desktop/ });
   assert.deepEqual(await adapter.recover(reload), { recovered: false, action: reload.action, reason: "BRIDGE_DISCONNECTED",
     ...(reopen ? { suggestedAction: "reopen-desktop" } : {}) });
   assert.deepEqual((await session.history!({ limit: 1 })).messages[0].parts, [{ type: "text", text: rows.at(-1)!.content }]);
+});
+
+test("Antigravity reports a desktop timeout and exits only when the service refuses the connection", { timeout: 6_000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "shiko-ag-connect-"));
+  const bridge = new AntigravityBridgeHost(root);
+  t.after(async () => { await bridge.close(); await rm(root, { recursive: true, force: true }); });
+  await bridge.start();
+
+  let stall = false;
+  const service = createServer((_req, res) => {
+    if (!stall) res.writeHead(503).end("private desktop response");
+  });
+  const stopService = () => new Promise<void>((done) => {
+    service.close(() => done());
+    service.closeAllConnections();
+  });
+  t.after(stopService);
+  await once(service.listen(0, "127.0.0.1"), "listening");
+  const sidecar = spawn(process.execPath, ["--import", capFetchTimeout, sidecarScript, bridge.bridgeSocketPath], {
+    env: { ...process.env, ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port,
+      SHIKO_AGENTAPI_PATH: join(root, "missing-agentapi") },
+    stdio: "ignore",
+  });
+  t.after(() => { sidecar.kill("SIGKILL"); });
+  await waitForBridge(bridge, true);
+  await assert.rejects(bridge.callBridge("conversation.send", { conversationId: "fixture", text: "not launched" }), {
+    code: "UNAVAILABLE", message: /未能接收该条消息/, details: { code: "NOT_SENT" },
+  });
+  await assert.rejects(bridge.callBridge("conversation.get", { conversationId: "fixture" }), (error: unknown) =>
+    isVortexError(error) && error.code === "UNAVAILABLE" && error.details?.status === 503 &&
+    !error.message.includes("private desktop response"));
+  stall = true;
+  await assert.rejects(bridge.callBridge("conversation.create", { prompt: "fixture" }), (error: unknown) =>
+    isVortexError(error) && /连接 Antigravity 桌面端超时/.test(error.message) && error.details?.code !== "NOT_SENT");
+  assert.equal(bridge.connected, true);
+
+  await stopService();
+  const exited = once(sidecar, "exit");
+  await assert.rejects(bridge.callBridge("conversation.create", { prompt: "fixture" }), {
+    code: "UNAVAILABLE", message: /无法连接 Antigravity 桌面端/, details: { code: "NOT_SENT" },
+  });
+  assert.deepEqual(await exited, [0, null]);
+  await waitForBridge(bridge, false);
+});
+
+test("Antigravity drops a sidecar whose original parent exits and accepts a fresh bridge", { timeout: 9_000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "shiko-ag-parent-"));
+  const bridge = new AntigravityBridgeHost(root);
+  t.after(async () => { await bridge.close(); await rm(root, { recursive: true, force: true }); });
+  await bridge.start();
+  const parent = spawn(process.execPath, ["-e", `
+    const { spawn } = require("node:child_process");
+    spawn(process.execPath, process.argv.slice(1), { stdio: "ignore" });
+    process.stdin.on("end", () => process.exit(0));
+    process.stdin.resume();
+  `, sidecarScript, bridge.bridgeSocketPath], { stdio: ["pipe", "ignore", "ignore"] });
+  t.after(() => { parent.kill("SIGKILL"); });
+  await waitForBridge(bridge, true);
+  const exited = once(parent, "exit");
+  parent.stdin!.end();
+  assert.deepEqual(await exited, [0, null]);
+  await waitForBridge(bridge, false, 6_000);
+
+  const socket = connect(bridge.bridgeSocketPath);
+  t.after(() => socket.destroy());
+  const replacement = new JsonRpcPeer(new LineTransport({ input: socket, output: socket }));
+  replacement.onRequest("conversation.create", () => {
+    throw internalError("ConversationService/CreateConversation failed (HTTP 503): private legacy response");
+  });
+  replacement.onRequest("conversation.send", () => { socket.destroy(); });
+  await waitForBridge(bridge, true);
+  await assert.rejects(bridge.callBridge("conversation.create", { prompt: "fixture" }), (error: unknown) =>
+    isVortexError(error) && /未能完成请求/.test(error.message) &&
+    !error.message.includes("private legacy response") && error.details?.status === 503);
+  // The request reached the peer but lost its reply. Retrying could send it twice.
+  await assert.rejects(bridge.callBridge("conversation.send", { conversationId: "fixture", text: "already sent" }),
+    (error: unknown) => isVortexError(error) && error.code === "UNAVAILABLE" &&
+      /连接已中断/.test(error.message) && error.details?.code !== "NOT_SENT");
 });
 
 test("Antigravity warns once when ask_question stalls and cleans up on completion or close", async (t) => {

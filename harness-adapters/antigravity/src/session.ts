@@ -6,6 +6,7 @@ import {
   HARNESS_STEER_REASONS,
   conflict,
   invalidArgument,
+  isVortexError,
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
@@ -21,9 +22,13 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
+import {
+  desktopDeliveryInterrupted, desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected,
+  desktopNotConnected, desktopNotSubmitted, desktopTimeout,
+} from "./desktop-errors.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
-  extractAntigravityMetrics, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
+  extractAntigravityMetrics, hasCompletedTranscriptReply, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
   readTranscriptHistory, transcriptFile, type AntigravityTurnInput, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
 
@@ -94,6 +99,17 @@ export class AntigravityDesktopSession implements HarnessSession {
     return conv?.state?.runState;
   }
 
+  private async observeRunState(conversationId: string) {
+    try {
+      return { state: await this.runState(conversationId) };
+    } catch (error) {
+      const disconnected = !this.host.connected;
+      const reason = disconnected || (isVortexError(error) && error.message === desktopDisconnected)
+        ? desktopDisconnected : desktopTimeout;
+      return { disconnected, reason };
+    }
+  }
+
   private async transcriptCursor(conversationId: string): Promise<TranscriptCursor> {
     const result = await this.host.callBridge<{ content?: string; size?: number; full?: boolean }>("conversation.transcript", {
       conversationId,
@@ -157,25 +173,22 @@ export class AntigravityDesktopSession implements HarnessSession {
     const nativeSessionId = this._nativeSessionId;
     const metrics = this.lastMetrics ? { metrics: this.lastMetrics } : {};
     if (this.closed) return { state: "exited", nativeSessionId, ...metrics };
-    if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected", ...metrics };
+    if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: desktopDisconnected, ...metrics };
     if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId, ...metrics };
-    try {
-      const state = await this.runState(nativeSessionId);
-      if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING") return { state: "running", nativeSessionId, ...metrics };
-      if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
-      return { state: "unknown", nativeSessionId, reason: "Unrecognized Antigravity runState.", ...metrics };
-    } catch {
-      if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: "Bridge disconnected", ...metrics };
-      if (this.activeTurn) return { state: "running", nativeSessionId, ...metrics };
-      return { state: "unknown", nativeSessionId, reason: "Failed to query Antigravity conversation state.", ...metrics };
+    const { state, disconnected, reason } = await this.observeRunState(nativeSessionId);
+    if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (reason && !disconnected && this.activeTurn)) {
+      return { state: "running", nativeSessionId, ...metrics };
     }
+    if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
+    return { state: "unknown", nativeSessionId, reason: reason ?? desktopTimeout, ...metrics };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
     options.signal?.throwIfAborted();
     const trimmed = text.trim();
     if (!trimmed) throw invalidArgument("Message text must not be empty.");
-    if (this.closed) throw unavailable("Antigravity Desktop session is closed.");
+    if (this.closed) throw unavailable(desktopDisconnected, { code: "NOT_SENT" });
+    if (!this.host.connected) throw unavailable(desktopNotConnected, { code: "NOT_SENT" });
     if (this.activeTurn) throw conflict("Antigravity Desktop session already has an active turn.");
 
     const messageId = options.messageId ?? randomUUID();
@@ -195,28 +208,23 @@ export class AntigravityDesktopSession implements HarnessSession {
       if (conversationId) {
         try {
           cursor = await this.transcriptCursor(conversationId);
-        } catch (error) {
-          throw unavailable(error instanceof Error ? error.message : String(error), { code: "NOT_SENT" });
+        } catch {
+          throw unavailable(this.host.connected ? desktopNotSubmitted : desktopDisconnected, { code: "NOT_SENT" });
         }
         nativeBaseline = await this.host.callBridge("conversation.nativeTranscriptCursor", {
           conversationId, dataDir: this.transcriptDir,
         }).catch(() => undefined);
         options.signal?.throwIfAborted();
-        if (this.closed) throw unavailable("Antigravity Desktop session is closed.", { code: "NOT_SENT" });
+        if (this.closed) throw unavailable(desktopDisconnected, { code: "NOT_SENT" });
       }
-      if (!this.host.connected) {
-        throw unavailable(
-          "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
-          { code: "NOT_SENT" },
-        );
-      }
+      if (!this.host.connected) throw unavailable(desktopNotConnected, { code: "NOT_SENT" });
       const pendingPrompt = this.pendingSystemPrompt;
       this.pendingSystemPrompt = undefined;
       const payload = composePayload(trimmed, pendingPrompt);
       try {
         if (conversationId) {
           const result = await this.host.callBridge<{ submitted?: boolean } | null>("conversation.send", { conversationId, text: payload });
-          if (result?.submitted === false) throw unavailable("Antigravity Desktop did not submit the message.", { code: "NOT_SENT" });
+          if (result?.submitted === false) throw unavailable(desktopNotSubmitted, { code: "NOT_SENT" });
         } else {
           const created = await this.host.callBridge<{ conversationId: string }>("conversation.create", {
             ...(this.createSpec?.projectId ? { projectId: this.createSpec.projectId } : {}),
@@ -287,9 +295,11 @@ export class AntigravityDesktopSession implements HarnessSession {
         options.signal?.throwIfAborted();
         await delay(this.pollIntervalMs);
         if (this.closed) break;
-        const rs = await this.runState(conversationId);
+        const { state: rs, disconnected } = await this.observeRunState(conversationId);
+        if (disconnected) throw unavailable(desktopDisconnected);
         const live = await this.readTranscript(conversationId, streamOffset, cursor, { scope: { input, payload, inputSeen } }).catch(() => undefined);
-        if (live?.turnState === "unconfirmed" || (live?.content && !live.turnState)) break;
+        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted);
+        if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed);
         if (live?.turnState === "matched") inputSeen = true;
         reachedNextInput ||= live?.turnState === "ended";
         if (live?.truncated) pending.length = 0;
@@ -310,20 +320,23 @@ export class AntigravityDesktopSession implements HarnessSession {
           confirmBy = Date.now() + 15_000;
           if (!reachedNextInput) continue;
         }
-        if (rs === "RUN_STATE_IDLE" || reachedNextInput) {
-          idleSince ??= Date.now();
+        if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
+        if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
           const appended = await this.readTranscript(conversationId, beforeOffset, cursor, {
             scope: { input, payload, inputSeen: false },
           }).catch(() => undefined);
-          if (appended?.turnState === "unconfirmed") break;
+          if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted);
           if (appended?.turnState === "matched" || appended?.turnState === "ended") {
             reachedNextInput ||= appended.turnState === "ended";
             const start = appended.start ?? beforeOffset;
             const responses = parseAntigravityTranscript(appended.content, undefined, start);
             stream(responses, appended.truncated);
             latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
-            if (reachedNextInput && !latestReply) break;
-            if (latestReply || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500)) {
+            if (reachedNextInput && !latestReply) throw unavailable(desktopDeliveryInterrupted);
+            const confirmedWhileIdle = rs === "RUN_STATE_IDLE" && idleSince !== undefined &&
+              (latestReply || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500));
+            const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
+            if (confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
               confirmed = true;
               break;
@@ -332,14 +345,15 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (reachedNextInput || Date.now() >= confirmBy) break;
       }
-      if (!confirmed || this.closed) throw unavailable("Could not confirm the message in Antigravity Desktop history.");
+      if (this.closed || (!confirmed && !this.host.connected)) throw unavailable(desktopDisconnected);
+      if (!confirmed) throw unavailable(reachedNextInput ? desktopDeliveryInterrupted : desktopDeliveryTimeout);
 
       const evidence = sawCancelling || reachedNextInput ? undefined : await this.host.callBridge<
         Pick<HarnessTurnResult, "observedModel" | "turnUsage" | "toolObservable" | "toolCalls">
       >("conversation.turnEvidence", { conversationId, dataDir: this.transcriptDir, input, payload, baseline: nativeBaseline })
         .catch(() => undefined);
       options.signal?.throwIfAborted();
-      if (this.closed) throw unavailable("Antigravity Desktop session is closed.");
+      if (this.closed) throw unavailable(desktopDisconnected);
 
       if (finalTurnMetrics) this.lastMetrics = mergeAntigravityMetrics(this.lastMetrics, finalTurnMetrics);
       if (sawCancelling) this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
