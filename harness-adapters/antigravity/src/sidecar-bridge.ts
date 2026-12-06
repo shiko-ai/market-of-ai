@@ -1,10 +1,12 @@
-import { existsSync } from "node:fs";
-import { connect } from "node:net";
+import { existsSync, fstatSync } from "node:fs";
+import { connect, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 
+import { desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopRefused, desktopTimeout } from "./desktop-errors.js";
 import { isAntigravityTurnInput, readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 import { adapterVersion } from "./adapter-version.js";
@@ -15,36 +17,49 @@ if (!socketPath) {
   process.exit(1);
 }
 
-function lsConfig() {
-  const address = process.env.ANTIGRAVITY_LS_ADDRESS?.trim();
-  const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN?.trim() ?? "";
-  if (!address) throw new Error("ANTIGRAVITY_LS_ADDRESS is not set.");
-  return { address, csrf };
-}
-
 async function callConversationService<T = unknown>(
   method: string,
   body: Record<string, unknown>,
 ): Promise<T> {
-  const { address, csrf } = lsConfig();
+  const address = process.env.ANTIGRAVITY_LS_ADDRESS?.trim();
+  const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN?.trim();
+  const creating = method === "CreateConversation";
+  if (!address) throw unavailable(desktopNotConnected, creating ? { code: "NOT_SENT" } : undefined);
   const url = address.startsWith("http://") || address.startsWith("https://")
     ? `${address}/product.v1.ConversationService/${method}`
     : `http://${address}/product.v1.ConversationService/${method}`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Connect-Protocol-Version": "1",
-      ...(csrf ? { "x-antigravity-csrf-token": csrf } : {}),
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    throw new Error(`ConversationService/${method} failed (HTTP ${response.status}): ${errText.slice(0, 200)}`);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+        ...(csrf ? { "x-antigravity-csrf-token": csrf } : {}),
+      },
+      body: JSON.stringify(body),
+      redirect: "manual",
+      signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)]),
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      throw unavailable("Antigravity 桌面端未能完成请求，请确认桌面端处于就绪状态后重试。", { status: response.status });
+    }
+    return await response.json() as T;
+  } catch (error) {
+    if (isVortexError(error)) throw error;
+    const failure = error as Error & { code?: string; cause?: { code?: string } };
+    const code = failure.cause?.code ?? failure.code;
+    if (code === "ECONNREFUSED") {
+      // Let the JSON-RPC response enter the socket's write queue before closing it.
+      setImmediate(() => stop(true));
+      throw unavailable(desktopRefused, { code: creating ? "NOT_SENT" : "ECONNREFUSED" });
+    }
+    if (failure.name === "TimeoutError" || failure.name === "AbortError" || code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT") {
+      throw unavailable(desktopTimeout);
+    }
+    if (code === "ECONNRESET" || code === "EPIPE" || code === "UND_ERR_SOCKET") throw unavailable(desktopDisconnected);
+    throw unavailable(desktopRefused);
   }
-  return (await response.json()) as T;
 }
 
 async function resolveAgentApi(): Promise<string> {
@@ -93,10 +108,9 @@ function bindHandlers(peer: JsonRpcPeer): void {
     if (typeof p.title === "string" && p.title.trim()) args.push(`--title=${p.title.trim()}`);
     args.push("--", conversationId, text);
     const bin = await resolveAgentApi();
-    const res = await runProcess(bin, args, { env: process.env, timeoutMs: 25_000 });
-    if (res.code !== 0) {
-      throw new Error(`agentapi send-message failed: ${(res.stderr || res.stdout).trim().slice(0, 300)}`);
-    }
+    const res = await runProcess(bin, args, { env: process.env, timeoutMs: 25_000, signal: lifetime.signal });
+    if (res.timedOut) throw unavailable(desktopDeliveryTimeout);
+    if (res.code !== 0) throw unavailable(desktopDeliveryUnconfirmed);
     return { submitted: true };
   });
 
@@ -130,18 +144,51 @@ function bindHandlers(peer: JsonRpcPeer): void {
   });
 }
 
-let stopped = false;
-process.once("SIGTERM", () => { stopped = true; });
-process.once("SIGINT", () => { stopped = true; });
+const lifetime = new AbortController();
+const initialParent = process.ppid;
+let activeSocket: Socket | undefined;
 
-while (!stopped) {
+function stop(flush = false) {
+  lifetime.abort();
+  clearInterval(watchParent);
+  if (pipedInput) process.stdin.pause();
+  if (flush) activeSocket?.end(() => activeSocket?.destroy());
+  else activeSocket?.destroy();
+}
+
+function hasPipedInput() {
+  try {
+    const input = fstatSync(0);
+    return input.isFIFO() || input.isSocket();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EBADF") throw error;
+    return false;
+  }
+}
+
+const pipedInput = hasPipedInput();
+process.once("SIGTERM", () => stop());
+process.once("SIGINT", () => stop());
+if (pipedInput) {
+  process.stdin.once("end", () => stop());
+  process.stdin.once("close", () => stop());
+  process.stdin.resume();
+}
+const watchParent = initialParent > 1 ? setInterval(() => {
+  if (process.ppid !== initialParent) { stop(); return; }
+  try { process.kill(initialParent, 0); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") stop(); }
+}, 5000).unref() : undefined;
+
+while (!lifetime.signal.aborted) {
   await new Promise<void>((done) => {
-    const socket = connect(socketPath);
+    const socket = activeSocket = connect(socketPath);
     let settled = false;
     const finish = () => {
       if (settled) return;
       settled = true;
       socket.destroy();
+      activeSocket = undefined;
       done();
     };
     socket.once("connect", () => {
@@ -153,5 +200,5 @@ while (!stopped) {
     socket.once("error", finish);
     socket.once("close", finish);
   });
-  if (!stopped) await delay(1_500);
+  if (!lifetime.signal.aborted) await delay(1_500, undefined, { signal: lifetime.signal }).catch(() => undefined);
 }

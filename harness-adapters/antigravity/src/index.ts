@@ -48,6 +48,7 @@ import { AntigravityBridgeHost } from "./bridge-host.js";
 import { isHostMcpName, StdioMcpProxy } from "./mcp-proxy.js";
 import { AntigravityDesktopSession } from "./session.js";
 import { adapterVersion } from "./adapter-version.js";
+import { desktopNotConnected } from "./desktop-errors.js";
 
 export { ANTIGRAVITY_TARGET_ID };
 
@@ -235,11 +236,7 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
     if (!this.bridge.connected) {
       for (let i = 0; i < 25 && !this.bridge.connected; i++) await delay(200);
     }
-    if (!this.bridge.connected) {
-      throw unavailable(
-        "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and ensure the Shiko sidecar is enabled.",
-      );
-    }
+    if (!this.bridge.connected) throw unavailable(desktopNotConnected);
 
     let conversationId: string | null = null;
     let createSpec: { projectId?: string; model?: string; title?: string } | undefined;

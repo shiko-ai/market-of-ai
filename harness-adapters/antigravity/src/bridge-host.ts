@@ -16,11 +16,12 @@ import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { failedPrecondition, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError, timeoutError, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, HOST_MCP_NAMES, type HostMcpName, type StdioMcpProxy } from "./mcp-proxy.js";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { adapterVersion } from "./adapter-version.js";
+import { desktopDisconnected, desktopNotConnected, desktopTimeout } from "./desktop-errors.js";
 
 const SIDECAR_ID = "shiko-antigravity-bridge";
 const LIST_CHANGED = JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n";
@@ -380,12 +381,20 @@ export class AntigravityBridgeHost {
   }
 
   async callBridge<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<T> {
-    if (!this.bridgePeer || this.bridgePeer.isClosed) {
-      throw unavailable(
-        "Antigravity Desktop sidecar bridge is not connected. Open Antigravity Desktop and enable the Shiko sidecar.",
-      );
+    const peer = this.bridgePeer;
+    if (!peer || peer.isClosed) {
+      const sending = method === "conversation.create" || method === "conversation.send";
+      throw unavailable(desktopNotConnected, sending ? { code: "NOT_SENT" } : undefined);
     }
-    return this.bridgePeer.call<T>(method, params, timeoutMs);
+    try {
+      return await peer.call<T>(method, params, timeoutMs);
+    } catch (error) {
+      if (isVortexError(error) && error.code === "TIMEOUT") throw timeoutError(desktopTimeout, error.details);
+      if (peer.isClosed && isVortexError(error) && error.code === "UNAVAILABLE" && !error.details) {
+        throw unavailable(desktopDisconnected);
+      }
+      throw error;
+    }
   }
 
   private async handleMcpRequest(channel: HostMcpChannel, raw: string): Promise<Record<string, unknown> | null> {
