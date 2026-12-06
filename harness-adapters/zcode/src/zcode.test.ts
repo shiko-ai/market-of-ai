@@ -84,6 +84,25 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.deepEqual(result.toolCalls, []);
     await session.close();
   }
+
+  const homeDir = join(cwd, "gateway-profile");
+  const storage = join(homeDir, ".zcode");
+  await mkdir(join(storage, "v2"), { recursive: true });
+  const desktopConfig = join(storage, "v2", "config.json");
+  const nativeConfig = JSON.stringify({ provider: { personal: { options: { apiKey: "personal-key" }, models: { native: {} } } } });
+  await writeFile(desktopConfig, nativeConfig);
+  const gateway = await adapter.openSession({ ...resume, nativeSessionId: "gateway-session",
+    environment: { homeDir }, modelEndpoint: {
+      protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "lease-key", defaultModelId: "model",
+    } });
+  t.after(() => gateway.close());
+  const gatewayConfig = join(storage, "cli", "config.json");
+  const config = JSON.parse(await readFile(gatewayConfig, "utf8"));
+  assert.equal(config.provider["shiko-gateway"].options.apiKey, "lease-key");
+  assert.equal(config.provider.personal, undefined);
+  await gateway.close();
+  assert.deepEqual(JSON.parse(await readFile(gatewayConfig, "utf8")), {});
+  assert.equal(await readFile(desktopConfig, "utf8"), nativeConfig);
 });
 
 test("ZCode maps host MCP servers to the app-server protocol shape", () => {
@@ -96,24 +115,28 @@ test("ZCode maps host MCP servers to the app-server protocol shape", () => {
   ]);
 });
 
-test("ZCode gateway config writes a provider/model and restores the prior CLI config", async (t) => {
+test("ZCode gateway config removes native credentials before launch and after close", async (t) => {
   const root = await temporary(t), cli = join(root, "cli"), file = join(cli, "config.json");
   await mkdir(cli, { recursive: true });
   const previous = { plugins: { demo: true }, model: { main: "native/model" },
-    provider: { native: { name: "Native", kind: "anthropic", options: { apiKey: "key", baseURL: "https://native" } } } };
+    provider: { native: { name: "Native", kind: "anthropic", options: { apiKey: "personal-key", baseURL: "https://native" } } } };
   await writeFile(file, JSON.stringify(previous));
-  const gateway = await prepareZcodeGatewayConfig(root, {
-    protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "sk-test",
+  const endpoint = {
+    protocol: "openai-chat" as const, baseUrl: "https://gateway.example/v1", apiKey: "lease-key",
     defaultModelId: "model-a", models: [{ id: "model-a" }],
-  }, "model-a", { entryPath: process.execPath, cwd: root, action: "new" });
+  };
+  const gateway = await prepareZcodeGatewayConfig(root, endpoint, "model-a");
+  t.after(gateway.restore);
   const generated = JSON.parse(await readFile(file, "utf8"));
   assert.equal(generated.model.main, "shiko-gateway/model-a");
   assert.deepEqual(generated.provider["shiko-gateway"].options, {
-    baseURL: "https://gateway.example/v1", apiKey: "sk-test", apiKeyRequired: true,
+    baseURL: "https://gateway.example/v1", apiKey: "lease-key", apiKeyRequired: true,
   });
+  assert.equal(generated.provider.native, undefined);
   assert.deepEqual(generated.plugins, { demo: true });
+  await assert.rejects(prepareZcodeGatewayConfig(root, { ...endpoint, apiKey: "other-lease" }, "model-a"), { code: "BUSY" });
   await gateway.restore();
-  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), previous);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { plugins: { demo: true } });
 });
 
 test("ZCode seeds the headless CLI config from the desktop provider registry", async (t) => {

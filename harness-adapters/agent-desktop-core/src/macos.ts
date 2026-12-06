@@ -8,59 +8,76 @@ import { runProcess } from "@vortex-of-ai/ai-tide-core";
 const LOCK = join(homedir(), ".shiko", "runtime", "desktop-dispatch.lock");
 const LOCK_STALE_MS = 60_000;
 
-function applyScript() {
-  return `
-on run argv
-  set appName to item 1 of argv
-  set wanted to item 2 of argv
+const raiseExactWindow = `
+on raiseExactWindow(appName, wanted)
   tell application "System Events"
-    if not (exists process appName) then return "NOT_RUNNING"
+    if not (exists process appName) then return false
     tell process appName
+      considering case
+        set matchingWindows to every window whose name is wanted
+      end considering
+      if (count of matchingWindows) is not 1 then return false
+      set targetWindow to item 1 of matchingWindows
+      if (subrole of targetWindow) is not "AXStandardWindow" then return false
+      if (count of sheets of targetWindow) > 0 then return false
       set frontmost to true
-      if wanted is "" then
-        if (count of windows) is 0 then return "NO_WINDOW"
-        perform action "AXRaise" of front window
-        return name of front window
-      end if
-      repeat with w in windows
-        if (name of w) contains wanted then
-          perform action "AXRaise" of w
-          return name of w
-        end if
-      end repeat
-      return "NOT_FOUND"
+      perform action "AXRaise" of targetWindow
+      return true
     end tell
   end tell
+end raiseExactWindow`;
+
+function applyScript() {
+  return `${raiseExactWindow}
+on run argv
+  if my raiseExactWindow(item 1 of argv, item 2 of argv) then return "FOCUSED"
+  return "NOT_FOCUSED"
 end run`;
 }
 
 function pasteScript() {
-  return `
+  return `${raiseExactWindow}
+on focusedInput(appName, wanted)
+  tell application "System Events"
+    try
+      tell process appName
+        if frontmost is false then return missing value
+        set activeWindow to value of attribute "AXFocusedWindow"
+        considering case
+          if (name of activeWindow) is not wanted then return missing value
+        end considering
+        if (subrole of activeWindow) is not "AXStandardWindow" then return missing value
+        if (count of sheets of activeWindow) > 0 then return missing value
+        set field to value of attribute "AXFocusedUIElement"
+        if (role of field) is not "AXTextArea" or not (enabled of field) then return missing value
+        return field
+      end tell
+    on error
+      return missing value
+    end try
+  end tell
+end focusedInput
+
 on run argv
   set appName to item 1 of argv
   set wanted to item 2 of argv
   set submit to item 3 of argv
   set waitSeconds to 0.25
   if (count of argv) > 3 then set waitSeconds to (item 4 of argv) as real
+  if not (my raiseExactWindow(appName, wanted)) then return "NOT_FOCUSED"
+  delay 0.15
+  set inputField to my focusedInput(appName, wanted)
+  if inputField is missing value then return "NO_FOCUSED_INPUT"
   tell application "System Events"
-    if not (exists process appName) then return "NOT_RUNNING"
     tell process appName
-      set frontmost to true
-      if wanted is not "" then
-        set matched to false
-        repeat with w in windows
-          if (name of w) contains wanted then
-            perform action "AXRaise" of w
-            set matched to true
-            exit repeat
-          end if
-        end repeat
-        if matched is false then return "NOT_FOUND"
-        if (name of front window) does not contain wanted then return "NOT_FOCUSED"
-      end if
-      delay 0.15
       keystroke "v" using command down
-      delay waitSeconds
+    end tell
+  end tell
+  delay waitSeconds
+  set currentField to my focusedInput(appName, wanted)
+  if currentField is missing value or currentField is not inputField then return "INPUT_FOCUS_CHANGED"
+  tell application "System Events"
+    tell process appName
       if submit is "cmd-enter" then
         key code 36 using command down
       else
@@ -114,23 +131,16 @@ on run argv
 end run`;
 }
 
-export async function listDesktopWindows(processNames: string[]): Promise<string[]> {
+export async function listDesktopWindows(processNames: string[]) {
   for (const name of processNames) {
     const result = await runScript(windowsScript(), [name]).catch(() => "");
     if (!result) continue;
-    return result.split("\n").map((value) => value.trim()).filter(Boolean);
+    return { processName: name, windows: result.split("\n").map((value) => value.trim()).filter(Boolean) };
   }
-  return [];
 }
 
-export async function focusDesktopWindow(processNames: string[], title: string): Promise<string | null> {
-  for (const name of processNames) {
-    const result = await runScript(applyScript(), [name, title]);
-    if (result === "NOT_RUNNING") continue;
-    if (result === "NO_WINDOW" || result === "NOT_FOUND") continue;
-    return result;
-  }
-  return null;
+export async function focusDesktopWindow(processName: string, title: string): Promise<boolean> {
+  return await runScript(applyScript(), [processName, title]) === "FOCUSED";
 }
 
 async function readClipboard() {
@@ -149,7 +159,7 @@ export interface DesktopDispatchOptions {
 }
 
 export async function dispatchDesktopPrompt(
-  processNames: string[],
+  processName: string,
   title: string,
   text: string,
   submitKey: "return" | "cmd-enter",
@@ -161,20 +171,17 @@ export async function dispatchDesktopPrompt(
   const previous = options.restoreFocus ? await frontmostProcess() : null;
   try {
     await writeClipboard(text);
-    let running = false;
-    for (const name of processNames) {
-      const result = await runScript(pasteScript(), [name, title, submitKey,
-        String((options.submitDelayMs ?? 250) / 1000)]).catch(() => "NOT_RUNNING");
-      if (result === "NOT_RUNNING") continue;
-      running = true;
-      if (result === "SENT") return;
+    const result = await runScript(pasteScript(), [processName, title, submitKey, String((options.submitDelayMs ?? 250) / 1000)]);
+    if (result !== "SENT") {
+      throw failedPrecondition("The target desktop input lost focus or is unavailable.", {
+        code: "DESKTOP_INPUT_NOT_FOCUSED", reason: result,
+      });
     }
-    throw unavailable(running ? "The target desktop window was not found." : "The target desktop app is not running.");
   } finally {
     await delay(350);
     const current = await readClipboard();
     if (current === text) await writeClipboard(clipboard).catch(() => undefined);
-    if (options.restoreFocus && previous && !processNames.includes(previous))
+    if (options.restoreFocus && previous && previous !== processName)
       await activateProcess(previous).catch(() => undefined);
     await releaseDispatchLock();
   }

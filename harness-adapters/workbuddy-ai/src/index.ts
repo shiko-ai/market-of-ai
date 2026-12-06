@@ -15,7 +15,6 @@ export const profile: DesktopAppProfile = {
   nativeDir: "~/.workbuddy-ai",
   mcpConfigPaths: ["~/.workbuddy-ai/mcp.json", "~/.workbuddy-ai/.mcp.json"],
   submitKey: "return",
-  allowSingleWindowFallback: true,
   restoreFocus: true,
   promptPreamble: "你正在通过 Shiko 桌面适配器接收成员指令。完成任务后请使用已配置的 Shiko MCP 工具（send_message / write_doc / ack_message 等）回群，不要只在当前窗口回答。",
 };

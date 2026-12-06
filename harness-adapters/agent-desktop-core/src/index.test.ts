@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createAgentDesktopAdapter, type DesktopAppProfile } from "./index.js";
+import { createAgentDesktopAdapter, selectDesktopWindow, type DesktopAppProfile } from "./index.js";
 
 test("agent desktop probes an installed app and declares tier-2 desktop capabilities", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "agent-desktop-"));
@@ -22,4 +22,20 @@ test("agent desktop probes an installed app and declares tier-2 desktop capabili
   assert.deepEqual([probe.available, probe.kind], [true, "desktop"]);
   const missing = await adapter.probe(join(root, "Missing.app"));
   assert.deepEqual([missing.available, missing.reason], [false, "ENTRY_NOT_FOUND"]);
+});
+
+test("desktop window matching never replaces a missing requested title without opt-in", () => {
+  const profile = { displayName: "Fixture", windowPattern: "Chat", windowMatch: "contains" as const };
+  assert.equal(selectDesktopWindow(["Chat Archive", "Chat"], profile), "Chat");
+  assert.equal(selectDesktopWindow(["Chat Archive", "Chat"], profile, "Chat Archive"), "Chat Archive");
+  assert.throws(() => selectDesktopWindow(["Chat Archive"], profile, "Chat"), {
+    code: "FAILED_PRECONDITION", details: { code: "DESKTOP_WINDOW_NOT_FOUND" },
+  });
+  assert.equal(selectDesktopWindow(["Chat Archive"], { ...profile, allowSingleWindowFallback: true }, "Chat"), "Chat Archive");
+  assert.throws(() => selectDesktopWindow(["Chat One", "Chat Two"], profile), {
+    code: "FAILED_PRECONDITION", details: { code: "DESKTOP_WINDOW_AMBIGUOUS", windows: ["Chat One", "Chat Two"] },
+  });
+  assert.throws(() => selectDesktopWindow(["Chat"], { ...profile, windowPattern: "[", windowMatch: "regex" }), {
+    code: "FAILED_PRECONDITION", details: { code: "DESKTOP_WINDOW_PATTERN_INVALID" },
+  });
 });

@@ -344,6 +344,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -382,6 +388,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -420,6 +432,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -436,6 +454,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -521,6 +545,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -540,6 +570,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -559,6 +595,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -578,6 +620,12 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3

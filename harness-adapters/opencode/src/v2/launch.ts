@@ -60,8 +60,7 @@ export async function prepareOpenCodeV2(options: HarnessSessionOptions): Promise
     config.default_agent = SHIKO_AGENT;
   }
   if (options.skills?.length) config.skills = [...new Set(options.skills.map(skill => resolve(skill.dirPath)))];
-  if (options.omitTools) config.tools = { "*": false };
-  else if (options.mcpServers?.length) {
+  if (options.mcpServers?.length) {
     const servers = buildOpenCodeMcpConfig(options);
     for (const server of Object.values(servers)) server.codemode = false;
     config.mcp = { servers };

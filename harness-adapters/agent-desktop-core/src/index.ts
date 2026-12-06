@@ -64,6 +64,30 @@ function skillPrompt(options: HarnessSessionOptions) {
     `- ${skill.name} (${resolve(skill.entryFile || join(skill.dirPath, "SKILL.md"))})`)].join("\n");
 }
 
+export function selectDesktopWindow(
+  windows: readonly string[],
+  profile: Pick<DesktopAppProfile, "displayName" | "windowPattern" | "windowMatch" | "allowSingleWindowFallback">,
+  requested?: string,
+): string {
+  const title = requested || profile.windowPattern;
+  let matches = title ? windows.filter(window => window === title) : windows;
+  if (title && !requested && profile.windowMatch === "regex") {
+    let pattern: RegExp;
+    try { pattern = new RegExp(title); }
+    catch { throw failedPrecondition("Invalid desktop window pattern.", { code: "DESKTOP_WINDOW_PATTERN_INVALID" }); }
+    if (!matches.length) matches = windows.filter(window => pattern.test(window));
+  } else if (title && !requested && !matches.length && profile.windowMatch !== "exact") {
+    matches = windows.filter(window => window.includes(title));
+  }
+  if (matches.length > 1) {
+    throw failedPrecondition(`Ambiguous ${profile.displayName} window.`, { code: "DESKTOP_WINDOW_AMBIGUOUS", windows: matches.slice(0, 8) });
+  }
+  if (matches.length === 1) return matches[0];
+  if (profile.allowSingleWindowFallback === true && windows.length === 1) return windows[0];
+  throw failedPrecondition(title ? `Could not find the ${profile.displayName} window "${title}".`
+    : `Could not find an open ${profile.displayName} window.`, { code: "DESKTOP_WINDOW_NOT_FOUND" });
+}
+
 class DesktopSession implements HarnessSession {
   readonly id = randomUUID();
   readonly targetId: string;
@@ -75,6 +99,7 @@ class DesktopSession implements HarnessSession {
 
   constructor(
     private readonly profile: DesktopAppProfile,
+    private readonly processName: string,
     private readonly windowTitle: string,
     readonly nativeSessionId: string,
     options: HarnessSessionOptions,
@@ -96,7 +121,7 @@ class DesktopSession implements HarnessSession {
     const messageId = options.messageId ?? randomUUID();
     this.emit({ type: "turn-started", messageId });
     const payload = [this.profile.promptPreamble, this.promptPrefix, trimmed].filter(Boolean).join("\n\n");
-    await dispatchDesktopPrompt(this.profile.processNames, this.windowTitle, payload, this.profile.submitKey ?? "return", {
+    await dispatchDesktopPrompt(this.processName, this.windowTitle, payload, this.profile.submitKey ?? "return", {
       restoreFocus: this.profile.restoreFocus !== false,
       submitDelayMs: this.profile.submitDelayMs,
     });
@@ -177,7 +202,10 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   }
 
   private ensureProfile() {
-    return this.ready ??= loadDesktopProfile(this.defaults).then((profile) => { this.profile = profile; });
+    return this.ready ??= loadDesktopProfile(this.defaults).then((profile) => { this.profile = profile; }).catch(error => {
+      this.ready = undefined;
+      throw error;
+    });
   }
 
   async resolveLocation() {
@@ -190,8 +218,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
 
   async loginStatus() {
     await this.ensureProfile();
-    const running = await listProcesses();
-    return { state: running.some((name) => this.profile.processNames.includes(name)) ? "unknown" as const : "unknown" as const };
+    return { state: "unknown" as const };
   }
 
   async discover(): Promise<HarnessInstallation[]> {
@@ -240,44 +267,14 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   private async openPreparedSession(options: HarnessSessionOptions, cleanup: () => Promise<void>) {
     await this.appPath(options.entryPath);
     await this.ensureRunning();
-    const requested = options.action === "resume" ? options.nativeSessionId?.trim() : options.title?.trim();
-    const windows = await listDesktopWindows(this.profile.processNames);
-    const pattern = this.profile.windowPattern;
-    let matches: string[] = [];
-    if (pattern) {
-      if (this.profile.windowMatch === "regex") {
-        const regex = new RegExp(pattern);
-        matches = windows.filter((window) => regex.test(window));
-      } else {
-        matches = windows.filter((window) => this.profile.windowMatch === "exact" ? window === pattern : window.includes(pattern));
-      }
-    } else if (requested) {
-      matches = windows.filter((window) => window === requested);
-      if (!matches.length) matches = windows.filter((window) => window.includes(requested));
-    } else {
-      matches = windows;
-    }
-    if (matches.length > 1 && this.profile.windowMatch !== "regex") {
-      const exact = requested ? windows.filter((window) => window === requested) : [];
-      if (exact.length === 1) matches = exact;
-    }
-    if (matches.length > 1) {
-      throw failedPrecondition(`Ambiguous ${this.displayName} window for "${pattern ?? requested ?? "default"}".`, {
-        code: "DESKTOP_WINDOW_AMBIGUOUS", windows: matches.slice(0, 8),
-      });
-    }
-    let selected = matches[0];
-    if (!selected && this.profile.allowSingleWindowFallback && windows.length === 1) selected = windows[0];
-    if (!selected) {
-      throw failedPrecondition(requested
-        ? `Could not find the ${this.displayName} window matching "${pattern ?? requested}".`
-        : `Could not find an open ${this.displayName} window.`, { code: "DESKTOP_WINDOW_NOT_FOUND" });
-    }
-    const window = await focusDesktopWindow(this.profile.processNames, selected);
-    if (!window) {
+    const requested = options.action === "resume" ? options.nativeSessionId?.trim()
+      : this.profile.windowPattern ? undefined : options.title?.trim();
+    const desktop = await listDesktopWindows(this.profile.processNames);
+    const selected = selectDesktopWindow(desktop?.windows ?? [], this.profile, requested);
+    if (!desktop || !await focusDesktopWindow(desktop.processName, selected)) {
       throw failedPrecondition(`Could not focus the ${this.displayName} window "${selected}".`, { code: "DESKTOP_WINDOW_NOT_FOCUSED" });
     }
-    return new DesktopSession(this.profile, window, window, options, cleanup);
+    return new DesktopSession(this.profile, desktop.processName, selected, selected, options, cleanup);
   }
 
   async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
@@ -301,7 +298,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
 
   async listNativeSessions({ limit = 50 }: { limit?: number } = {}) {
     await this.ensureProfile();
-    const windows = await listDesktopWindows(this.profile.processNames);
+    const windows = (await listDesktopWindows(this.profile.processNames))?.windows ?? [];
     return windows.slice(0, limit).map((title) => ({ targetId: this.targetId, nativeSessionId: title,
       title, cwd: undefined as string | undefined }));
   }

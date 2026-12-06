@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createAgentDesktopAdapter } from "./index.js";
 import { loadDesktopProfile } from "./profile.js";
 
 test("agent desktop profile overrides window matching and focus settings", async (t) => {
@@ -18,7 +19,11 @@ test("agent desktop profile overrides window matching and focus settings", async
     processNames: ["Fixture"], appNames: ["Fixture"], nativeDir: "/tmp/fixture" };
   assert.equal(await loadDesktopProfile(defaults), defaults);
   await mkdir(join(root, "agent-desktop"), { recursive: true });
-  await writeFile(join(root, "agent-desktop", "fixture.json"), JSON.stringify({
+  const profile = join(root, "agent-desktop", "fixture.json");
+  const adapter = createAgentDesktopAdapter(defaults);
+  await writeFile(profile, "{");
+  await assert.rejects(adapter.loginStatus(), { code: "FAILED_PRECONDITION" });
+  await writeFile(profile, JSON.stringify({
     processNames: ["Fixture 2"], submitKey: "cmd-enter", windowMatch: "regex", windowPattern: "^Sol\\d+",
     promptPreamble: "reply via MCP", restoreFocus: true, submitDelayMs: 400,
     mcpConfigPaths: ["~/.fixture/mcp.json"],
@@ -26,4 +31,5 @@ test("agent desktop profile overrides window matching and focus settings", async
   assert.deepEqual(await loadDesktopProfile(defaults), { ...defaults, processNames: ["Fixture 2"],
     submitKey: "cmd-enter", windowMatch: "regex", windowPattern: "^Sol\\d+", promptPreamble: "reply via MCP",
     restoreFocus: true, submitDelayMs: 400, mcpConfigPaths: ["~/.fixture/mcp.json"] });
+  assert.deepEqual(await adapter.loginStatus(), { state: "unknown" });
 });

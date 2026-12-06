@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  failedPrecondition, notSupported,
-  type HarnessModelEndpoint, type HarnessSessionOptions,
+  busy, failedPrecondition, notSupported,
+  type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, asString } from "./shared.js";
 
 const PROVIDER_ID = "shiko-gateway";
+const activeGatewayProfiles = new Set<string>();
 
 function kind(protocol: HarnessModelEndpoint["protocol"]) {
   if (protocol === "anthropic-messages") return "anthropic";
@@ -46,14 +47,11 @@ export async function prepareZcodeGatewayConfig(
   storageDir: string,
   endpoint: HarnessModelEndpoint,
   requestedModel: string | undefined,
-  options: HarnessSessionOptions,
-): Promise<{ model: string; restore: () => Promise<void> }> {
+): Promise<{ restore: () => Promise<void> }> {
   const file = join(storageDir, "cli", "config.json");
-  await ensureDir(join(storageDir, "cli"));
-  const previous = await readConfig(file);
   const { models, main } = modelRows(endpoint, requestedModel);
   const provider = {
-    "shiko-gateway": {
+    [PROVIDER_ID]: {
       name: "Shiko Gateway",
       kind: kind(endpoint.protocol),
       options: { baseURL: endpoint.baseUrl, apiKey: endpoint.apiKey, apiKeyRequired: true },
@@ -61,33 +59,28 @@ export async function prepareZcodeGatewayConfig(
       models: Object.fromEntries([...models.keys()].map(id => [id, { name: id }])),
     },
   };
-  const next = {
-    ...previous,
-    model: { ...(previous.model && typeof previous.model === "object" && !Array.isArray(previous.model)
-      ? previous.model as Record<string, unknown> : {}), main: `${PROVIDER_ID}/${main}` },
-    provider: { ...(previous.provider && typeof previous.provider === "object" && !Array.isArray(previous.provider)
-      ? previous.provider as Record<string, unknown> : {}), ...provider },
-  };
-  await writeJsonAtomic(file, next);
+  if (activeGatewayProfiles.has(storageDir)) throw busy("ZCode gateway profile is already in use.");
+  activeGatewayProfiles.add(storageDir);
+  try {
+    await ensureDir(join(storageDir, "cli"));
+    const config = await readConfig(file);
+    await writeJsonAtomic(file, { ...config, model: { main: `${PROVIDER_ID}/${main}` }, provider });
+  } catch (error) {
+    activeGatewayProfiles.delete(storageDir);
+    throw error;
+  }
+  let restoring: Promise<void> | undefined;
   return {
-    model: `${PROVIDER_ID}/${main}`,
-    restore: async () => {
-      const current = await readConfig(file);
-      const providerTable = current.provider && typeof current.provider === "object" && !Array.isArray(current.provider)
-        ? { ...(current.provider as Record<string, unknown>) } : {};
-      delete providerTable[PROVIDER_ID];
-      if (previous.provider !== undefined) current.provider = previous.provider;
-      else if (Object.keys(providerTable).length) current.provider = providerTable;
-      else delete current.provider;
-      if (previous.model !== undefined) current.model = previous.model;
-      else if (current.model && typeof current.model === "object" && !Array.isArray(current.model)) {
-        const modelTable = { ...(current.model as Record<string, unknown>) };
-        delete modelTable.main;
-        if (Object.keys(modelTable).length) current.model = modelTable;
-        else delete current.model;
+    restore: () => restoring ??= (async () => {
+      try {
+        const current = await readConfig(file);
+        delete current.provider;
+        delete current.model;
+        await writeJsonAtomic(file, current);
+      } finally {
+        activeGatewayProfiles.delete(storageDir);
       }
-      await writeJsonAtomic(file, current);
-    },
+    })(),
   };
 }
 

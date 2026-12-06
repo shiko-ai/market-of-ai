@@ -1,5 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   failedPrecondition, isSecretRef,
   type HarnessMcpServer, type HarnessSessionOptions,
@@ -14,17 +15,22 @@ function configFile(profile: string) {
   return join(profile, "daimon", "runtime", "kimi-code", "home", "mcp.json");
 }
 
-async function readServers(file: string): Promise<Record<string, unknown>> {
+async function readConfig(file: string): Promise<Record<string, unknown> | undefined> {
   const raw = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return "{}";
+    if (error.code === "ENOENT") return undefined;
     throw error;
   });
+  if (raw === undefined) return undefined;
   let parsed: unknown;
   try { parsed = JSON.parse(raw); }
   catch { throw failedPrecondition("Kimi Daimon mcp.json is not valid JSON."); }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
     throw failedPrecondition("Kimi Daimon mcp.json must be a JSON object.");
-  const servers = (parsed as Record<string, unknown>).mcpServers;
+  return parsed as Record<string, unknown>;
+}
+
+function readServers(config: Record<string, unknown>): Record<string, unknown> {
+  const servers = config.mcpServers;
   return servers && typeof servers === "object" && !Array.isArray(servers)
     ? { ...(servers as Record<string, unknown>) } : {};
 }
@@ -63,26 +69,36 @@ export async function prepareKimiDaimonMcp(
 ): Promise<{ cleanup: () => Promise<void> }> {
   if (!servers?.length) return { cleanup: async () => {} };
   const file = configFile(profile);
-  const existed = await readFile(file, "utf8").then(() => true, () => false);
-  const current = await readServers(file);
-  const added = new Set<string>();
+  const previous = await readConfig(file);
+  const current = readServers(previous ?? {});
+  const originalServers = { ...current };
+  const added = new Map<string, KimiMcpServer>();
   for (const server of servers) {
     const name = server.name.trim();
     if (!name) continue;
     if (Object.hasOwn(current, name) && !name.startsWith("shiko-"))
       throw failedPrecondition(`Kimi Daimon already defines an MCP server named "${name}".`, { code: "MCP_NAME_CONFLICT", server: name });
-    current[name] = toMcp(server);
-    added.add(name);
+    const entry = toMcp(server);
+    current[name] = entry;
+    added.set(name, entry);
   }
   await ensureDir(join(profile, "daimon", "runtime", "kimi-code", "home"));
-  await writeJsonAtomic(file, { mcpServers: current });
+  if (added.size) await writeJsonAtomic(file, { ...previous, mcpServers: current });
   return {
     cleanup: async () => {
       if (!added.size) return;
-      const next = await readServers(file);
-      for (const name of added) delete next[name];
-      if (!existed && !Object.keys(next).length) await rm(file, { force: true });
-      else await writeJsonAtomic(file, { mcpServers: next });
+      const config = await readConfig(file);
+      if (!config) return;
+      const next = readServers(config);
+      for (const [name, entry] of added) {
+        if (!isDeepStrictEqual(next[name], entry)) continue;
+        if (Object.hasOwn(originalServers, name)) next[name] = originalServers[name];
+        else delete next[name];
+      }
+      if (Object.keys(next).length || (previous && Object.hasOwn(previous, "mcpServers"))) config.mcpServers = next;
+      else delete config.mcpServers;
+      if (!previous && !Object.keys(config).length) await rm(file, { force: true });
+      else await writeJsonAtomic(file, config);
     },
   };
 }

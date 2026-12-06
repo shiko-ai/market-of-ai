@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
   invalidArgument,
   unavailable,
   type HarnessAdapter,
@@ -19,7 +20,7 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
@@ -161,6 +162,9 @@ export class ZcodeAdapter implements HarnessAdapter {
     const cwd = resolve(options.cwd);
     const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--stdio"]);
     const env = zcodeEnv(options.entryPath, environment);
+    if (options.modelEndpoint && (env.HOME === homedir() || !isPathWithin(env.HOME, env.ZCODE_STORAGE_DIR))) {
+      throw failedPrecondition("ZCode gateway sessions require an isolated profile.");
+    }
     if (env.HOME !== homedir()) await prepareZcodeProfile(env.ZCODE_STORAGE_DIR);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd, env: childEnv };
@@ -168,10 +172,10 @@ export class ZcodeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    await seedZcodeCliConfig(plan.env.ZCODE_STORAGE_DIR, [plan.env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode")]);
     const gateway = options.modelEndpoint
-      ? await prepareZcodeGatewayConfig(plan.env.ZCODE_STORAGE_DIR, options.modelEndpoint, options.model, options)
+      ? await prepareZcodeGatewayConfig(plan.env.ZCODE_STORAGE_DIR, options.modelEndpoint, options.model)
       : undefined;
+    if (!gateway) await seedZcodeCliConfig(plan.env.ZCODE_STORAGE_DIR, [plan.env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode")]);
     const client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000).catch(async (error) => {
       await gateway?.restore();
       throw error;

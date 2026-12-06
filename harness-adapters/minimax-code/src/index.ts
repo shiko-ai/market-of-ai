@@ -1,12 +1,10 @@
 import { createRequire } from "node:module";
-import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
-  unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
@@ -32,7 +30,6 @@ const NATIVE_DIR = join(homedir(), ".minimax-code");
 const BINARIES = ["mcode"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 const ACP_ARGS = ["acp"];
-const AUTH_METHODS: string[] = [];
 const AUTH_ENV = "MINIMAX_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
@@ -51,13 +48,6 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   supportedModelProtocols: [],
 });
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-function asString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 export function parseMiniMaxCodeVersion(output: string): string | null {
   if (/\b(?:codex(?:-cli)?|claude|opencode|codebuddy|trae|kimi|zcode|GitHub Copilot CLI)\b/i.test(output)) return null;
   const match = /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(output);
@@ -67,23 +57,6 @@ export function parseMiniMaxCodeVersion(output: string): string | null {
 export function isSupportedMiniMaxCodeVersion(version: string): boolean {
   const [major, minor] = version.split(".").map((part) => Number.parseInt(part, 10));
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 1);
-}
-
-async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdio>>) {
-  if (!AUTH_METHODS.length) return;
-  const methods = (connection.authMethods ?? []).flatMap((entry) => {
-    const row = asRecord(entry);
-    const id = asString(row?.id);
-    return id ? [id] : [];
-  });
-  if (!methods.length) return;
-  const preferred = process.env[AUTH_ENV]?.trim() ? "xai.api_key" : "cached_token";
-  const methodId = methods.includes(preferred) ? preferred : methods.find((id) => AUTH_METHODS.includes(id)) ?? methods[0];
-  try {
-    await connection.peer.call("authenticate", { methodId, _meta: { headless: true } }, 20_000);
-  } catch {
-    throw unavailable("MiniMax Code authentication failed. Sign in with the CLI first.");
-  }
 }
 
 export class MiniMaxCodeAdapter implements HarnessAdapter {
@@ -101,9 +74,7 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
   async shareLogin(): Promise<void> {}
 
   async loginStatus({ environment }: { environment?: { env?: Record<string, string> } }) {
-    if (environment?.env?.[AUTH_ENV]?.trim() || process.env[AUTH_ENV]?.trim()) return { state: "logged-in" as const };
-    const info = await lstat(NATIVE_DIR).catch(() => undefined);
-    return { state: info?.isDirectory() ? "unknown" as const : "unknown" as const };
+    return { state: environment?.env?.[AUTH_ENV]?.trim() ? "logged-in" as const : "unknown" as const };
   }
 
   async discover(): Promise<HarnessInstallation[]> {
@@ -140,7 +111,6 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
     try {
-      await authenticate(connection);
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {
         label: this.displayName,

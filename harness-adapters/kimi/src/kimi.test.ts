@@ -142,49 +142,65 @@ test("Kimi CLI lists native sessions and reads protocol 1.4 wire history", async
     [["user", "hello"], ["assistant", "world"]]);
 });
 
-test("Kimi gateway config replaces the managed model and keeps native providers", () => {
+test("Kimi gateway config selects the requested alias and maps the upstream model", () => {
   const generated = kimiGatewayConfig({
     protocol: "anthropic-messages", baseUrl: "https://gateway.example/v1", apiKey: "sk-test",
     defaultModelId: "model-a", models: [{ id: "model-a" }, { id: "model-b", requestModel: "upstream-b" }],
-  }, "model-b", 'default_model = "native/model"\n\n[providers."native"]\ntype = "kimi"\n');
+  }, "model-b");
   assert.equal(generated.model, "shiko-gateway/model-b");
   assert.match(generated.config, /^default_model = "shiko-gateway\/model-b"$/m);
-  assert.match(generated.config, /\[providers\."native"\]/);
   assert.match(generated.config, /\[providers\."shiko-gateway"\]\ntype = "anthropic"/);
   assert.match(generated.config, /\[models\."shiko-gateway\/model-b"\]\nprovider = "shiko-gateway"\nmodel = "upstream-b"/);
 });
 
-test("Kimi gateway sessions link native credentials and clean up their temporary home", async (t) => {
+test("Kimi gateway sessions contain only the selected lease and clean up their temporary home", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "kimi-gateway-home-")));
   t.after(() => rm(root, { recursive: true, force: true }));
+  const homeVariable = process.platform === "win32" ? "USERPROFILE" : "HOME";
+  const previousHome = process.env[homeVariable];
+  process.env[homeVariable] = join(root, "native");
+  t.after(() => {
+    if (previousHome === undefined) delete process.env[homeVariable];
+    else process.env[homeVariable] = previousHome;
+  });
   const nativeHome = join(root, "native", ".kimi-code");
   await mkdir(join(nativeHome, "oauth"), { recursive: true });
-  await writeFile(join(nativeHome, "config.toml"), 'default_model = "native/model"\n');
-  await writeFile(join(nativeHome, "oauth", "kimi-code"), "token", { mode: 0o600 });
+  await writeFile(join(nativeHome, "config.toml"), '[providers.native]\napi_key = "personal-key"\n');
+  await writeFile(join(nativeHome, "oauth", "kimi-code"), "personal-token", { mode: 0o600 });
   const gateway = await prepareKimiGatewayHome({
     protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "sk-test",
     defaultModelId: "model-a", models: [{ id: "model-a" }],
-  }, "model-a", { tempDir: join(root, "tmp") }, nativeHome);
+  }, "model-a", { tempDir: join(root, "tmp") });
   const config = await readFile(join(gateway.home, ".kimi-code", "config.toml"), "utf8");
   assert.match(config, /base_url = "https:\/\/gateway.example\/v1"/);
-  assert.equal((await lstat(join(gateway.home, ".kimi-code", "oauth"))).isSymbolicLink(), true);
+  assert.match(config, /api_key = "sk-test"/);
+  assert.doesNotMatch(config, /personal-key|\[providers\.native\]/);
+  await assert.rejects(lstat(join(gateway.home, ".kimi-code", "oauth")), { code: "ENOENT" });
+  assert.equal(await readFile(join(nativeHome, "oauth", "kimi-code"), "utf8"), "personal-token");
   await gateway.cleanup();
   await assert.rejects(lstat(gateway.home), { code: "ENOENT" });
 });
 
-test("Kimi Daimon injects host MCP into the runtime home and removes only its own servers", async (t) => {
+test("Kimi Daimon restores only untouched session MCP entries and keeps other config fields", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "kimi-daimon-mcp-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   const home = join(root, "daimon", "runtime", "kimi-code", "home");
   await mkdir(home, { recursive: true });
-  await writeFile(join(home, "mcp.json"), JSON.stringify({ mcpServers: { personal: { command: "tool" } } }));
+  const file = join(home, "mcp.json");
+  const original = { command: "personal-host" };
+  await writeFile(file, JSON.stringify({ settings: { logging: true },
+    mcpServers: { personal: { command: "tool" }, "shiko-group-chat": original } }));
   const mcp = await prepareKimiDaimonMcp(root, [
     { name: "shiko-group-chat", transport: "stdio", command: process.execPath, args: ["/tmp/host.mjs"], env: { SHIKO_HOME: root } },
     { name: "remote", transport: "http", url: "https://example.test/mcp", headers: { Authorization: "Bearer x" } },
   ]);
-  const merged = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
+  const merged = JSON.parse(await readFile(file, "utf8"));
   assert.deepEqual(Object.keys(merged.mcpServers).sort(), ["personal", "remote", "shiko-group-chat"]);
   assert.equal(merged.mcpServers["remote"].url, "https://example.test/mcp");
+  merged.mcpServers.remote = { url: "https://edit.example.test/mcp" };
+  await writeFile(file, JSON.stringify(merged));
   await mcp.cleanup();
-  assert.deepEqual(JSON.parse(await readFile(join(home, "mcp.json"), "utf8")), { mcpServers: { personal: { command: "tool" } } });
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { settings: { logging: true }, mcpServers: {
+    personal: { command: "tool" }, "shiko-group-chat": original, remote: { url: "https://edit.example.test/mcp" },
+  } });
 });

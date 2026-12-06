@@ -21,6 +21,7 @@ interface PreparedConfig {
   refs: number;
   files: PreparedFile[];
   wrapperRoot: string;
+  servers: NonNullable<HarnessSessionOptions["mcpServers"]>;
 }
 
 const prepared = new Map<string, PreparedConfig>();
@@ -65,15 +66,14 @@ function stringEntries(value: Record<string, unknown> | undefined, server: strin
   return result;
 }
 
-async function wrapperFor(profile: { targetId: string }, server: Extract<HarnessMcpServer, { transport: "stdio" }>, scope: string) {
+async function wrapperFor(server: Extract<HarnessMcpServer, { transport: "stdio" }>, wrapperRoot: string) {
   const env = stringEntries(server.env, server.name, "env");
   for (const name of Object.keys(env)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
       throw failedPrecondition(`Invalid environment variable name "${name}" on desktop MCP server "${server.name}".`);
   }
-  const root = join(shikoHome(), "runtime", "desktop-mcp", `${profile.targetId}-${scope}`);
-  await ensureDir(root);
-  const file = join(root, server.name.replace(/[^a-z0-9._-]+/gi, "-") + ".sh");
+  await ensureDir(wrapperRoot);
+  const file = join(wrapperRoot, server.name.replace(/[^a-z0-9._-]+/gi, "-") + ".sh");
   const lines = [
     "#!/bin/sh",
     ...(server.cwd ? [`cd ${shellQuote(server.cwd)} || exit 1`] : []),
@@ -85,10 +85,10 @@ async function wrapperFor(profile: { targetId: string }, server: Extract<Harness
   return file;
 }
 
-async function configEntry(profile: { targetId: string }, server: HarnessMcpServer, scope: string) {
+async function configEntry(server: HarnessMcpServer, wrapperRoot: string) {
   if (server.transport === "stdio") {
     const wrap = isAbsolute(server.command) && (server.name.startsWith("shiko-") || /\s/.test(server.command));
-    const wrapper = wrap ? await wrapperFor(profile, server, scope) : undefined;
+    const wrapper = wrap ? await wrapperFor(server, wrapperRoot) : undefined;
     const env = stringEntries(server.env, server.name, "env");
     return {
       type: "stdio",
@@ -116,9 +116,8 @@ async function targetFiles(paths: string[] | undefined) {
 
 async function mergeServers(
   file: PreparedFile,
-  profile: { targetId: string },
   servers: NonNullable<HarnessSessionOptions["mcpServers"]>,
-  scope: string,
+  wrapperRoot: string,
 ) {
   const config = await readConfig(file.path);
   const table = config.mcpServers && typeof config.mcpServers === "object" && !Array.isArray(config.mcpServers)
@@ -131,7 +130,7 @@ async function mergeServers(
     if (occupied && !name.startsWith("shiko-"))
       throw failedPrecondition(`Desktop app already defines an MCP server named "${name}".`,
         { code: "MCP_NAME_CONFLICT", server: name });
-    const entry = await configEntry(profile, server, scope);
+    const entry = await configEntry(server, wrapperRoot);
     table[name] = entry;
     file.written.set(name, entry);
   }
@@ -152,20 +151,23 @@ async function prepareQueued(
 ): Promise<{ cleanup: () => Promise<void> }> {
   if (!servers?.length || !profile.mcpConfigPaths?.length) return { cleanup: async () => {} };
   const paths = await targetFiles(profile.mcpConfigPaths);
-  const key = `${profile.targetId}:${paths.join("|")}`;
-  const scope = createHash("sha1").update(key).digest("hex").slice(0, 12);
-  const wrapperRoot = join(shikoHome(), "runtime", "desktop-mcp", `${profile.targetId}-${scope}`);
+  const memberKeys = servers.flatMap(server => {
+    const keyFile = server.transport === "stdio" ? server.env?.SHIKO_MEMBER_KEY_FILE : undefined;
+    return typeof keyFile === "string" ? [keyFile] : [];
+  });
+  const key = JSON.stringify([profile.targetId, paths, memberKeys]);
   const current = prepared.get(key);
-  if (current) {
+  if (current && isDeepStrictEqual(current.servers, servers)) {
     current.refs += 1;
-    try {
-      await Promise.all(current.files.map((file) => mergeServers(file, profile, servers, scope)));
-    } catch (error) {
-      current.refs -= 1;
-      throw error;
-    }
-    return { cleanup: async () => queue.run(() => release(key)) };
+    return configLease(key);
   }
+  if ([...prepared.values()].some(entry => entry.files.some(file => paths.includes(file.path)))) {
+    throw failedPrecondition("The desktop app MCP config is already bound to another session.", {
+      code: "DESKTOP_MCP_BINDING_CONFLICT",
+    });
+  }
+  const scope = createHash("sha256").update(key).digest("hex").slice(0, 16);
+  const wrapperRoot = join(shikoHome(), "runtime", "desktop-mcp", `${profile.targetId}-${scope}`);
   const files: PreparedFile[] = [];
   for (const path of paths) {
     await ensureDir(dirname(path));
@@ -174,16 +176,21 @@ async function prepareQueued(
     files.push({ path, created, hadMcpServers: Object.hasOwn(config, "mcpServers"),
       previous: new Map(), written: new Map() });
   }
-  prepared.set(key, { refs: 1, files, wrapperRoot });
+  prepared.set(key, { refs: 1, files, wrapperRoot, servers });
   try {
-    await Promise.all(files.map((file) => mergeServers(file, profile, servers, scope)));
+    for (const file of files) await mergeServers(file, servers, wrapperRoot);
   } catch (error) {
     prepared.delete(key);
     await Promise.all(files.map((file) => restore(file))).catch(() => undefined);
     await rm(wrapperRoot, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   }
-  return { cleanup: async () => queue.run(() => release(key)) };
+  return configLease(key);
+}
+
+function configLease(key: string) {
+  let cleaning: Promise<void> | undefined;
+  return { cleanup: () => cleaning ??= queue.run(() => release(key)) };
 }
 
 async function release(key: string) {
@@ -205,7 +212,7 @@ async function restore(file: PreparedFile) {
   const table = config.mcpServers && typeof config.mcpServers === "object" && !Array.isArray(config.mcpServers)
     ? { ...(config.mcpServers as Record<string, unknown>) } : {};
   for (const [name, written] of file.written) {
-    if (!name.startsWith("shiko-") && !isDeepStrictEqual(table[name], written)) continue;
+    if (!isDeepStrictEqual(table[name], written)) continue;
     const previous = file.previous.get(name);
     if (previous === undefined) delete table[name];
     else table[name] = previous;

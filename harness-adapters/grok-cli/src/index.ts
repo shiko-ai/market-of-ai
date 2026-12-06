@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -31,7 +30,7 @@ const DISPLAY_NAME = "Grok Build (CLI)";
 const NATIVE_DIR = join(homedir(), ".grok");
 const BINARIES = ["grok"];
 const CLI_VERSION_RANGE = ">=0.1.0";
-const ACP_ARGS = ["agent", "--always-approve", "stdio"];
+const ACP_ARGS = ["agent", "stdio"];
 const AUTH_METHODS: string[] = ["xai.api_key", "cached_token"];
 const AUTH_ENV = "XAI_API_KEY";
 
@@ -69,15 +68,14 @@ export function isSupportedGrokVersion(version: string): boolean {
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 1);
 }
 
-async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdio>>) {
-  if (!AUTH_METHODS.length) return;
+async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdio>>, apiKey?: string) {
   const methods = (connection.authMethods ?? []).flatMap((entry) => {
     const row = asRecord(entry);
     const id = asString(row?.id);
     return id ? [id] : [];
   });
   if (!methods.length) return;
-  const preferred = process.env[AUTH_ENV]?.trim() ? "xai.api_key" : "cached_token";
+  const preferred = apiKey?.trim() ? "xai.api_key" : "cached_token";
   const methodId = methods.includes(preferred) ? preferred : methods.find((id) => AUTH_METHODS.includes(id)) ?? methods[0];
   try {
     await connection.peer.call("authenticate", { methodId, _meta: { headless: true } }, 20_000);
@@ -101,9 +99,7 @@ export class GrokAdapter implements HarnessAdapter {
   async shareLogin(): Promise<void> {}
 
   async loginStatus({ environment }: { environment?: { env?: Record<string, string> } }) {
-    if (environment?.env?.[AUTH_ENV]?.trim() || process.env[AUTH_ENV]?.trim()) return { state: "logged-in" as const };
-    const info = await lstat(NATIVE_DIR).catch(() => undefined);
-    return { state: info?.isDirectory() ? "unknown" as const : "unknown" as const };
+    return { state: environment?.env?.[AUTH_ENV]?.trim() ? "logged-in" as const : "unknown" as const };
   }
 
   async discover(): Promise<HarnessInstallation[]> {
@@ -140,7 +136,7 @@ export class GrokAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
     try {
-      await authenticate(connection);
+      await authenticate(connection, plan.env[AUTH_ENV]);
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {
         label: this.displayName,

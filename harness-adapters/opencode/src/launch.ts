@@ -78,10 +78,7 @@ export function buildOpenCodeConfigContent(
     hasContent = true;
   }
 
-  if (options.omitTools) {
-    content.tools = { "*": false };
-    hasContent = true;
-  } else if (options.mcpServers && options.mcpServers.length > 0) {
+  if (options.mcpServers && options.mcpServers.length > 0) {
     content.mcp = buildOpenCodeMcpConfig(options);
     hasContent = true;
   }

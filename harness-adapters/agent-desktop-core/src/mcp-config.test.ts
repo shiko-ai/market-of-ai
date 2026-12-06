@@ -52,9 +52,32 @@ test("desktop MCP config keeps servers until the last session closes", async (t)
   const first = await prepareDesktopMcpConfig(profile, servers);
   const second = await prepareDesktopMcpConfig(profile, servers);
   await first.cleanup();
+  await first.cleanup();
   assert.equal(JSON.parse(await readFile(config, "utf8")).mcpServers["shiko-group-chat"].command, "node");
   await second.cleanup();
   await assert.rejects(stat(config), { code: "ENOENT" });
+});
+
+test("desktop MCP config rejects another member before changing a config or wrapper", async (t) => {
+  const { root, config } = await fixture(t);
+  const profile = { targetId: "fixture", mcpConfigPaths: [config] };
+  const servers = (member: string) => [{ name: "shiko-group-chat", transport: "stdio" as const, command: process.execPath,
+    env: { SHIKO_MEMBER_KEY_FILE: join(root, member + ".key") } }];
+  const first = await prepareDesktopMcpConfig(profile, servers("first"));
+  const firstConfig = await readFile(config, "utf8");
+  const firstWrapper = JSON.parse(firstConfig).mcpServers["shiko-group-chat"].args[0];
+  const firstContents = await readFile(firstWrapper, "utf8");
+  await assert.rejects(prepareDesktopMcpConfig(profile, servers("second")), {
+    code: "FAILED_PRECONDITION", details: { code: "DESKTOP_MCP_BINDING_CONFLICT" },
+  });
+  assert.equal(await readFile(config, "utf8"), firstConfig);
+  assert.equal(await readFile(firstWrapper, "utf8"), firstContents);
+  await first.cleanup();
+
+  const second = await prepareDesktopMcpConfig(profile, servers("second"));
+  const secondWrapper = JSON.parse(await readFile(config, "utf8")).mcpServers["shiko-group-chat"].args[0];
+  assert.notEqual(secondWrapper, firstWrapper);
+  await second.cleanup();
 });
 
 test("desktop MCP config does not leave an empty mcpServers key", async (t) => {

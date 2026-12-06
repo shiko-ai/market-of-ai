@@ -25,7 +25,7 @@ for (const slot of ["channels", "harnessAdapters"]) {
 }
 const presetDir = join(root, "provider-presets");
 const presetIds = new Set((index.providerPresets ?? []).map((entry) => entry.id));
-for (const name of await readdir(presetDir)) {
+for (const name of (await readdir(presetDir)).sort()) {
   if (!name.endsWith(".json")) continue;
   const path = "provider-presets/" + name;
   const raw = JSON.parse(await readFile(join(presetDir, name), "utf8"));

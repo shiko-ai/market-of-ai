@@ -1,10 +1,73 @@
 import * as assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { isSupportedGrokVersion, parseGrokVersion } from "./index.js";
+import { createGrokAdapter, isSupportedGrokVersion, parseGrokVersion } from "./index.js";
 
 test("grok-cli parses its version and rejects another CLI", () => {
   assert.equal(parseGrokVersion("grok-cli 1.2.3\n"), "1.2.3");
   assert.equal(parseGrokVersion("opencode v2.3.2"), null);
   assert.equal(isSupportedGrokVersion("1.2.3"), true);
   assert.equal(isSupportedGrokVersion("0.0.1"), false);
+});
+
+test("grok-cli reads login credentials only from its launch environment", async (t) => {
+  const name = "XAI_API_KEY";
+  const previous = process.env[name];
+  process.env[name] = "parent-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const adapter = createGrokAdapter();
+  assert.deepEqual(await adapter.loginStatus({}), { state: "unknown" });
+  assert.deepEqual(await adapter.loginStatus({ environment: { env: { [name]: "profile-key" } } }), { state: "logged-in" });
+});
+
+test("Grok uses the child authentication method and approves only configured MCP tools", async (t) => {
+  const parentKey = process.env.XAI_API_KEY;
+  process.env.XAI_API_KEY = "parent-only";
+  t.after(() => {
+    if (parentKey === undefined) delete process.env.XAI_API_KEY;
+    else process.env.XAI_API_KEY = parentKey;
+  });
+  const cwd = await mkdtemp(join(tmpdir(), "grok-permissions-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const entryPath = join(cwd, "grok.mjs");
+  await writeFile(entryPath, `#!${process.execPath}
+import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
+const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
+const sessionId = "fixture-grok";
+peer.onRequest("initialize", () => ({ protocolVersion: 1, agentCapabilities: {},
+  authMethods: [{ id: "xai.api_key" }, { id: "cached_token" }],
+}));
+peer.onRequest("authenticate", ({ methodId }) => {
+  const supportedMethod = process.env.XAI_API_KEY ? "xai.api_key" : "cached_token";
+  if (methodId !== supportedMethod) throw new Error("Selected credential is absent from the child process.");
+  return {};
+});
+peer.onRequest("session/new", () => ({ sessionId }));
+peer.onRequest("session/prompt", async () => {
+  const outcomes = [];
+  for (const name of ["mcp__team__echo", "mcp__other__echo", "shell"]) {
+    const choices = ["allow_once", "reject_once"].map(kind => ({ kind, optionId: kind }));
+    const outcome = process.argv.includes("--always-approve")
+      ? { outcome: { outcome: "selected", optionId: "allow_once" } }
+      : await peer.call("session/request_permission", {
+        sessionId, toolCall: { toolCallId: name, name }, options: choices,
+      });
+    outcomes.push(outcome.outcome.optionId);
+  }
+  peer.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: JSON.stringify(outcomes) } } });
+  return { stopReason: "end_turn" };
+});
+`, { mode: 0o700 });
+  const session = await createGrokAdapter().openSession({ entryPath, cwd, action: "new",
+    mcpServers: [{ name: "team", transport: "stdio", command: process.execPath }] });
+  t.after(() => session.close());
+  const result = await session.send("Check permissions");
+  assert.equal(result.complete, true);
+  assert.deepEqual(JSON.parse(result.text ?? ""), ["allow_once", "reject_once", "reject_once"]);
 });

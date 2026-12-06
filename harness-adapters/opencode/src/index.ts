@@ -60,7 +60,6 @@ const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabili
   resume: true,
   interrupt: true,
   history: true,
-  toolFreeSessions: true,
   mcp: true,
   skills: true,
   modelOverride: true,
@@ -231,6 +230,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    if (options.omitTools) throw notSupported("OpenCode cannot guarantee a tool-free session.", { code: "ADAPTER_TOOL_FREE_UNSUPPORTED" });
     if (await runtimeMajor(options.entryPath) === 2) return this.v2.prepareLaunch(options);
     return this.prepareHttpLaunch(options);
   }
@@ -277,6 +277,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    if (options.omitTools) throw notSupported("OpenCode cannot guarantee a tool-free session.", { code: "ADAPTER_TOOL_FREE_UNSUPPORTED" });
     const major = await runtimeMajor(options.entryPath);
     if (major === 2) return this.v2.openSession(options);
     const { accountDir, dataDir } = options.environment ?? {};
