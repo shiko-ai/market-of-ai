@@ -2,7 +2,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import { runProcess } from "@vortex-of-ai/ai-tide-core";
 
 const LOCK = join(homedir(), ".shiko", "runtime", "desktop-dispatch.lock");
@@ -126,10 +126,21 @@ on run argv
 end run`;
 }
 
-async function runScript(script: string, args: string[], stdin?: string) {
+function checkDesktopPermission(stderr: string): void {
+  if (/-(?:1719|1743)\b|not allowed assistive access|not authorized/i.test(stderr)) {
+    throw failedPrecondition(
+      "Shiko 缺少 macOS 桌面控制权限。请打开「系统设置 → 隐私与安全性」，在「辅助功能」和「自动化」中允许 Shiko，再重试。",
+      { code: "MACOS_PERMISSION_DENIED" },
+    );
+  }
+}
+
+export async function runScript(script: string, args: string[], stdin?: string) {
   const result = await runProcess("/usr/bin/osascript", ["-e", script, ...args], { timeoutMs: 12_000, stdin });
-  if (result.code !== 0 || result.timedOut)
+  if (result.code !== 0 || result.timedOut) {
+    checkDesktopPermission(result.stderr);
     throw failedPrecondition("macOS desktop automation failed.", { reason: result.stderr.trim() || "osascript error" });
+  }
   return result.stdout.trim();
 }
 
@@ -146,7 +157,10 @@ export async function activateProcess(name: string): Promise<void> {
 
 export async function listProcesses(): Promise<string[]> {
   const result = await runProcess("/usr/bin/osascript", ["-e", 'tell application "System Events" to get name of every process'], { timeoutMs: 8_000 });
-  if (result.code !== 0) return [];
+  if (result.code !== 0) {
+    checkDesktopPermission(result.stderr);
+    return [];
+  }
   return result.stdout.split(",").map((name) => name.trim()).filter(Boolean);
 }
 
@@ -170,7 +184,10 @@ end run`;
 
 export async function listDesktopWindows(processNames: string[]) {
   for (const name of processNames) {
-    const result = await runScript(windowsScript(), [name]).catch(() => "");
+    const result = await runScript(windowsScript(), [name]).catch((error: unknown) => {
+      if (isVortexError(error) && error.details?.code === "MACOS_PERMISSION_DENIED") throw error;
+      return "";
+    });
     if (!result) continue;
     return { processName: name, windows: result.split("\n").map((value) => value.trim()).filter(Boolean) };
   }

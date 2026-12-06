@@ -25,8 +25,8 @@ export function createWeChatPlugin({ transport }: { transport?: WeChatTransport 
         "channel.deliver": provider.byAccount(channelDeliverInputSchema, (service, input) => service.deliver(input)),
         "channel.config.save": provider.save(configSaveInputSchema, (service, input) => service.saveConfiguration(input)),
         "channel.secret.reveal": provider.byAccount(secretRevealInputSchema, (service) => { throw invalidArgument("此渠道没有可查看的凭据字段。"); }),
-        "channel.auth.action": provider.byAccount(authActionInputSchema, (service, { action }) => {
-            if (action === "startQr") return service.startQr();
+        "channel.auth.action": provider.byAccount(authActionInputSchema, (service, { action, params }) => {
+            if (action === "startQr") return service.startQr(params?.recheck);
             if (action === "cancelQr") return service.cancelQr();
             return service.logout();
           }),

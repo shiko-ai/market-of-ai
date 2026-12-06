@@ -105,7 +105,7 @@ export type WeChatQrStatus =
   "wait" | "scaned" | "scaned_but_redirect" | "need_verifycode" | "confirmed" | "expired";
 
 export interface QrLoginSessionState {
-  status: Exclude<WeChatQrStatus, "confirmed" | "scaned_but_redirect">;
+  status: Exclude<WeChatQrStatus, "confirmed" | "scaned_but_redirect" | "expired">;
   qrContent: string;
   qrMatrix?: QrMatrixData;
   updatedAt: string;
@@ -120,7 +120,10 @@ export const configSaveInputSchema = z.object({
   secrets: z.strictObject({}).optional(),
 });
 export const secretRevealInputSchema = z.object({ key: z.string() });
-export const authActionInputSchema = z.object({ action: z.enum(["startQr", "cancelQr", "logout"]) });
+export const authActionInputSchema = z.object({
+  action: z.enum(["startQr", "cancelQr", "logout"]),
+  params: z.object({ recheck: z.boolean().optional() }).optional(),
+});
 export type ConfigSaveInput = z.output<typeof configSaveInputSchema>;
 
 export const pairingManageInputSchema = channelPairingInputSchema({

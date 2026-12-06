@@ -69,10 +69,14 @@ export class WeChatService {
     return this.withState(() => {
       const { enabled, selfChatEnabled, bindings, allowedSenders } = this.config;
       const qr = this.qr.snapshot;
-      const scanning = qr && qr.status !== "expired";
-      const status = qr ? {
-        wait: "等待扫码", scaned: "已扫码，等待确认", need_verifycode: "请在微信中完成验证", expired: "二维码已过期，请重新扫码",
-      }[qr.status] : this.polling.sessionExpired ? this.polling.lastError : undefined;
+      const failure = this.qr.failure;
+      const status = failure?.message ?? (qr ? {
+        wait: "等待扫码", scaned: "已扫码，等待确认", need_verifycode: "请在微信中完成验证",
+      }[qr.status] : this.polling.sessionExpired ? this.polling.lastError : undefined);
+      const authFlow = {
+        mode: "qr" as const, qr: qr?.qrMatrix, status,
+        reason: failure?.reason ?? (!qr && this.polling.sessionExpired ? "session_expired" : undefined),
+      };
       return {
         pluginId: PLUGIN_ID, displayName: "微信（WeChat）", enabled, accountLabel: this.accountLabel(),
         state: this.state(), lastError: this.lastError(), nodeId: NODE_ID, bindings,
@@ -80,8 +84,8 @@ export class WeChatService {
           { key: "apiBaseUrl", label: "API 地址", kind: "text", value: this.configuredBaseUrl() },
           { key: "selfChatEnabled", label: "允许与自己聊天", kind: "boolean", value: selfChatEnabled },
         ],
-        authFlow: { mode: "qr", qr: scanning ? qr.qrMatrix : undefined, status },
-        actions: scanning ? ["cancelQr"] : !this.sessions.current ? ["startQr"]
+        authFlow,
+        actions: qr ? failure?.reason === "network_error" ? ["startQr", "cancelQr"] : ["cancelQr"] : !this.sessions.current ? ["startQr"]
           : this.polling.sessionExpired ? ["startQr", "logout"] : ["logout"],
         pairing: {
           ...this.activePairing(), allowlist: allowedSenders.map(({ userId, displayName, pairedAt }) =>
@@ -115,7 +119,8 @@ export class WeChatService {
     return enabled === false ? this.interrupt(work) : work();
   }
 
-  startQr(): Promise<void> {
+  startQr(recheck?: boolean): Promise<void> {
+    if (recheck) return this.withState(() => this.qr.recheck());
     return this.qr.start(() => this.withState(() => {
       if (this.sessions.current && !this.polling.sessionExpired) throw failedPrecondition("请先登出当前微信账号。");
       return this.configuredBaseUrl();
@@ -239,19 +244,21 @@ export class WeChatService {
     return this.changes.run(async () => {
       signal.throwIfAborted();
       await this.sessions.saveLogin(login, signal);
-      signal.throwIfAborted();
-      this.polling.reset();
       const { ownerUserId } = login;
       const bindings = this.bindings.withDefault(this.config.selfChatEnabled ? ownerUserId : undefined);
       const addBinding = bindings !== this.config.bindings;
       try {
+        signal.throwIfAborted();
         if (!this.config.enabled || addBinding) {
           await this.saveConfig({ enabled: true, bindings });
           this.changed(addBinding);
         }
-      } finally {
-        this.resume();
+      } catch (error) {
+        await this.sessions.clear().catch(() => undefined);
+        throw error;
       }
+      this.polling.reset();
+      this.resume();
     });
   }
 
@@ -374,8 +381,13 @@ export class WeChatService {
   private configuredBaseUrl() { return this.config.apiBaseUrl ?? DEFAULT_ILINK_BASE_URL; }
   private accountLabel() { return this.sessions.current?.ownerUserId ?? this.sessions.current?.botId; }
   private state() {
-    if (this.qr.snapshot && this.qr.snapshot.status !== "expired") return "connecting" as const;
+    if (this.qr.failure?.reason === "network_error") return "reconnecting" as const;
+    if (this.qr.snapshot) return "connecting" as const;
+    if (this.qr.failure && this.qr.failure.reason !== "expired") return "error" as const;
     return this.sessions.damaged ? "error" as const : this.polling.state;
   }
-  private lastError() { return this.qr.lastError ?? this.polling.lastError ?? (this.sessions.damaged ? RESCAN_NOTICE : undefined); }
+  private lastError() {
+    if (this.qr.failure || this.qr.snapshot) return this.qr.failure?.message;
+    return this.polling.lastError ?? (this.sessions.damaged ? RESCAN_NOTICE : undefined);
+  }
 }

@@ -1,13 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { isVortexError, unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, isVortexError, unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
 import type { WeChatLogin } from "./session-store.js";
 import type { WeChatTransport, WeChatUpdates } from "./transport.js";
 import { isLoopbackHttpUrl, normalizeApiBaseUrl, normalizeWeChatUserId, type QrLoginSessionState } from "./types.js";
 
+const fetchFailed = "暂时无法获取微信二维码，可能是网络不通或 API 地址有误。请检查网络和「参数配置」里的 API 地址后重试。";
+const invalidEndpoint = "微信返回的连接地址无效，为保护账号未保存本次登录。请检查 API 地址设置后重新扫码。";
+type QrFailure = { reason: "network_error" | "expired" | "fetch_failed" | "confirmation_failed"; message: string };
+type QrAttempt = { qrcode: string; baseUrl: string; allowLoopback: boolean };
+
 export class WeChatQrLogin {
   private controller?: AbortController;
+  private attempt?: QrAttempt;
   snapshot: QrLoginSessionState | null = null;
-  lastError?: string;
+  failure?: QrFailure;
 
   constructor(private readonly transport: WeChatTransport, private readonly changed: () => void,
     private readonly confirm: (login: WeChatLogin, signal: AbortSignal) => Promise<void>) {}
@@ -15,79 +21,98 @@ export class WeChatQrLogin {
   async start(readBaseUrl: () => Promise<string>): Promise<void> {
     this.cancel();
     const { signal } = this.controller = new AbortController();
+    let baseUrl: string;
     try {
-      const baseUrl = await readBaseUrl();
-      signal.throwIfAborted();
-      const { qrcode, qrContent, qrMatrix } = await this.transport.getBotQrCode(baseUrl, signal)
-        .catch(() => { throw unavailable("无法获取微信登录二维码，请重试。"); });
-      if (signal.aborted) return;
-      this.snapshot = { status: "wait", qrContent, qrMatrix, updatedAt: new Date().toISOString() };
-      this.changed();
-      void this.watch(baseUrl, qrcode, signal);
+      baseUrl = await readBaseUrl();
     } catch (error) {
       if (signal.aborted) return;
       this.cancel();
       this.changed();
       throw error;
     }
+    if (signal.aborted) return;
+    const qr = await this.transport.getBotQrCode(baseUrl, signal).catch(() => undefined);
+    if (signal.aborted) return;
+    if (!qr) {
+      this.fail("fetch_failed", fetchFailed);
+      throw unavailable(fetchFailed);
+    }
+    const { qrcode, qrContent, qrMatrix } = qr;
+    const attempt = this.attempt = { qrcode, baseUrl, allowLoopback: isLoopbackHttpUrl(baseUrl) };
+    this.snapshot = { status: "wait", qrContent, qrMatrix, updatedAt: new Date().toISOString() };
+    this.changed();
+    void this.watch(attempt, signal);
+  }
+
+  recheck(): void {
+    const signal = this.controller?.signal, attempt = this.attempt;
+    if (this.failure?.reason !== "network_error" || !attempt || !signal || signal.aborted)
+      throw failedPrecondition("当前没有可重新检查的二维码，请获取新二维码。");
+    this.failure = undefined;
+    this.changed();
+    void this.watch(attempt, signal);
   }
 
   cancel(): void {
     this.controller?.abort();
     this.controller = undefined;
+    this.attempt = undefined;
     this.snapshot = null;
-    this.lastError = undefined;
+    this.failure = undefined;
   }
 
-  private async watch(baseUrl: string, qrcode: string, signal: AbortSignal): Promise<void> {
-    const allowLoopback = isLoopbackHttpUrl(baseUrl);
-    let activeBaseUrl = baseUrl;
+  private async watch(attempt: QrAttempt, signal: AbortSignal): Promise<void> {
     let failures = 0;
     try {
       while (!signal.aborted && this.snapshot) {
-        const result = await this.transport.getQrCodeStatus(activeBaseUrl, qrcode, signal).catch(() => undefined);
+        const result = await this.transport.getQrCodeStatus(attempt.baseUrl, attempt.qrcode, signal).catch(() => undefined);
         if (signal.aborted || !this.snapshot) return;
         if (!result) {
           failures += 1;
-          if (failures === 5) return this.expire("微信扫码登录未完成，请重新扫码。");
+          if (failures === 5) {
+            this.failure = { reason: "network_error", message: "暂时连不上微信，无法确认扫码结果。请检查网络或代理，恢复后点「重新检查」。" };
+            this.changed();
+            return;
+          }
           await delay(1000, undefined, { signal });
           continue;
         }
         failures = 0;
         if (result.status === "confirmed") {
-          const nextUrl = result.baseUrl === undefined ? activeBaseUrl : normalizeApiBaseUrl(result.baseUrl, allowLoopback);
-          if (!nextUrl) return this.expire("微信返回的接口基址无效，拒绝保存登录凭据。");
-          if (!result.botToken) return this.expire("微信未返回登录凭据，请重新扫码。");
+          const nextUrl = result.baseUrl === undefined ? attempt.baseUrl : normalizeApiBaseUrl(result.baseUrl, attempt.allowLoopback);
+          if (!nextUrl) return this.fail("confirmation_failed", invalidEndpoint);
+          if (!result.botToken) return this.fail("confirmation_failed", "微信未返回完整的登录信息，请重新扫码。");
           const ownerUserId = normalizeWeChatUserId(result.ownerUserId ?? "") ?? undefined;
           await this.confirm({ botId: result.botId, botToken: result.botToken, ownerUserId, baseUrl: nextUrl }, signal);
           if (!signal.aborted) { this.cancel(); this.changed(); }
           return;
         }
+        if (result.status === "expired") return this.fail("expired", "二维码已失效。点击「获取新二维码」，用微信重新扫码确认。");
         if (result.status === "scaned_but_redirect") {
           const host = result.redirectHost;
           let candidate = host || result.baseUrl;
           if (host && !host.includes("://")) {
             const localUrl = "http://" + host;
-            candidate = allowLoopback && isLoopbackHttpUrl(localUrl) ? localUrl : "https://" + host;
+            candidate = attempt.allowLoopback && isLoopbackHttpUrl(localUrl) ? localUrl : "https://" + host;
           }
-          const nextUrl = candidate && normalizeApiBaseUrl(candidate, allowLoopback);
-          if (!nextUrl) return this.expire("微信返回的接口基址无效，拒绝切换接入点。");
-          activeBaseUrl = nextUrl;
+          const nextUrl = candidate && normalizeApiBaseUrl(candidate, attempt.allowLoopback);
+          if (!nextUrl) return this.fail("confirmation_failed", invalidEndpoint);
+          attempt.baseUrl = nextUrl;
           if (this.snapshot.status !== "scaned") this.setStatus("scaned");
         } else if (result.status !== "wait" && result.status !== this.snapshot.status) {
           this.setStatus(result.status);
         }
-        if (result.status === "expired") return;
         await delay(500, undefined, { signal });
       }
     } catch {
-      if (!signal.aborted) this.expire("微信扫码登录未完成，请重新扫码。");
+      if (!signal.aborted) this.fail("confirmation_failed", "微信已确认扫码，但 Shiko 保存登录信息失败。请重试一次，如仍失败请重启 Shiko。");
     }
   }
 
-  private expire(error: string): void {
-    this.lastError = error;
-    this.setStatus("expired");
+  private fail(reason: QrFailure["reason"], message: string): void {
+    this.cancel();
+    this.failure = { reason, message };
+    this.changed();
   }
 
   private setStatus(status: QrLoginSessionState["status"]): void {
@@ -126,7 +151,7 @@ export class WeChatPolling {
   expire(): void {
     this.sessionExpired = true;
     this.stop();
-    this.setState("error", "微信登录会话已失效（-14），请重新扫码。");
+    this.setState("error", "微信登录已过期，请点击「获取新二维码」重新扫码登录。");
   }
 
   start(baseUrl: string, botToken: string): void {

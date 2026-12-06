@@ -1,4 +1,4 @@
-import { ChannelVault } from "@shiko-ai/channel-shared";
+import { ChannelAccount, ChannelVault } from "@shiko-ai/channel-shared";
 import { strict as assert } from "node:assert";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,8 +21,8 @@ const MAIN: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_I
 const message = (externalMessageId: string, text?: string, fromUserId = OWNER): WeChatMessage =>
   ({ externalMessageId, fromUserId, text, contextToken: TOKEN });
 
-async function until(check: () => unknown | Promise<unknown>) {
-  for await (const _ of ticks(10, undefined, { signal: AbortSignal.timeout(3000) })) if (await check()) return;
+async function until(check: () => unknown | Promise<unknown>, timeoutMs = 3000) {
+  for await (const _ of ticks(10, undefined, { signal: AbortSignal.timeout(timeoutMs) })) if (await check()) return;
 }
 
 async function fixture(t: TestContext) {
@@ -30,11 +30,21 @@ async function fixture(t: TestContext) {
   const dataDir = join(home, "private");
   const vault = new Map<string, string>();
   const updates: WeChatUpdates[] = [], sent: WeChatOutbound[] = [], calls: string[] = [], cursors: string[] = [];
+  const qrRequests: string[] = [], qrChecks: string[] = [];
+  const faults = { qrRequest: false, qrCheck: false };
   const transient = new Set(["offline"]);
   const qr: WeChatQrResult = { status: "confirmed", botToken: BOT, ownerUserId: OWNER };
   const transport: WeChatTransport = {
-    async getBotQrCode() { return { qrcode: "id", qrContent: "qr", qrMatrix: { size: 1, modules: "1" } }; },
-    async getQrCodeStatus() { return qr; },
+    async getBotQrCode(url) {
+      qrRequests.push(url);
+      if (faults.qrRequest) throw unavailable("fixture transport output");
+      return { qrcode: "id", qrContent: "qr", qrMatrix: { size: 1, modules: "1" } };
+    },
+    async getQrCodeStatus(_url, qrcode) {
+      qrChecks.push(qrcode);
+      if (faults.qrCheck) throw unavailable("fixture transport output");
+      return qr;
+    },
     async getUpdates(_url, _token, cursor, signal) {
       cursors.push(cursor);
       while (!updates.length) await delay(5, undefined, { signal });
@@ -78,7 +88,9 @@ async function fixture(t: TestContext) {
   const rpc = async <T>(method: string, params = {}, caller = MAIN) => await instance.methods![method](params, caller) as T;
   await rpc("channel.accounts.create", { accountId: "default" });
   const account = { dataDir: join(dataDir, "accounts", "default"), vault: new ChannelVault(context, "default") };
-  const get = () => rpc<ChannelConfigGetResponse>("channel.config.get");
+  const get = () => rpc<ChannelConfigGetResponse & {
+    authFlow?: NonNullable<ChannelConfigGetResponse["authFlow"]> & { reason?: string };
+  }>("channel.config.get");
   const login = async () => {
     await rpc("channel.auth.action", { action: "startQr" });
     await until(async () => cursors.length && (await get()).actions?.includes("logout"));
@@ -88,7 +100,7 @@ async function fixture(t: TestContext) {
     updates.push(update);
     await until(() => cursors.length >= nextPoll);
   };
-  return { rpc, get, login, reload, feed, qr, account, vault, sent, calls, cursors, updates,
+  return { rpc, get, login, reload, feed, qr, faults, qrRequests, qrChecks, account, vault, sent, calls, cursors, updates,
     configFile: join(home, "channels", "wechat.json"), sessionFile: join(account.dataDir, "state.enc.json") };
 }
 
@@ -117,11 +129,64 @@ test("QR login starts polling and reload respects a manual stop", async (t) => {
   assert.equal(f.cursors.length, polls);
 });
 
+test("a QR polling outage retains the code for recheck until WeChat reports expiration", async (t) => {
+  const f = await fixture(t);
+  f.faults.qrCheck = true;
+  await f.rpc("channel.auth.action", { action: "startQr" });
+  const original = (await f.get()).authFlow?.qr;
+  assert.ok(original);
+  await until(async () => (await f.get()).authFlow?.reason === "network_error", 6000);
+  const offline = await f.get();
+  assert.equal(offline.state, "reconnecting");
+  assert.deepEqual(offline.authFlow?.qr, original);
+  assert.match(offline.lastError ?? "", /检查网络或代理.*重新检查/);
+  assert.ok(offline.actions?.includes("startQr"));
+  assert.doesNotMatch(offline.authFlow?.status ?? "", /过期|失效|fixture/);
+
+  f.faults.qrCheck = false;
+  f.qr.status = "expired";
+  await f.rpc("channel.auth.action", { action: "startQr", params: { recheck: true } });
+  await until(async () => (await f.get()).authFlow?.reason === "expired");
+  const expired = await f.get();
+  assert.equal(expired.authFlow?.qr, undefined);
+  assert.match(expired.authFlow?.status ?? "", /二维码已失效.*获取新二维码/);
+  assert.equal(f.qrRequests.length, 1);
+  assert.deepEqual(new Set(f.qrChecks), new Set(["id"]));
+});
+
+test("failure to fetch a QR and failure to save a confirmed login leave distinct retry guidance", async (t) => {
+  const f = await fixture(t);
+  const start = () => f.rpc("channel.auth.action", { action: "startQr" });
+  f.faults.qrRequest = true;
+  await assert.rejects(start(), { code: "UNAVAILABLE", message: /无法获取微信二维码.*API 地址/ });
+  const unavailableQr = await f.get();
+  assert.equal(unavailableQr.authFlow?.reason, "fetch_failed");
+  assert.equal(unavailableQr.authFlow?.qr, undefined);
+  assert.deepEqual(unavailableQr.actions, ["startQr"]);
+
+  f.faults.qrRequest = false;
+  const save = t.mock.method(ChannelAccount.prototype, "saveConfig", async () => { throw new Error("fixture write error"); });
+  await start();
+  await until(async () => (await f.get()).authFlow?.reason === "confirmation_failed");
+  const failedSave = await f.get();
+  assert.match(failedSave.lastError ?? "", /微信已确认扫码.*保存登录信息失败/);
+  assert.doesNotMatch(failedSave.authFlow?.status ?? "", /过期|失效|fixture/);
+  assert.equal(failedSave.authFlow?.qr, undefined);
+  assert.deepEqual(failedSave.actions, ["startQr"]);
+  assert.equal(f.vault.size, 0);
+  assert.equal(f.cursors.length, 0);
+  await assert.rejects(readFile(f.sessionFile), { code: "ENOENT" });
+  save.mock.restore();
+  await f.login();
+});
+
 test("credentials stay in Vault and ciphertext, empty updates do not write, and -14 stops polling", async (t) => {
   const f = await fixture(t);
   f.qr.baseUrl = "http://external.invalid";
   await f.rpc("channel.auth.action", { action: "startQr" });
-  await until(async () => (await f.get()).lastError?.includes("接口基址无效"));
+  await until(async () => (await f.get()).authFlow?.reason === "confirmation_failed");
+  assert.match((await f.get()).lastError ?? "", /连接地址无效.*API 地址/);
+  assert.equal((await f.get()).authFlow?.qr, undefined);
   assert.equal(f.vault.size, 0);
   delete f.qr.baseUrl;
   await f.login();
@@ -144,7 +209,9 @@ test("credentials stay in Vault and ciphertext, empty updates do not write, and 
   const polls = f.cursors.length;
   f.updates.push({ sessionExpired: true });
   await until(async () => (await f.get()).actions?.includes("startQr"));
-  assert.match((await f.get()).authFlow?.status ?? "", /失效/);
+  assert.equal((await f.get()).authFlow?.reason, "session_expired");
+  assert.match((await f.get()).authFlow?.status ?? "", /已过期.*获取新二维码/);
+  assert.doesNotMatch((await f.get()).lastError ?? "", /-14/);
   assert.equal((await f.get()).state, "error");
   await delay(300);
   assert.equal(f.cursors.length, polls);
