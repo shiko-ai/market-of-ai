@@ -1,0 +1,12 @@
+{
+  "specVersion": "1",
+  "id": "code-review-loop",
+  "name": "代码审查闭环",
+  "description": "用代码审查 Skill 核对变更，以回归用例验证修复，并通过 GitHub MCP 读取 PR 与评论。",
+  "categories": ["研发", "工程", "审校"],
+  "items": [
+    { "kind": "skill", "id": "code-review" },
+    { "kind": "skill", "id": "regression-test-first" },
+    { "kind": "mcp", "id": "github" }
+  ]
+}

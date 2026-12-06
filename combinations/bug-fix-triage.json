@@ -1,0 +1,13 @@
+{
+  "specVersion": "1",
+  "id": "bug-fix-triage",
+  "name": "缺陷定位与修复",
+  "description": "用根因分析 Skill 建立证据链，先补失败用例再最小修复，并通过 GitHub 与 Context7 获取问题单和依赖文档。",
+  "categories": ["研发", "工程", "测试"],
+  "items": [
+    { "kind": "skill", "id": "root-cause-debugging" },
+    { "kind": "skill", "id": "regression-test-first" },
+    { "kind": "mcp", "id": "github" },
+    { "kind": "mcp", "id": "context7" }
+  ]
+}
