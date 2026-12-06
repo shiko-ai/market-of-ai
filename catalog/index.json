@@ -624,6 +624,66 @@
         "CLI",
         "桌面端"
       ]
+    },
+    {
+      "id": "vortex.adapter.workbuddy",
+      "path": "harness-adapters/workbuddy/plugin.json",
+      "name": "WorkBuddy 桌面适配器",
+      "description": "AI的密径 · AI Passage — Tencent WorkBuddy desktop adapter via macOS Accessibility automation.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "WorkBuddy",
+        "腾讯",
+        "桌面自动化"
+      ]
+    },
+    {
+      "id": "vortex.adapter.workbuddy-ai",
+      "path": "harness-adapters/workbuddy-ai/plugin.json",
+      "name": "WorkBuddy AI 桌面适配器",
+      "description": "AI的密径 · AI Passage — Tencent WorkBuddy AI desktop adapter via macOS Accessibility automation.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "WorkBuddy AI",
+        "腾讯",
+        "桌面自动化"
+      ]
+    },
+    {
+      "id": "vortex.adapter.traework",
+      "path": "harness-adapters/traework/plugin.json",
+      "name": "TraeWork 桌面适配器",
+      "description": "AI的密径 · AI Passage — TraeWork desktop adapter via macOS Accessibility automation.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "TraeWork",
+        "字节",
+        "桌面自动化"
+      ]
+    },
+    {
+      "id": "vortex.adapter.traework-cn",
+      "path": "harness-adapters/traework-cn/plugin.json",
+      "name": "TraeWork CN 桌面适配器",
+      "description": "AI的密径 · AI Passage — TraeWork CN desktop adapter via macOS Accessibility automation.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "TraeWork CN",
+        "字节",
+        "桌面自动化"
+      ]
     }
   ],
   "providerPresets": [
