@@ -33,7 +33,8 @@ export function resolveCodexEntryPath(entryPath: string): string {
 export async function codexLocation({ installation, harnessDir, isolatedConfig, identityProfileDir, nativeExtensions }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== CODEX_TARGET_ID) throw invalidArgument("Expected a Codex installation.");
   const home = homedir(), nativeDir = codexConfigDir();
-  const nativeEnv = { HOME: home, ...(process.env.CODEX_HOME && { CODEX_HOME: nativeDir }) };
+  const nativeEnv = { HOME: home, ...(process.env.CODEX_HOME && { CODEX_HOME: nativeDir }),
+    ...(process.env.CODEX_SQLITE_HOME && { CODEX_SQLITE_HOME: resolve(process.env.CODEX_SQLITE_HOME) }) };
   harnessDir ??= identityProfileDir;
   if (harnessDir === undefined) return { nativeDir, environment: { env: nativeEnv } };
   if (typeof harnessDir !== "string" || !isAbsolute(harnessDir)) throw invalidArgument("harnessDir must be absolute.");

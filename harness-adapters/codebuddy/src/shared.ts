@@ -37,6 +37,6 @@ export function codebuddyEnv(environment?: HarnessEnvironmentSpec): Record<strin
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
     ...(configDir ? { CODEBUDDY_CONFIG_DIR: configDir } : {}),
     ...(authFilePath ? { CODEBUDDY_AUTH_FILE_PATH: authFilePath } : {}),
-    ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

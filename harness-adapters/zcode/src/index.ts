@@ -101,7 +101,7 @@ export class ZcodeAdapter implements HarnessAdapter {
   readonly targetId = ZCODE_TARGET_ID;
   readonly displayName = "ZCode (Desktop / CLI)";
   readonly kind = "cli" as const;
-  readonly capabilities = ZCODE_CAPABILITIES;
+  readonly capabilities = { ...ZCODE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
   resolveLocation = zcodeLocation;
@@ -161,7 +161,8 @@ export class ZcodeAdapter implements HarnessAdapter {
     const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--cwd", cwd]);
     const env = zcodeEnv(options.entryPath, environment);
     if (env.HOME !== homedir()) await prepareZcodeProfile(env.ZCODE_STORAGE_DIR);
-    return { command, args, cwd, env };
+    const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd, env: childEnv };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

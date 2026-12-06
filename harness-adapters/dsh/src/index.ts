@@ -92,7 +92,7 @@ export class DshAdapter implements HarnessAdapter {
   readonly targetId = DSH_TARGET_ID;
   readonly displayName = "DeepSeek Harness (dsh)";
   readonly kind = "cli" as const;
-  readonly capabilities = DSH_CAPABILITIES;
+  readonly capabilities = { ...DSH_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
   resolveLocation = dshLocation;

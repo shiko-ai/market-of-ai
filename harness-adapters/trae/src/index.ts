@@ -108,7 +108,7 @@ export class TraeAdapter implements HarnessAdapter {
   readonly targetId = TRAE_TARGET_ID;
   readonly displayName = "Trae CLI";
   readonly kind = "cli" as const;
-  readonly capabilities = TRAE_CAPABILITIES;
+  readonly capabilities = { ...TRAE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
   private readonly resumeRollouts = new Map<string, string>();
 
@@ -220,12 +220,9 @@ export class TraeAdapter implements HarnessAdapter {
       args.push("-c", `model=${JSON.stringify(targetModel.model)}`);
     }
 
-    return {
-      command: resolve(options.entryPath),
-      args,
-      cwd: resolve(options.cwd),
-      env,
-    };
+    const command = resolve(options.entryPath);
+    const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
   private async prepareOfflineHistoryPlan(options: {

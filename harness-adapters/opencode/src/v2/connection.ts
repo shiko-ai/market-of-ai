@@ -23,7 +23,10 @@ const knownDiagnostics: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 export async function connectOpenCodeAcp(plan: HarnessLaunchPlan, timeoutMs: number): Promise<OpenCodeAcpConnection> {
-  const child = await spawnOwned(plan.command, plan.args, { cwd: plan.cwd, env: plan.env, stdio: ["pipe", "pipe", "pipe"] });
+  const { command, args, cwd, env: { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...env } } = plan;
+  const child = await spawnOwned(launcher ?? command, launcher ? [command, ...args] : args, {
+    cwd, env, stdio: ["pipe", "pipe", "pipe"],
+  });
   let stopped: Promise<void> | undefined;
   const stopChild = () => stopped ??= stopOwned(child).then(() => undefined);
   if (!child.stdout || !child.stdin || !child.stderr) {

@@ -83,7 +83,6 @@ export function zcodeEnv(entryPath: string, environment?: HarnessEnvironmentSpec
     ...(builtinConfig ? { ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinConfig } : {}),
     ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: join(storageDir, "v2", "provider_config.json"),
     ...(isZcodeScript(target) && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-    // ZCode creates Unix domain sockets (znr-<uuid>.sock) in TMPDIR; keep TMPDIR short on macOS (<104-byte sun_path limit).
-    ...(process.platform !== "win32" ? { TMPDIR: "/tmp" } : environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

@@ -28,6 +28,6 @@ export function qwenEnv(environment?: HarnessEnvironmentSpec): Record<string, st
     ...(process.platform === "win32" ? { USERPROFILE: environment?.env?.USERPROFILE ?? effectiveHome } : {}),
     ...(qwenHome ? { QWEN_HOME: qwenHome } : {}),
     ...(runtimeDir ? { QWEN_RUNTIME_DIR: runtimeDir } : {}),
-    ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

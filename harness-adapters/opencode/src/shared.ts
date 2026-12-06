@@ -13,6 +13,6 @@ export function openCodeEnv(environment?: HarnessEnvironmentSpec) {
     XDG_DATA_HOME: environment?.dataDir ?? environment?.env?.XDG_DATA_HOME,
     XDG_STATE_HOME: environment?.stateDir ?? environment?.env?.XDG_STATE_HOME,
     XDG_CACHE_HOME: environment?.cacheDir ?? environment?.env?.XDG_CACHE_HOME,
-    TMPDIR: environment?.tempDir ?? environment?.env?.TMPDIR,
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

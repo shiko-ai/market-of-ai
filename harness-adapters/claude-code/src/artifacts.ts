@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, isPathWithin } from "@vortex-of-ai/ai-tide-core";
 
-const CLAUDE_SESSION_TMP_ROOT = join(tmpdir(), "shiko-claude-sessions");
 const STALE_UNOWNED_MS = 24 * 60 * 60 * 1000;
 
 function isPidAlive(pid: number): boolean {
@@ -117,9 +116,20 @@ export async function prepareSessionArtifacts(
   systemPromptPath?: string;
   pluginDir?: string;
 }> {
-  const baseTmp = await ensureDir(CLAUDE_SESSION_TMP_ROOT);
-  await chmod(baseTmp, 0o700).catch(() => undefined);
-  await sweepStaleSessionDirs(baseTmp);
+  const { SHIKO_SANDBOX_TMP_ROOT: managedRoot, TMPDIR } = options.environment?.env ?? {};
+  if (managedRoot && (!TMPDIR || !(await lstat(managedRoot)).isDirectory() ||
+    await realpath(managedRoot) !== managedRoot || await realpath(TMPDIR) !== managedRoot))
+    throw failedPrecondition("Claude session materials require the workspace temporary directory.");
+  const baseTmp = join(managedRoot ?? tmpdir(), "shiko-claude-sessions");
+  if (managedRoot) {
+    await mkdir(baseTmp, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
+    if (!(await lstat(baseTmp)).isDirectory() || await realpath(baseTmp) !== baseTmp)
+      throw failedPrecondition("Claude session materials cannot use a linked directory.");
+  } else {
+    await ensureDir(baseTmp);
+    await chmod(baseTmp, 0o700).catch(() => undefined);
+    await sweepStaleSessionDirs(baseTmp);
+  }
   const tempDir = await mkdtemp(join(baseTmp, `shiko-claude-${process.pid}-`));
   await chmod(tempDir, 0o700).catch(() => undefined);
   try {
@@ -175,7 +185,9 @@ export function buildClaudeEnv(options: HarnessSessionOptions): Record<string, s
   const overrides: Record<string, string | undefined> = { ...options.environment?.env };
   const configDir = options.environment?.configDir ?? options.environment?.homeDir;
   if (configDir) overrides.CLAUDE_CONFIG_DIR = resolve(configDir);
-  if (options.environment?.tempDir) overrides.TMPDIR = resolve(options.environment.tempDir);
+  if (!overrides.TMPDIR && options.environment?.tempDir) overrides.TMPDIR = resolve(options.environment.tempDir);
+  if (overrides.TMPDIR && overrides.TMPDIR === overrides.TMP && overrides.TMPDIR === overrides.TEMP)
+    overrides.CLAUDE_CODE_TMPDIR = overrides.TMPDIR;
   if (options.modelEndpoint?.baseUrl) {
     overrides.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = "1";
     overrides.ANTHROPIC_BASE_URL = options.modelEndpoint.baseUrl;
