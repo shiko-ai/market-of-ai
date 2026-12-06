@@ -12,12 +12,18 @@ export const profile: DesktopAppProfile = {
   appPaths: ["/Applications/TraeWork.app", "~/Applications/TraeWork.app"],
   processNames: ["TraeWork"],
   appNames: ["TraeWork"],
-  nativeDir: "~/Library/Application Support/TraeWork",
+  nativeDir: "~/Library/Application Support/TRAE SOLO",
+  mcpConfigPaths: ["~/Library/Application Support/TRAE SOLO/User/mcp.json",
+    "~/Library/Application Support/TraeWork/User/mcp.json"],
   submitKey: "return",
   allowSingleWindowFallback: true,
   restoreFocus: true,
   promptPreamble: "你正在通过 Shiko 桌面适配器接收成员指令。完成任务后请使用已配置的 Shiko MCP 工具（send_message / write_doc / ack_message 等）回群，不要只在当前窗口回答。",
 };
+
+export function createTraeworkAdapter() {
+  return createAgentDesktopAdapter(profile);
+}
 
 export const adapterPlugin: PluginModule = {
   manifest: {
@@ -31,7 +37,7 @@ export const adapterPlugin: PluginModule = {
     capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
   },
   activate(context) {
-    return serveHarnessAdapter(createAgentDesktopAdapter(profile), context);
+    return serveHarnessAdapter(createTraeworkAdapter(), context);
   },
 };
 

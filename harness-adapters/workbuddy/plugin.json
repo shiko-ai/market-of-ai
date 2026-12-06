@@ -41,7 +41,7 @@
       "resume": true,
       "interrupt": false,
       "history": false,
-      "mcp": false,
+      "mcp": true,
       "skills": true,
       "modelOverride": false,
       "isolatedProfile": false,

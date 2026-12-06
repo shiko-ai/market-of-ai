@@ -16,6 +16,8 @@ test("agent desktop probes an installed app and declares tier-2 desktop capabili
   assert.equal(adapter.targetId, "workbuddy-desktop");
   assert.deepEqual([adapter.kind, adapter.capabilities.history, adapter.capabilities.mcp,
     adapter.capabilities.modelOverride, adapter.capabilities.steer], ["desktop", false, false, false, false]);
+  const withMcp = createAgentDesktopAdapter({ ...profile, mcpConfigPaths: [join(root, "mcp.json")] });
+  assert.equal(withMcp.capabilities.mcp, true);
   const probe = await adapter.probe(app);
   assert.deepEqual([probe.available, probe.kind], [true, "desktop"]);
   const missing = await adapter.probe(join(root, "Missing.app"));

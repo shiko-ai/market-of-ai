@@ -21,8 +21,9 @@ test("agent desktop profile overrides window matching and focus settings", async
   await writeFile(join(root, "agent-desktop", "fixture.json"), JSON.stringify({
     processNames: ["Fixture 2"], submitKey: "cmd-enter", windowMatch: "regex", windowPattern: "^Sol\\d+",
     promptPreamble: "reply via MCP", restoreFocus: true, submitDelayMs: 400,
+    mcpConfigPaths: ["~/.fixture/mcp.json"],
   }));
   assert.deepEqual(await loadDesktopProfile(defaults), { ...defaults, processNames: ["Fixture 2"],
     submitKey: "cmd-enter", windowMatch: "regex", windowPattern: "^Sol\\d+", promptPreamble: "reply via MCP",
-    restoreFocus: true, submitDelayMs: 400 });
+    restoreFocus: true, submitDelayMs: 400, mcpConfigPaths: ["~/.fixture/mcp.json"] });
 });

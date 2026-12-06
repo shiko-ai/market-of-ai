@@ -16,6 +16,7 @@ export interface DesktopProfileOverride {
   windowPattern?: string;
   promptPreamble?: string;
   submitDelayMs?: number;
+  mcpConfigPaths?: string[];
 }
 
 function strings(value: unknown) {
@@ -32,6 +33,11 @@ function validate(raw: unknown): DesktopProfileOverride {
     const value = strings(row[key]);
     if (value) override[key] = value;
     else if (row[key] !== undefined) throw failedPrecondition(`Invalid agent-desktop ${key}.`);
+  }
+  if (row.mcpConfigPaths !== undefined) {
+    const value = strings(row.mcpConfigPaths);
+    if (!value) throw failedPrecondition("Invalid agent-desktop mcpConfigPaths.");
+    override.mcpConfigPaths = value;
   }
   if (typeof row.nativeDir === "string" && row.nativeDir.trim()) override.nativeDir = row.nativeDir.trim();
   if (row.submitKey === "return" || row.submitKey === "cmd-enter") override.submitKey = row.submitKey;

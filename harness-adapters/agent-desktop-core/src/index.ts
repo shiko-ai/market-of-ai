@@ -14,6 +14,7 @@ import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   dispatchDesktopPrompt, focusDesktopWindow, listDesktopWindows, listProcesses, openDesktopApp, quitDesktopApp,
 } from "./macos.js";
+import { prepareDesktopMcpConfig } from "./mcp-config.js";
 import { loadDesktopProfile } from "./profile.js";
 
 export interface DesktopAppProfile {
@@ -39,6 +40,8 @@ export interface DesktopAppProfile {
   promptPreamble?: string;
   /** Delay between pasting and pressing Return. */
   submitDelayMs?: number;
+  /** App user-level MCP config files. Existing files win; otherwise the first is created. */
+  mcpConfigPaths?: string[];
   description?: string;
 }
 
@@ -68,12 +71,14 @@ class DesktopSession implements HarnessSession {
   private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
   private closed = false;
   private readonly promptPrefix: string;
+  private cleanupPromise?: Promise<void>;
 
   constructor(
     private readonly profile: DesktopAppProfile,
     private readonly windowTitle: string,
     readonly nativeSessionId: string,
     options: HarnessSessionOptions,
+    private readonly cleanup: () => Promise<void> = async () => {},
   ) {
     this.targetId = profile.targetId;
     this.promptPrefix = [options.systemPrompt?.trim(), skillPrompt(options)].filter(Boolean).join("\n\n");
@@ -122,6 +127,8 @@ class DesktopSession implements HarnessSession {
     this.closed = true;
     this.listeners.clear();
     this.nativeListeners.clear();
+    this.cleanupPromise ??= this.cleanup();
+    await this.cleanupPromise;
   }
 
   private emit(event: HarnessTurnEvent) {
@@ -152,7 +159,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       resume: true,
       interrupt: false,
       history: false,
-      mcp: false,
+      mcp: Boolean(defaults.mcpConfigPaths?.length),
       skills: true,
       modelOverride: false,
       isolatedProfile: false,
@@ -221,7 +228,17 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (options.omitTools)
       throw notSupported("A closed desktop app cannot guarantee a tool-free native session.", { code: "ADAPTER_TOOL_FREE_UNSUPPORTED" });
     await this.ensureProfile();
-    const app = await this.appPath(options.entryPath);
+    const mcp = await prepareDesktopMcpConfig(this.profile, options.mcpServers);
+    try {
+      return await this.openPreparedSession(options, mcp.cleanup);
+    } catch (error) {
+      await mcp.cleanup().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async openPreparedSession(options: HarnessSessionOptions, cleanup: () => Promise<void>) {
+    await this.appPath(options.entryPath);
     await this.ensureRunning();
     const requested = options.action === "resume" ? options.nativeSessionId?.trim() : options.title?.trim();
     const windows = await listDesktopWindows(this.profile.processNames);
@@ -260,7 +277,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (!window) {
       throw failedPrecondition(`Could not focus the ${this.displayName} window "${selected}".`, { code: "DESKTOP_WINDOW_NOT_FOCUSED" });
     }
-    return new DesktopSession(this.profile, window, window, options);
+    return new DesktopSession(this.profile, window, window, options, cleanup);
   }
 
   async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
