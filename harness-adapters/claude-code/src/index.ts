@@ -69,7 +69,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly readUsage = readUsage;
   readonly displayName = "Claude (Desktop / CLI)";
   readonly kind = "cli" as const;
-  readonly capabilities = CLAUDE_CAPABILITIES;
+  readonly capabilities = { ...CLAUDE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
   resolveLocation = claudeLocation;
   discoverNativeAssets = discoverClaudeNativeAssets;
@@ -219,9 +219,11 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     try {
       if (options.action === "resume" && historyDir)
         restored = await restoreClaudeHistory(configDir, historyDir, nativeSessionId);
-      child = await spawnOwned(resolve(options.entryPath), args, {
+      const command = resolve(options.entryPath);
+      const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...env } = buildClaudeEnv(options);
+      child = await spawnOwned(launcher ?? command, launcher ? [command, ...args] : args, {
         cwd: resolve(options.cwd),
-        env: buildClaudeEnv(options),
+        env,
         stdio: ["pipe", "pipe", "pipe"],
       });
       if (!child.stdin || !child.stdout) {

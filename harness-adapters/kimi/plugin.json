@@ -37,6 +37,7 @@
     "displayName": "Kimi (Desktop / CLI)",
     "kind": "cli",
     "capabilities": {
+      "workspaceSandboxLaunch": true,
       "detect": true,
       "launch": true,
       "resume": true,

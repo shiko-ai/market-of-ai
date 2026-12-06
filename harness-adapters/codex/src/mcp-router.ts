@@ -65,16 +65,21 @@ export class CodexStdioMcpProxy {
     this.peer = peer;
   }
 
-  static async spawn(server: Extract<HarnessMcpServer, { transport: "stdio" }>): Promise<CodexStdioMcpProxy> {
+  static async spawn(server: Extract<HarnessMcpServer, { transport: "stdio" }>, sessionEnv: Record<string, string> = {}): Promise<CodexStdioMcpProxy> {
     const serverName: CodexHostMcpName = isCodexHostMcpName(server.name) ? server.name : GROUP_MCP_SERVER_NAME;
     const resolvedEnv: Record<string, string> = {};
     for (const [k, v] of Object.entries(server.env ?? {})) {
       if (isSecretRef(v)) {
         throw failedPrecondition(`Unresolved SecretRef "${k}" on MCP server "${server.name}".`);
       }
-      resolvedEnv[k] = v;
+      if (!k.startsWith("SHIKO_SANDBOX_")) resolvedEnv[k] = v;
     }
-    const child = await spawnOwned(server.command, server.args ?? [], {
+    for (const key of ["TMPDIR", "TMP", "TEMP"]) {
+      if (sessionEnv[key] !== undefined) resolvedEnv[key] = sessionEnv[key];
+    }
+    const launcher = sessionEnv.SHIKO_SANDBOX_EXEC;
+    const args = server.args ?? [];
+    const child = await spawnOwned(launcher ?? server.command, launcher ? [server.command, ...args] : args, {
       cwd: server.cwd ? resolve(server.cwd) : undefined,
       env: buildIsolatedEnv(process.env, resolvedEnv),
       stdio: ["pipe", "pipe", "pipe"],

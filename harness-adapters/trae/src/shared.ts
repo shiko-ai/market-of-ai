@@ -34,6 +34,6 @@ export function traeEnv(environment?: HarnessEnvironmentSpec): Record<string, st
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
     ...(traeHome ? { TRAE_HOME: traeHome } : {}),
     ...(traeCliHome ? { TRAECLI_HOME: traeCliHome } : {}),
-    ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

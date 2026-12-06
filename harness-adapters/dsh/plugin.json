@@ -38,6 +38,7 @@
     "displayName": "DeepSeek Harness (dsh)",
     "kind": "cli",
     "capabilities": {
+      "workspaceSandboxLaunch": true,
       "detect": true,
       "launch": true,
       "resume": true,

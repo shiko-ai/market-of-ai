@@ -191,7 +191,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
   readonly targetId = QWEN_CODE_TARGET_ID;
   readonly displayName = "Qwen Code";
   readonly kind = "cli" as const;
-  readonly capabilities = QWEN_CAPABILITIES;
+  readonly capabilities = { ...QWEN_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
   resolveLocation = qwenLocation;
@@ -296,12 +296,9 @@ export class QwenCodeAdapter implements HarnessAdapter {
       }
     }
 
-    return {
-      command: resolve(options.entryPath),
-      args,
-      cwd: resolve(options.cwd),
-      env,
-    };
+    const command = resolve(options.entryPath);
+    const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
   private async prepareOfflineHistoryPlan(options: {

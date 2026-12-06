@@ -147,7 +147,7 @@ export class CodexAdapter implements HarnessAdapter {
   readonly readQuotaOffline = readCodexOfflineQuota;
   readonly displayName = "Codex (Desktop / CLI)";
   readonly kind = "cli" as const;
-  readonly capabilities = CODEX_CAPABILITIES;
+  readonly capabilities = { ...CODEX_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly subscriptionProfile = CODEX_SUBSCRIPTION_PROFILE;
   readonly loginSharing = "link" as const;
   resolveLocation = codexLocation;
@@ -280,6 +280,10 @@ export class CodexAdapter implements HarnessAdapter {
 
   async prepareLaunch(options: HarnessSessionOptions, mcp = buildCodexMcp(options.mcpServers)): Promise<HarnessLaunchPlan> {
     const args = ["app-server"];
+    const env = options.environment?.env;
+    // Codex cannot apply its own Seatbelt inside the workspace Seatbelt launcher.
+    if (env?.SHIKO_SANDBOX_EXEC && env.SHIKO_SANDBOX_WRITE_BOUNDARY === "1" && !options.assessmentWorkspace)
+      args.push("-c", 'sandbox_mode="danger-full-access"');
     if (options.assessmentWorkspace) {
       const skillPaths = (options.skills ?? []).map(skill => JSON.stringify(resolve(skill.dirPath)) + '="read"');
       const paths = ['":minimal"="read"', JSON.stringify(await realpath(options.cwd)) + '="write"', ...new Set(skillPaths)];
@@ -297,7 +301,7 @@ export class CodexAdapter implements HarnessAdapter {
     }
     if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
     const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
-    const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
+    const effectiveHome = resolve(explicitHome ?? options.environment?.env?.CODEX_HOME ?? join(homedir(), ".codex"));
     if (explicitHome) {
       await ensureDir(effectiveHome);
       await syncCodexSkills(effectiveHome, options.skills);
@@ -326,7 +330,7 @@ export class CodexAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const mcp = buildCodexMcp(options.mcpServers);
     const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
-    const effectiveHome = resolve(explicitHome ?? join(homedir(), ".codex"));
+    const effectiveHome = resolve(explicitHome ?? options.environment?.env?.CODEX_HOME ?? join(homedir(), ".codex"));
     let cleanupLinks: string[] = [];
     if (!explicitHome && options.skills?.length) {
       cleanupLinks = await syncCodexSkills(effectiveHome, options.skills);
@@ -426,7 +430,7 @@ export class CodexAdapter implements HarnessAdapter {
         if (hostMcp && isCodexHostMcpName(hostMcp.name)) {
           await this.mcpHost.start();
           await this.mcpHost.ensureCodexConfig(effectiveHome, hostMcp.name);
-          mcpProxy = await CodexStdioMcpProxy.spawn(hostMcp);
+          mcpProxy = await CodexStdioMcpProxy.spawn(hostMcp, launch.env);
           await this.mcpHost.register(threadId, mcpProxy);
         }
       }

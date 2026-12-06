@@ -131,7 +131,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
   readonly targetId = CODEBUDDY_TARGET_ID;
   readonly displayName = "CodeBuddy Code";
   readonly kind = "cli" as const;
-  readonly capabilities = CODEBUDDY_CAPABILITIES;
+  readonly capabilities = { ...CODEBUDDY_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
   resolveLocation = codebuddyLocation;
@@ -221,12 +221,9 @@ export class CodebuddyAdapter implements HarnessAdapter {
       }
     }
 
-    return {
-      command: resolve(options.entryPath),
-      args,
-      cwd: resolve(options.cwd),
-      env,
-    };
+    const command = resolve(options.entryPath);
+    const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

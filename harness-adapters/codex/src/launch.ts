@@ -123,7 +123,7 @@ export function buildCodexEnv(options: HarnessSessionOptions, extraEnv: Record<s
     overrides.CODEX_HOME = resolve(codexHome);
     overrides.CODEX_SQLITE_HOME = resolve(options.environment?.dataDir ?? codexHome);
   }
-  if (options.environment?.tempDir) {
+  if (!overrides.TMPDIR && options.environment?.tempDir) {
     overrides.TMPDIR = resolve(options.environment.tempDir);
   }
   if (options.modelEndpoint?.apiKey) {

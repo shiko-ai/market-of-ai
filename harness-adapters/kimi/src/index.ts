@@ -78,7 +78,7 @@ export class KimiAdapter implements HarnessAdapter {
   readonly targetId = KIMI_TARGET_ID;
   readonly displayName = "Kimi (Desktop / CLI)";
   readonly kind = "cli" as const;
-  readonly capabilities = KIMI_CAPABILITIES;
+  readonly capabilities = { ...KIMI_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
   resolveLocation = kimiLocation;
@@ -151,17 +151,18 @@ export class KimiAdapter implements HarnessAdapter {
       env.MOONSHOT_API_KEY = options.modelEndpoint.apiKey;
     }
     const args = isKimiDaimonEntry(command) ? ["run"] : ["acp"];
-    return { command, args, cwd: resolve(options.cwd), env };
+    const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    if (isKimiDaimonEntry(plan.command)) {
+    if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
       if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
       const conversation = options.action === "resume"
         ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
         : undefined;
-      return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort);
+      return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort, options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT);
     }
 
     const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);

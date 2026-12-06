@@ -59,6 +59,20 @@ test("Claude managed accounts keep MCP files in private system temp and keep CLI
     environment: { configDir: identityProfileDir, stateDir: historyDir } });
   assert.deepEqual(history.messages[0].parts, [{ type: "text", text: "offline fixture" }]);
 });
+
+test("Claude refuses a linked workspace materials directory before modifying its target", async t => {
+  const root = await realpath(await temporary(t));
+  const managed = join(root, "managed"), outside = join(root, "outside");
+  await mkdir(managed);
+  await mkdir(outside, { mode: 0o755 });
+  await writeFile(join(outside, "retain"), "untouched");
+  await symlink(outside, join(managed, "shiko-claude-sessions"));
+  const before = await lstat(outside);
+  await assert.rejects(prepareSessionArtifacts({ action: "new", entryPath: process.execPath, cwd: root,
+    environment: { env: { TMPDIR: managed, SHIKO_SANDBOX_TMP_ROOT: managed } } }), { code: "FAILED_PRECONDITION" });
+  const after = await lstat(outside);
+  assert.deepEqual([after.mode, after.mtimeMs, await readText(join(outside, "retain"))], [before.mode, before.mtimeMs, "untouched"]);
+});
 test("Claude isolates login and extensions and incrementally reads usage without editing the archive", async (t) => {
   const cwd = await temporary(t), adapter = new ClaudeCodeAdapter();
   const userHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => cwd);

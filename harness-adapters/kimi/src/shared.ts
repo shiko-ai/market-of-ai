@@ -87,6 +87,6 @@ export function kimiEnv(entryPath: string, environment?: HarnessEnvironmentSpec)
     ...(daimonDir ? { KIMI_SHARE_DIR: daimonDir,
       DAIMON_CONFIG_PATH: environment?.env?.DAIMON_CONFIG_PATH ?? daimonConfigPath(daimonDir) } : {}),
     ...(nodeBin ? { DAIMON_BUNDLE_NODE_BIN: nodeBin } : {}),
-    ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }

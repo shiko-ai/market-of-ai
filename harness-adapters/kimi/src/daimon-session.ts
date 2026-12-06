@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -44,6 +44,7 @@ export class KimiDaimonSession implements HarnessSession {
     private conversation: DaimonConversation | undefined,
     private readonly model?: string,
     private readonly thinking?: string,
+    private readonly managedTempRoot?: string,
   ) {}
 
   get nativeSessionId(): string | null {
@@ -99,8 +100,12 @@ export class KimiDaimonSession implements HarnessSession {
       const previous = this.conversation && await readDaimonWire(this.conversation);
       if (this.conversation && !previous) throw unavailable("Could not confirm the existing Kimi Daimon turn history.");
       const prior = new Set(this.conversation ? [] : (await daimonConversations(env.KIMI_SHARE_DIR, cwd)).map(item => item.key));
+      const managed = this.managedTempRoot;
+      if (managed && (!env.TMPDIR || !(await lstat(managed)).isDirectory() || await realpath(managed) !== managed ||
+          await realpath(env.TMPDIR) !== managed))
+        throw failedPrecondition("Kimi prompt files require the workspace temporary directory.");
       configPath = await daimonRunConfig(config, env, cwd);
-      promptDir = await mkdtemp(join(await ensureDir(env.TMPDIR ?? tmpdir()), "shiko-kimi-prompt-"));
+      promptDir = await mkdtemp(join(managed ?? await ensureDir(env.TMPDIR ?? tmpdir()), "shiko-kimi-prompt-"));
       const promptFile = join(promptDir, "prompt.txt");
       await writeFile(promptFile, prompt, { mode: 0o600, flag: "wx" });
       await this.run(active, [

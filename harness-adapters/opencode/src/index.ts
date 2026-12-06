@@ -120,7 +120,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   readonly readUsage = readUsage;
   readonly displayName = "OpenCode CLI";
   readonly kind = "cli" as const;
-  readonly capabilities = OPENCODE_CAPABILITIES;
+  readonly capabilities = { ...OPENCODE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
   discoverNativeAssets = discoverOpenCodeNativeAssets;
 
@@ -258,7 +258,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
     if (options.environment?.cacheDir) {
       envOverrides.XDG_CACHE_HOME = await ensureDir(options.environment.cacheDir);
     }
-    if (options.environment?.tempDir) {
+    if (!envOverrides.TMPDIR && options.environment?.tempDir) {
       envOverrides.TMPDIR = await ensureDir(options.environment.tempDir);
     }
 
@@ -287,9 +287,10 @@ export class OpenCodeAdapter implements HarnessAdapter {
     const baseUrl = `http://${LOOPBACK_HOST}:${port}`;
     const authHeader = `Basic ${Buffer.from(`${SERVER_USERNAME}:${password}`, "utf8").toString("base64")}`;
 
-    const child = await spawnOwned(launch.command, launch.args, {
-      cwd: launch.cwd,
-      env: launch.env,
+    const { command, args, cwd, env: { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...env } } = launch;
+    const child = await spawnOwned(launcher ?? command, launcher ? [command, ...args] : args, {
+      cwd,
+      env,
       stdio: ["ignore", "ignore", "pipe"],
     });
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
+import { lstat, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import {
@@ -176,9 +176,13 @@ export async function prepareDshLaunch(
 
   let patchFile: string | undefined;
   if (patches.length > 0 && materializePatch) {
-    const tempRoot = await ensureDir(environment?.tempDir ?? tmpdir());
+    const managed = env.SHIKO_SANDBOX_TMP_ROOT;
+    if (managed && (!env.TMPDIR || !(await lstat(managed)).isDirectory() || await realpath(managed) !== managed ||
+        await realpath(env.TMPDIR) !== managed))
+      throw failedPrecondition("DSh patch files require the workspace temporary directory.");
+    const tempRoot = managed ?? await ensureDir(env.TMPDIR ?? tmpdir());
     patchFile = join(tempRoot, `shiko-dsh-patch-${randomUUID()}.json`);
-    await writeFile(patchFile, JSON.stringify(patches, null, 2) + "\n", { mode: 0o600 });
+    await writeFile(patchFile, JSON.stringify(patches, null, 2) + "\n", { mode: 0o600, flag: "wx" });
     args.push("--patch", patchFile);
   }
 
@@ -189,13 +193,10 @@ export async function prepareDshLaunch(
     }
   };
 
+  const command = resolve(options.entryPath);
+  const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
   return {
-    plan: {
-      command: resolve(options.entryPath),
-      args,
-      cwd: resolve(options.cwd),
-      env,
-    },
+    plan: { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv },
     mcpServers,
     targetModel: resolveDshTargetModel(options),
     cleanup,

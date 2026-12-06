@@ -40,9 +40,10 @@ export async function spawnCodexAppServer(params: {
   timeoutMs?: number;
   configuredMcpServers: ReadonlySet<string>;
 }): Promise<{ child: ChildProcess; peer: JsonRpcPeer }> {
-  const child = await spawnOwned(params.launch.command, params.launch.args, {
-    cwd: params.launch.cwd,
-    env: params.launch.env,
+  const { command, args, cwd, env: { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...env } } = params.launch;
+  const child = await spawnOwned(launcher ?? command, launcher ? [command, ...args] : args, {
+    cwd,
+    env,
     stdio: ["pipe", "pipe", "pipe"],
   });
   if (!child.stdin || !child.stdout) {

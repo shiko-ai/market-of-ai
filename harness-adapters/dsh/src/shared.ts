@@ -40,6 +40,6 @@ export function dshEnv(environment?: HarnessEnvironmentSpec): Record<string, str
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
     ...(dshHome ? { DSH_HOME: dshHome } : {}),
     ...(permissionMode ? { DSH_PERMISSION_MODE: permissionMode } : {}),
-    ...(environment?.tempDir ? { TMPDIR: environment.tempDir } : {}),
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }
