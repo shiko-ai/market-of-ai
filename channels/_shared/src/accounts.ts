@@ -121,8 +121,9 @@ export class ChannelAccount<C extends AccountConfig> {
       ...(egressNodeId === undefined ? {} : { egressNodeId }) };
   }
 
-  async saveConfig(config: C) {
+  async saveConfig(config: C, signal?: AbortSignal) {
     await this.store.update(this.accountId, record => {
+      signal?.throwIfAborted();
       if (!record) throw notFound("渠道账号不存在。", { accountId: this.accountId });
       const owners = bindingOwners(config.bindings);
       if (owners.size > 1 || (owners.size > 0 && record.secretaryId !== undefined && !owners.has(record.secretaryId ?? ""))) {

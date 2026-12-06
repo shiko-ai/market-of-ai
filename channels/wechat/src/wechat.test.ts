@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setInterval as ticks, setTimeout as delay } from "node:timers/promises";
-import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, alreadyExists, CHANNEL_PROVIDER_METHODS, failedPrecondition, notFound, unavailable, type ChannelDeliverResponse, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
+import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, alreadyExists, CHANNEL_PROVIDER_METHODS, failedPrecondition, notFound, unavailable, type ChannelDeliverResponse, type ChannelStatusResponse, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { AUTH_KEY_SECRET_KEY, BOT_TOKEN_SECRET_KEY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createWeChatPlugin } from "./index.js";
 import { WeChatSessionStore } from "./session-store.js";
 import { HttpWeChatTransport, type WeChatMessage, type WeChatOutbound, type WeChatQrResult, type WeChatTransport, type WeChatUpdates } from "./transport.js";
-import type { PairingSessionState } from "./types.js";
+import type { PairingSessionState, WeChatConfig } from "./types.js";
 
 const OWNER = "owner@im.wechat";
 const PEER = "peer@im.wechat";
@@ -127,6 +127,45 @@ test("QR login starts polling and reload respects a manual stop", async (t) => {
   const { actions, enabled, state } = await f.get();
   assert.deepEqual({ actions, enabled, state }, { actions: ["logout"], enabled: false, state: "stopped" });
   assert.equal(f.cursors.length, polls);
+});
+
+test("QR cancellation discards a pending login and reports an already saved login", { timeout: 6000 }, async (t) => {
+  const f = await fixture(t);
+  let saving!: () => void, releaseSave!: () => void;
+  const saveReached = new Promise<void>(resolve => { saving = resolve; });
+  const waitForCancel = new Promise<void>(resolve => { releaseSave = resolve; });
+  const saveConfig = ChannelAccount.prototype.saveConfig;
+  const save = t.mock.method(ChannelAccount.prototype, "saveConfig", async function(this: ChannelAccount<WeChatConfig>, ...args: Parameters<typeof saveConfig>) {
+    saving();
+    await waitForCancel;
+    return saveConfig.apply(this, args);
+  });
+  const cancelQr = () => f.rpc("channel.auth.action", { action: "cancelQr" });
+  try {
+    await f.rpc("channel.auth.action", { action: "startQr" });
+    await saveReached;
+    const cancel = cancelQr();
+    void cancel.catch(() => undefined);
+    try {
+      await until(async () => (await f.rpc<ChannelStatusResponse>("channel.status")).accounts[0].state === "stopped");
+    } finally { releaseSave(); }
+    await cancel;
+    await f.reload();
+    const canceled = await f.get();
+    assert.equal(canceled.enabled, false);
+    assert.deepEqual(canceled.bindings, []);
+    assert.deepEqual(canceled.actions, ["startQr"]);
+    assert.equal(f.cursors.length, 0);
+    assert.equal(f.vault.size, 0);
+    await assert.rejects(readFile(f.sessionFile), { code: "ENOENT" });
+  } finally {
+    releaseSave();
+    save.mock.restore();
+  }
+
+  await f.login();
+  await assert.rejects(cancelQr(), { code: "FAILED_PRECONDITION", message: /已完成登录.*退出登录/ });
+  assert.deepEqual((await f.get()).actions, ["logout"]);
 });
 
 test("a QR polling outage retains the code for recheck until WeChat reports expiration", async (t) => {

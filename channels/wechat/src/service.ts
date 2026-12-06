@@ -127,9 +127,14 @@ export class WeChatService {
     }));
   }
 
-  cancelQr(): void {
+  cancelQr(): Promise<void> {
     this.qr.cancel();
-    this.changed();
+    return this.withState(() => {
+      this.changed();
+      if (this.sessions.current && !this.polling.sessionExpired) {
+        throw failedPrecondition("微信已完成登录。若要断开连接，请点击「退出登录」。", { userFacing: true });
+      }
+    });
   }
 
   logout(): Promise<void> {
@@ -250,7 +255,7 @@ export class WeChatService {
       try {
         signal.throwIfAborted();
         if (!this.config.enabled || addBinding) {
-          await this.saveConfig({ enabled: true, bindings });
+          await this.saveConfig({ enabled: true, bindings }, signal);
           this.changed(addBinding);
         }
       } catch (error) {
@@ -339,8 +344,8 @@ export class WeChatService {
     return this.context.host.callCapability<T>(CHANNEL_BRIDGE_CAPABILITY, method, params, { pluginId: MAIN_APP_PLUGIN_ID });
   }
 
-  private async saveConfig(patch: Partial<WeChatConfig>): Promise<void> {
-    await this.account.saveConfig({ ...this.config, ...patch });
+  private async saveConfig(patch: Partial<WeChatConfig>, signal?: AbortSignal): Promise<void> {
+    await this.account.saveConfig({ ...this.config, ...patch }, signal);
   }
 
   private async saveSender(userId: string, displayName?: string): Promise<boolean> {
