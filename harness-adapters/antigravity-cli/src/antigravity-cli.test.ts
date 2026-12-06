@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   createAntigravityCliAdapter, isSupportedAntigravityCliVersion, parseAntigravityCliVersion,
-  parseAntigravityModels,
+  parseAntigravityModels, splitAntigravityModelEffort,
 } from "./index.js";
 
 const MODELS_JSON = JSON.stringify({
@@ -14,6 +14,8 @@ const MODELS_JSON = JSON.stringify({
   command: { name: "models", data: { models: [
     { id: "gemini-3-pro", label: "Gemini 3 Pro" },
     { id: "gemini-3-flash", label: "Gemini 3 Flash" },
+    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+    { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (xhigh)" },
   ] } },
 });
 
@@ -35,13 +37,14 @@ else {
 const { JsonRpcPeer, LineTransport } = await import(${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))});
 const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
 const sessionId = "fixture-agy";
-const state = { model: "gemini-3-flash", thoughtLevel: "low", calls: [] };
-const thoughtLevels = (model) => model === "gemini-3-pro"
-  ? ["low", "medium", "high", "xhigh", "max"] : ["low", "medium"];
+const state = { model: "gemini-3-flash", thoughtLevel: "low", calls: [], modelAttempts: [] };
+const thoughtLevels = (model) => model === "gemini-3-flash"
+  ? ["low", "medium"] : ["low", "medium", "high", "xhigh", "max"];
 const configOptions = () => [
   { id: "model", currentValue: state.model, options: [
     { value: "gemini-3-flash", name: "Gemini 3 Flash" },
     { value: "gemini-3-pro", name: "Gemini 3 Pro" },
+    { value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
   ] },
   { id: "thought_level", currentValue: state.thoughtLevel,
     options: thoughtLevels(state.model).map(value => ({ value })) },
@@ -52,7 +55,11 @@ peer.onRequest("initialize", () => ({ protocolVersion: 1, agentCapabilities: {},
 peer.onRequest("session/new", () => ({ sessionId, configOptions: configOptions() }));
 peer.onRequest("session/set_config_option", ({ configId, value }) => {
   if (configId === "model") {
-    if (value !== "gemini-3-flash" && value !== "gemini-3-pro") throw new Error("unknown model");
+    state.modelAttempts.push(value);
+    if (value !== "gemini-3-flash" && value !== "gemini-3-pro" && value !== "gemini-4-hydrogen") {
+      save();
+      throw new Error("unknown model " + value);
+    }
     state.model = value;
     if (!thoughtLevels(value).includes(state.thoughtLevel)) state.thoughtLevel = "low";
   } else if (configId === "thought_level") {
@@ -119,7 +126,8 @@ test("antigravity-cli reads command.data.models and degrades empty on CLI failur
   const listed = await adapter.listModels({ entryPath: good.script, environment: { env: {} }, timeoutMs: 3_000 });
   assert.equal(await readFile(good.argvFile, "utf8"), "--output-format json models");
   assert.deepEqual(listed.models.map((model) => [model.id, model.label]),
-    [["gemini-3-pro", "Gemini 3 Pro"], ["gemini-3-flash", "Gemini 3 Flash"]]);
+    [["gemini-3-pro", "Gemini 3 Pro"], ["gemini-3-flash", "Gemini 3 Flash"],
+      ["gemini-4-hydrogen", "Gemini 4 Hydrogen"], ["gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (xhigh)"]]);
   assert.equal(listed.source, "cli");
   assert.equal(listed.models.some((model) => "reasoningEfforts" in model), false);
   assert.deepEqual(parseAntigravityModels('{"models":[{"id":"root-shape"}]}'), []);
@@ -140,6 +148,28 @@ test("antigravity-cli applies thought_level after the model switch", async (t) =
   const state = JSON.parse(await readFile(fixture.stateFile, "utf8"));
   assert.deepEqual(state.calls, ["model=gemini-3-pro", "thought_level=high"]);
   assert.deepEqual([state.model, state.thoughtLevel], ["gemini-3-pro", "high"]);
+});
+
+test("antigravity-cli maps a combo model id to the ACP base model before the thought level", async (t) => {
+  assert.deepEqual(splitAntigravityModelEffort("gemini-4-hydrogen-xhigh"),
+    { model: "gemini-4-hydrogen", effort: "xhigh" });
+  assert.deepEqual(splitAntigravityModelEffort("gemini-3-pro"), { model: "gemini-3-pro" });
+  const adapter = createAntigravityCliAdapter();
+  for (const [reasoningEffort, expected] of [[undefined, "xhigh"], ["high", "high"]] as const) {
+    const fixture = await fakeAgy(t);
+    const session = await adapter.openSession({
+      entryPath: fixture.script, cwd: fixture.root, action: "new",
+      model: "gemini-4-hydrogen-xhigh", reasoningEffort,
+    });
+    try {
+      const state = JSON.parse(await readFile(fixture.stateFile, "utf8"));
+      assert.deepEqual(state.modelAttempts, ["gemini-4-hydrogen-xhigh", "gemini-4-hydrogen"]);
+      assert.deepEqual(state.calls, ["model=gemini-4-hydrogen", "thought_level=" + expected]);
+      assert.deepEqual([state.model, state.thoughtLevel], ["gemini-4-hydrogen", expected]);
+    } finally {
+      await session.close();
+    }
+  }
 });
 
 test("antigravity-cli runs an ACP turn and only approves configured MCP", async (t) => {

@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -36,4 +36,35 @@ test("qoder reads the model list from its selected CLI configuration", async t =
   assert.deepEqual(await createQoderAdapter().listModels({ entryPath, environment: { homeDir, configDir: homeDir } }), {
     source: "cli", models: [{ id: "auto" }, { id: "fixture-model" }],
   });
+});
+
+test("qoder passes the selected effort before the first ACP prompt even without an effort option", async t => {
+  const root = await mkdtemp(join(tmpdir(), "qoder-acp-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "qoder"), stateFile = join(root, "prompt.json");
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'const { writeFileSync } = require("node:fs"), { createInterface } = require("node:readline");',
+    'const args = process.argv.slice(2); if (!args.includes("--acp")) process.exit(3);',
+    'const flag = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;',
+    'const model = flag("--model") ?? "default", effort = flag("--reasoning-effort") ?? "low";',
+    'createInterface({ input: process.stdin }).on("line", line => {',
+    '  const { id, method } = JSON.parse(line);',
+    '  if (id === undefined) return;',
+    '  let result;',
+    '  if (method === "initialize") result = { protocolVersion: 1, agentCapabilities: {} };',
+    '  else if (method === "session/new") result = { sessionId: "fixture", configOptions: [{ id: "model", currentValue: model, options: [{value: "fixture"}] }] };',
+    '  else if (method === "session/prompt") {',
+    `    writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify({ model, effort }));`,
+    '    result = { stopReason: "end_turn" };',
+    '  }',
+    '  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));',
+    '});',
+  ].join("\n"), { mode: 0o755 });
+  const session = await createQoderAdapter().openSession({
+    entryPath, cwd: root, action: "new", model: "fixture", reasoningEffort: "high", environment: { homeDir: root },
+  });
+  t.after(() => session.close());
+  await session.send("First prompt");
+  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { model: "fixture", effort: "high" });
 });

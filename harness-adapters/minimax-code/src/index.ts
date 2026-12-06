@@ -5,6 +5,8 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
+  isVortexError,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
@@ -22,8 +24,9 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
-  openAcpSession, readAcpHistory, serveHarnessAdapter,
+  AcpReplayCollector, AcpStdioSession, adapterMethods, buildAcpMcpServers, captureAcpCommands,
+  classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
+  listAcpNativeSessions, readAcpHistory, serveHarnessAdapter, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const MINIMAX_CODE_TARGET_ID = "minimax-code-cli" as const;
@@ -60,6 +63,22 @@ export function parseMiniMaxCodeVersion(output: string): string | null {
 export function isSupportedMiniMaxCodeVersion(version: string): boolean {
   const [major, minor] = version.split(".").map((part) => Number.parseInt(part, 10));
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 1);
+}
+
+type MiniMaxConfigOption = { id: string; currentValue?: string; options?: Array<{ value: string; name: string }> };
+type MiniMaxAcpSession = { sessionId?: string; configOptions?: MiniMaxConfigOption[] };
+
+function selectMiniMaxModel(target: string, option?: MiniMaxConfigOption): string {
+  const candidates = option?.options ?? [];
+  const slashAt = target.indexOf("/");
+  const variants = target.startsWith("m:") ? candidates.filter(({ value }) => value === target)
+    : slashAt > 0
+      ? candidates.filter(({ value }) => value.startsWith(`m:${encodeURIComponent(target.slice(0, slashAt))}:${encodeURIComponent(target.slice(slashAt + 1))}:`))
+      : candidates.filter(({ value, name }) => name === target || value.split(":")[2] === encodeURIComponent(target));
+  const models = new Set(variants.map(({ value }) => value.split(":").slice(0, 3).join(":")));
+  if (models.size !== 1) throw failedPrecondition("Choose an available, unambiguous MiniMax Code model.");
+  return variants.find(({ value }) => value === option?.currentValue)?.value
+    ?? variants.find(({ value }) => value.endsWith(":u"))?.value ?? variants[0].value;
 }
 
 export class MiniMaxCodeAdapter implements HarnessAdapter {
@@ -126,35 +145,78 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const args = [...ACP_ARGS];
-    if (options.model && args.includes("stdio")) args.splice(args.indexOf("stdio"), 0, "--model", options.model);
-    const env = buildIsolatedEnv(process.env, { HOME: homedir(), ...options.environment?.env });
+    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+    const { peer, agentCapabilities } = connection;
+    const commands = captureAcpCommands(peer);
     try {
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
-      return await openAcpSession(connection, {
-        label: this.displayName,
-        targetId: this.targetId,
-        cwd: plan.cwd,
-        resume: options.action === "resume",
-        nativeSessionId: options.nativeSessionId,
-        rawMcpServers: options.mcpServers,
-        mcpEnv: plan.env,
-        mcpExtraDirs: commonCliExtraDirs(),
-        systemPrompt: options.systemPrompt,
-        extraDirs: options.extraDirs,
-        model: options.model ? { model: options.model } : undefined,
-        reasoningEffort: options.reasoningEffort,
-        usingGateway: false,
-        approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
+      const mcpServers = await buildAcpMcpServers(options.mcpServers, {
+        label: this.displayName, cwd: plan.cwd, env: plan.env, extraDirs: commonCliExtraDirs(), agentCapabilities,
+      });
+      const params: Record<string, unknown> = { cwd: plan.cwd, mcpServers };
+      const caps = agentCapabilities.sessionCapabilities as { additionalDirectories?: object; systemPrompt?: object } | undefined;
+      if (caps?.additionalDirectories && options.extraDirs?.length) params.additionalDirectories = options.extraDirs.map(dir => resolve(dir));
+      if (caps?.systemPrompt && options.systemPrompt?.trim()) {
+        params.systemPrompt = { mode: "append", content: [{ type: "text", text: options.systemPrompt.trim() }] };
+      }
+      const requestedId = options.action === "resume" ? options.nativeSessionId?.trim() : undefined;
+      const replay = new AcpReplayCollector();
+      let initialUsage: AcpUsageUpdate | undefined;
+      let attached: MiniMaxAcpSession;
+      if (requestedId) {
+        const offReplay = peer.onNotification("session/update", ({ sessionId, update }) => {
+          if (sessionId !== requestedId || !update || typeof update !== "object") return;
+          const event = update as Record<string, unknown>;
+          if (event.sessionUpdate === "usage_update") {
+            const usage = extractAcpUsageUpdate(event);
+            if (usage) initialUsage = { ...initialUsage, ...usage };
+          } else replay.update(event);
+        });
+        const primary = agentCapabilities.loadSession === true ? "session/load" : "session/resume";
+        const fallback = primary === "session/load" ? "session/resume" : "session/load";
+        const resume = { ...params, sessionId: requestedId };
+        try {
+          attached = await peer.call<MiniMaxAcpSession>(primary, resume).catch(error => {
+            if (isVortexError(error) && error.code === "NOT_SUPPORTED") return peer.call<MiniMaxAcpSession>(fallback, resume);
+            throw error;
+          });
+        } finally { offReplay(); }
+      } else {
+        attached = await peer.call<MiniMaxAcpSession>("session/new", params);
+      }
+      const nativeSessionId = requestedId ?? attached?.sessionId;
+      if (!attached || !nativeSessionId) throw unavailable("MiniMax Code did not return an ACP session ID.");
+
+      const model = options.model?.trim();
+      let configOptions = attached.configOptions ?? [];
+      const findOption = (configId: string) => configOptions.find(option => option.id === configId);
+      const setOption = async (configId: string, value: string) => {
+        if (findOption(configId)?.currentValue === value) return false;
+        const updated = await peer.call<MiniMaxAcpSession>("session/set_config_option", { sessionId: nativeSessionId, configId, value });
+        if (updated?.configOptions) configOptions = updated.configOptions;
+        if (findOption(configId)?.currentValue !== value)
+          throw failedPrecondition(`MiniMax Code did not apply the requested ${configId} setting.`);
+        return true;
+      };
+      if (model && await setOption("model", selectMiniMaxModel(model, findOption("model")))) initialUsage = undefined;
+      const effort = options.reasoningEffort?.trim();
+      if (effort && effort !== "default") await setOption("thinkingEffort", effort);
+      return new AcpStdioSession({
+        label: this.displayName, targetId: this.targetId, connection, nativeSessionId, configOptions,
+        initialTranscript: replay.finish(), initialUsage, initialCommands: commands.read(nativeSessionId, attached),
+        approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configured),
       });
     } catch (error) {
       await connection.stop();
-      throw error;
+      throw classifyAcpError(error, { label: this.displayName, usingGateway: false });
+    } finally {
+      commands.dispose();
     }
   }
 

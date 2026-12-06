@@ -70,6 +70,44 @@ test("Kimi passes native ACP an isolated Skills directory and releases it at clo
   }
 });
 
+test("Kimi applies the selected native model and thinking effort before its first prompt", async t => {
+  const root = await mkdtemp(join(tmpdir(), "kimi-acp-settings-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "kimi"), promptState = join(root, "prompt-state.json");
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'const { writeFileSync } = require("node:fs"), { createInterface } = require("node:readline")',
+    'let model = "fixture/default", effort = "low"; const changed = [];',
+    'const configOptions = () => [{ id: "model", currentValue: model }, { id: "thinking", category: "thought_level", currentValue: effort }];',
+    'createInterface({ input: process.stdin }).on("line", line => {',
+    '  const { id, method, params } = JSON.parse(line);',
+    '  if (id === undefined) return;',
+    '  let result;',
+    '  if (method === "initialize") result = { protocolVersion: 1 };',
+    '  else if (method === "session/new") result = { sessionId: "native", configOptions: configOptions() };',
+    '  else if (method === "session/set_config_option") {',
+    '    if (params.configId === "model") { model = params.value; effort = "low"; }',
+    '    else if (params.configId === "thinking" && model === "fixture/selected") effort = params.value;',
+    '    changed.push(params.configId);',
+    '    result = { configOptions: configOptions() };',
+    '  } else if (method === "session/prompt") {',
+    `    writeFileSync(${JSON.stringify(promptState)}, JSON.stringify({ model, effort, changed }));`,
+    '    result = { stopReason: "end_turn" };',
+    '  }',
+    '  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));',
+    '});',
+  ].join("\n"), { mode: 0o755 });
+  const session = await createKimiAdapter().openSession({
+    entryPath, cwd: root, action: "new", model: "fixture/selected", reasoningEffort: "high",
+    environment: { homeDir: root, configDir: root },
+  });
+  t.after(() => session.close());
+  await session.send("First prompt");
+  assert.deepEqual(JSON.parse(await readFile(promptState, "utf8")), {
+    model: "fixture/selected", effort: "high", changed: ["model", "thinking"],
+  });
+});
+
 test("parseKimiVersion extracts Kimi CLI versions and rejects other tools", () => {
   assert.deepEqual(["kimi 1.2.3\n", "v2.4.1", "opencode v2.3.2"].map(parseKimiVersion), ["1.2.3", "2.4.1", null]);
 });

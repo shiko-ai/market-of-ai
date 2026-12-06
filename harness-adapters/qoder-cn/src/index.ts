@@ -119,8 +119,9 @@ export class QoderCnAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const args = [...ACP_ARGS];
-    if (options.model && args.includes("stdio")) args.splice(args.indexOf("stdio"), 0, "--model", options.model);
-    const env = buildIsolatedEnv(process.env, { HOME: homedir(), ...options.environment?.env });
+    if (options.model) args.push("--model", options.model);
+    if (options.reasoningEffort && options.reasoningEffort !== "default") args.push("--reasoning-effort", options.reasoningEffort);
+    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 

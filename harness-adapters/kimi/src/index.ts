@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
   notSupported,
   invalidArgument,
   isValidShikoId,
@@ -271,9 +272,25 @@ export class KimiAdapter implements HarnessAdapter {
       const attached = asRecord(res);
       const nativeSessionId = (resume ? options.nativeSessionId!.trim() : asString(attached?.sessionId));
       if (!nativeSessionId) throw unavailable("Kimi did not return an ACP sessionId.");
+      let configOptions: unknown[] = Array.isArray(attached?.configOptions) ? attached.configOptions : [];
+      const setOption = async (configId: string, value: string) => {
+        const reportedValue = () => configOptions.map(asRecord).find(row => row?.id === configId)?.currentValue;
+        if (reportedValue() === value) return false;
+        const updated = asRecord(await connection.peer.call("session/set_config_option", { sessionId: nativeSessionId, configId, value }));
+        if (Array.isArray(updated?.configOptions)) configOptions = updated.configOptions;
+        if (reportedValue() !== value)
+          throw failedPrecondition(`Kimi did not apply the requested ${configId} setting.`);
+        return true;
+      };
+      if (!options.modelEndpoint) {
+        const model = asString(options.model);
+        if (model && await setOption("model", model)) initialUsage = undefined;
+        const effort = asString(options.reasoningEffort);
+        if (effort && effort !== "default") await setOption("thinking", effort);
+      }
       return new KimiAcpSession(connection, nativeSessionId, {
         model: options.model,
-        configOptions: attached?.configOptions,
+        configOptions,
         initialUsage,
         initialCommands: commands.read(nativeSessionId, attached),
         approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configuredMcpServers),

@@ -37,3 +37,10 @@ test("qoder-cn reads the model list from its selected CLI configuration", async 
     source: "cli", models: [{ id: "auto" }, { id: "fixture-model" }],
   });
 });
+
+test("qoder-cn sends model and reasoning options to the ACP launcher", async () => {
+  const { args } = await createQoderCnAdapter().prepareLaunch({
+    entryPath: process.execPath, cwd: process.cwd(), action: "new", model: "fixture", reasoningEffort: "high",
+  });
+  assert.deepEqual(args, ["--acp", "--model", "fixture", "--reasoning-effort", "high"]);
+});

@@ -5,6 +5,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
@@ -75,7 +76,7 @@ export function isSupportedAntigravityCliVersion(version: string): boolean {
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 1 || (major === 1 && minor >= 5));
 }
 
-/** `agy --output-format json models` 的回包只在 next `command.data.models` 下给出 id/label。 */
+/** `agy --output-format json models` 的回包只在 `command.data.models` 下给出 id/label。 */
 export function parseAntigravityModels(output: string): Array<{ id: string; label?: string }> {
   let parsed: unknown;
   try { parsed = JSON.parse(output); } catch { return []; }
@@ -93,6 +94,49 @@ export function parseAntigravityModels(output: string): Array<{ id: string; labe
     models.push({ id, ...(label ? { label } : {}) });
   }
   return models;
+}
+
+/** 公开目录可能把档位编码进模型 ID（如 gemini-4-hydrogen-xhigh），ACP 只认基础 ID。 */
+export function splitAntigravityModelEffort(model: string): { model: string; effort?: string } {
+  for (const effort of DOCUMENTED_REASONING_EFFORTS) {
+    const suffix = `-${effort}`;
+    if (model.length > suffix.length && model.endsWith(suffix)) {
+      return { model: model.slice(0, -suffix.length), effort };
+    }
+  }
+  return { model };
+}
+
+function configOptionValue(response: unknown, id: string): string | undefined {
+  const options = asRecord(response)?.configOptions;
+  if (!Array.isArray(options)) return undefined;
+  const option = options.map(asRecord).find((row) => row?.id === id);
+  return asString(option?.currentValue) ?? undefined;
+}
+
+async function applyModelOption(
+  connection: Awaited<ReturnType<typeof connectAcpStdio>>,
+  sessionId: string,
+  selected: string,
+): Promise<{ model: string; effort?: string }> {
+  const split = splitAntigravityModelEffort(selected);
+  const attempts = split.model === selected ? [selected] : [selected, split.model];
+  let lastError: unknown;
+  for (const [index, value] of attempts.entries()) {
+    try {
+      const response = await connection.peer.call("session/set_config_option", {
+        sessionId, configId: "model", value,
+      });
+      const applied = configOptionValue(response, "model");
+      if (applied !== value) {
+        throw failedPrecondition(`agy ACP did not confirm model "${value}".`);
+      }
+      return { model: value, ...(index > 0 && split.effort ? { effort: split.effort } : {}) };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : failedPrecondition(`agy ACP does not accept model "${selected}".`);
 }
 
 export class AntigravityCliAdapter implements HarnessAdapter {
@@ -172,18 +216,33 @@ export class AntigravityCliAdapter implements HarnessAdapter {
         mcpExtraDirs: commonCliExtraDirs(),
         systemPrompt: options.systemPrompt,
         extraDirs: options.extraDirs,
-        model: options.model ? { model: options.model } : undefined,
         usingGateway: false,
         approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
       });
-      // agy 的档位选项 ID 是 thought_level，而共享 ACP 客户端只匹配 reasoning_effort。
-      // 模型已由 openAcpSession 先应用，这里在切换后的模型上显式下发档位。
-      if (session.nativeSessionId && options.reasoningEffort && options.reasoningEffort !== "default") {
-        await connection.peer.call("session/set_config_option", {
-          sessionId: session.nativeSessionId,
-          configId: "thought_level",
-          value: options.reasoningEffort,
-        });
+      // 共享 ACP 客户端只按基础 ID 匹配 model，且只认 reasoning_effort；
+      // agy 的档位键是 thought_level，公开目录还可能返回带档位后缀的组合 ID。
+      const sessionId = session.nativeSessionId;
+      if (sessionId) {
+        let effort = options.reasoningEffort && options.reasoningEffort !== "default" ? options.reasoningEffort : undefined;
+        let appliedModel: string | undefined;
+        if (options.model) {
+          const applied = await applyModelOption(connection, sessionId, options.model);
+          appliedModel = applied.model;
+          effort ??= applied.effort;
+        }
+        if (effort) {
+          const response = await connection.peer.call("session/set_config_option", {
+            sessionId, configId: "thought_level", value: effort,
+          });
+          const appliedEffort = configOptionValue(response, "thought_level");
+          if (appliedEffort !== effort) {
+            throw failedPrecondition(`agy ACP did not confirm thought level "${effort}".`);
+          }
+          const modelAfter = configOptionValue(response, "model");
+          if (appliedModel && modelAfter !== appliedModel) {
+            throw failedPrecondition(`agy ACP did not confirm model "${appliedModel}" after applying the thought level.`);
+          }
+        }
       }
       return session;
     } catch (error) {
