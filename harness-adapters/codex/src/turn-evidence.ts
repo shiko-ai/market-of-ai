@@ -20,7 +20,7 @@ const counters = {
 const calls = new Set(["function_call", "custom_tool_call", "mcp_tool_call"]);
 const outputs = new Set(["function_call_output", "custom_tool_call_output", "mcp_tool_call_output"]);
 type Usage = Partial<Record<keyof typeof counters, number>>;
-type Evidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls">;
+type Evidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls" | "nativeReasoningEffort">;
 
 function nativeCounters(raw: unknown): Usage | undefined {
   const record = asRecord(raw);
@@ -59,6 +59,7 @@ async function readTurn(path: string, threadId: string, turnId: string): Promise
     const responses = new Map<string, Usage>();
     const tools = new Map<string, HarnessTurnToolCall>();
     const results = new Map<string, { line: number; error: boolean }>();
+    const effort = new Map<string, number>();
     let header = false, started = false, certainTools = true, lineNumber = 0;
     for await (const line of file.readLines({ autoClose: false })) {
       lineNumber++;
@@ -79,6 +80,10 @@ async function readTurn(path: string, threadId: string, turnId: string): Promise
         continue;
       }
       if (!started) continue;
+      if (entry.type === "turn_context" && value.turn_id === turnId &&
+          typeof value.effort === "string" && /^[a-z][a-z_-]{0,31}$/.test(value.effort)) {
+        if (!effort.has(value.effort)) effort.set(value.effort, lineNumber);
+      }
       if (entry.type === "event_msg" && value.type === "task_complete") {
         if (value.turn_id !== turnId) return {};
         const usage = responses.size ? aggregate(responses) : undefined;
@@ -86,7 +91,11 @@ async function readTurn(path: string, threadId: string, turnId: string): Promise
           const result = results.get(call.callId);
           return result ? [{ ...call, status: result.error ? "error" as const : call.status, outputLine: result.line }] : [];
         });
+        const [native] = effort;
         return {
+          ...(effort.size === 1 && { nativeReasoningEffort: {
+            value: native[0], source: "codex_native_turn_context", sourceLine: native[1],
+          } }),
           ...(usage && Object.keys(usage).length && {
             turnUsage: { source, responseIds: [...responses.keys()],
               ...Object.fromEntries(Object.entries(usage).map(([key, value]) => [counters[key as keyof Usage], value])) },
