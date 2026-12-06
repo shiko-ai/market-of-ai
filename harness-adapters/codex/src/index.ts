@@ -49,7 +49,7 @@ import {
   runProcess,
   stopOwned,
 } from "@vortex-of-ai/ai-tide-core";
-import { buildCodexEnv, buildCodexMcp, syncCodexSkills } from "./launch.js";
+import { buildCodexEnv, buildCodexMcp, codexMcpOverride, syncCodexSkills } from "./launch.js";
 import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
 import { CodexAppServerSession } from "./session.js";
 import { readUsage } from "./usage.js";
@@ -294,11 +294,14 @@ export class CodexAdapter implements HarnessAdapter {
         "-c", "features.apps=false",
         "-c", "features.multi_agent=false",
         "-c", "features.multi_agent_v2=false",
-        "-c", "mcp_servers={}",
+        "-c", "agents.enabled=false",
+        "-c", "features.code_mode_host=false",
+        "-c", "features.hooks=false",
+        "-c", "features.plugins=false",
+        "-c", codexMcpOverride(mcp),
       );
       if (options.omitTools) args.push(
         "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
-        "-c", "features.hooks=false", "-c", "features.plugins=false",
       );
     }
     if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
@@ -376,7 +379,9 @@ export class CodexAdapter implements HarnessAdapter {
         const current = asRecord(await peer.call("config/read", { cwd: launch.cwd }));
         const config = asRecord(current?.config);
         const features = asRecord(config?.features);
-        if (config?.default_permissions !== "shiko-assessment" || features?.multi_agent === true || features?.multi_agent_v2 === true ||
+        const agents = asRecord(config?.agents);
+        if (agents?.enabled === true || features?.code_mode_host === true ||
+            config?.default_permissions !== "shiko-assessment" || features?.multi_agent === true || features?.multi_agent_v2 === true ||
             (options.omitTools && (features?.shell_tool !== false || features.unified_exec !== false))) {
           throw failedPrecondition("Codex did not apply the restricted assessment profile.");
         }

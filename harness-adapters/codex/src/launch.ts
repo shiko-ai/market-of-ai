@@ -116,6 +116,17 @@ export function buildCodexMcp(servers: HarnessMcpServer[] | undefined): CodexMcp
   return { config: { mcp_servers: mcpServers }, env };
 }
 
+// CLI assessment overrides and the thread start must agree on the selected servers.
+function tomlInline(value: unknown): string {
+  if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(tomlInline).join(",") + "]";
+  const entries = Object.entries(value as Record<string, unknown>);
+  return "{" + entries.map(([key, entry]) => JSON.stringify(key) + "=" + tomlInline(entry)).join(",") + "}";
+}
+export function codexMcpOverride(mcp: CodexMcpPayload | null) {
+  return "mcp_servers=" + tomlInline(mcp?.config.mcp_servers ?? {});
+}
+
 export function buildCodexEnv(options: HarnessSessionOptions, extraEnv: Record<string, string> = {}): Record<string, string> {
   const overrides: Record<string, string | undefined> = { ...options.environment?.env, ...extraEnv };
   const codexHome = options.environment?.configDir ?? options.environment?.homeDir;
