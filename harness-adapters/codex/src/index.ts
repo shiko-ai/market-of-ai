@@ -449,6 +449,7 @@ export class CodexAdapter implements HarnessAdapter {
         launch,
         threadSettings,
         configuredMcpServers,
+        assessmentReply: options.assessmentWorkspace || options.omitTools,
         timeoutMs: options.timeoutMs,
         model: options.model,
         threadModel,

@@ -20,7 +20,7 @@ const counters = {
 const calls = new Set(["function_call", "custom_tool_call", "mcp_tool_call"]);
 const outputs = new Set(["function_call_output", "custom_tool_call_output", "mcp_tool_call_output"]);
 type Usage = Partial<Record<keyof typeof counters, number>>;
-type Evidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls" | "nativeReasoningEffort">;
+type Evidence = Pick<HarnessTurnResult, "turnUsage" | "toolObservable" | "toolCalls" | "nativeReasoningEffort"> & { finalAnswer?: string };
 
 function nativeCounters(raw: unknown): Usage | undefined {
   const record = asRecord(raw);
@@ -81,6 +81,7 @@ async function readTurn(path: string, threadId: string, turnId: string, servers:
     const wrapped = new Map<string, string>();
     const effort = new Map<string, number>();
     let header = false, started = false, certainTools = true, lineNumber = 0;
+    let finalAnswer: string | undefined;
     for await (const line of file.readLines({ autoClose: false })) {
       lineNumber++;
       if (!line.trim()) continue;
@@ -114,6 +115,7 @@ async function readTurn(path: string, threadId: string, turnId: string, servers:
         });
         const [native] = effort;
         return {
+          ...(finalAnswer && finalAnswer === value.last_agent_message && { finalAnswer }),
           ...(effort.size === 1 && { nativeReasoningEffort: {
             value: native[0], source: "codex_native_turn_context", sourceLine: native[1],
           } }),
@@ -135,6 +137,10 @@ async function readTurn(path: string, threadId: string, turnId: string, servers:
       }
       if (entry.type !== "response_item") continue;
       const kind = asString(value.type) ?? "";
+      if (kind === "message" && value.role === "assistant" && value.phase === "final_answer") {
+        finalAnswer = Array.isArray(value.content) ? value.content.map(asRecord)
+          .filter(part => part?.type === "output_text").map(part => asString(part?.text) ?? "").join("") : undefined;
+      }
       const callId = asString(value.call_id);
       if (calls.has(kind)) {
         const name = asString(value.name);
