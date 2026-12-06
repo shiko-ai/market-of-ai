@@ -10,7 +10,7 @@ import { json } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { isVortexError, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { internalError, isVortexError, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityBridgeHost } from "./bridge-host.js";
 import { AntigravityDesktopAdapter } from "./index.js";
@@ -23,6 +23,12 @@ const jsonl = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("
 const restartNotice = { type: "SYSTEM_MESSAGE",
   content: "<SYSTEM_MESSAGE>\n[Message] priority=MESSAGE_PRIORITY_LOW content=[Notice] Background tasks stopped due to server restart.\n</SYSTEM_MESSAGE>" };
 const sidecarScript = fileURLToPath(new URL("./sidecar-bridge.js", import.meta.url));
+const capFetchTimeout = "data:text/javascript," + encodeURIComponent(`
+  const fetchDesktop = globalThis.fetch;
+  globalThis.fetch = (url, init) => fetchDesktop(url, {
+    ...init, signal: AbortSignal.any([init.signal, AbortSignal.timeout(400)]),
+  });
+`);
 
 async function waitForBridge(bridge: AntigravityBridgeHost, connected: boolean, timeoutMs = 1_500) {
   const deadline = Date.now() + timeoutMs;
@@ -135,10 +141,11 @@ test("Antigravity isolates host MCP routing and preserves live and offline trans
   assert.deepEqual([assets.skills[0].origin, assets.mcps.map(({ name, config }) => [name, config]), adapter.capabilities.isolatedProfile],
     ["plugin", [["user", userMcp]], false]);
 
-  let running = false, polls = 0, createdPrompt = "";
+  let running = false, stallStatus = false, polls = 0, createdPrompt = "";
   const service = createServer(async (req, res) => {
     const payload = await json(req) as { prompt: { text: string }[]; conversationId: string };
     const create = req.url?.endsWith("/CreateConversation");
+    if (!create && stallStatus) return;
     if (!create) polls += 1;
     if (create) createdPrompt = payload.prompt[0].text;
     const state = { runState: running || polls === 1 ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE" };
@@ -174,10 +181,10 @@ const steer = args[3] === "keep going";
 fs.appendFileSync(steer ? ${JSON.stringify(compactFile)} : ${JSON.stringify(file)}, [{ type: "SYSTEM_MESSAGE",
   content: "<SYSTEM_MESSAGE>\\n[Message] priority=MESSAGE_PRIORITY_HIGH content=" + args[3] + "\\n</SYSTEM_MESSAGE>" },
   ${JSON.stringify(restartNotice)},
-  { type: "PLANNER_RESPONSE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
+  { type: "PLANNER_RESPONSE", status: "DONE", content: "resumed" }].map(row => JSON.stringify(row)).join("\\n") + "\\n");
 if (steer) fs.writeFileSync(${JSON.stringify(file)}, JSON.stringify({ type: "PLANNER_RESPONSE", content: "late full log" }) + "\\n");`, { mode: 0o755 });
   await adapter.bridge.start();
-  const sidecar = spawn(process.execPath, [sidecarScript, adapter.bridge.bridgeSocketPath], {
+  const sidecar = spawn(process.execPath, ["--import", capFetchTimeout, sidecarScript, adapter.bridge.bridgeSocketPath], {
     env: { ...process.env, SHIKO_AGENTAPI_PATH: agentApi,
       ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port },
     stdio: ["pipe", "ignore", "ignore"],
@@ -265,6 +272,13 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   const resumedPrompt = JSON.parse((await readTranscriptRange(file, offset)).content.split("\n", 1)[0]).content as string;
   assert.match(resumedPrompt, /\[Mounted Skills\]\n.*refreshed.*corresponding SKILL\.md/);
   assert.ok(resumedPrompt.includes(refreshed) && !resumedPrompt.includes(originalPrompt) && !resumedPrompt.includes("relative skills"));
+  stallStatus = true;
+  const statusWhileStalled = await resumed.status();
+  assert.match(statusWhileStalled.state === "unknown" ? statusWhileStalled.reason ?? "" : "", /连接 Antigravity 桌面端超时/);
+  const confirmedFromTranscript = await resumed.send("Answer even while status queries time out");
+  assert.deepEqual([confirmedFromTranscript.accepted, confirmedFromTranscript.complete, confirmedFromTranscript.text],
+    [true, true, "resumed"]);
+  stallStatus = false;
   const withPrompt = await adapter.openSession({ ...options, action: "new", systemPrompt: `  ${originalPrompt}  `, skills: [skill] });
   t.after(() => withPrompt.close());
   assert.equal((await withPrompt.send("new with instructions")).text, reply);
@@ -316,15 +330,16 @@ test("Antigravity reports a desktop timeout and exits only when the service refu
   });
   t.after(stopService);
   await once(service.listen(0, "127.0.0.1"), "listening");
-  const capTimeout = "data:text/javascript," + encodeURIComponent(
-    "const timeout = AbortSignal.timeout; AbortSignal.timeout = ms => timeout(Math.min(ms, 400));",
-  );
-  const sidecar = spawn(process.execPath, ["--import", capTimeout, sidecarScript, bridge.bridgeSocketPath], {
-    env: { ...process.env, ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port },
+  const sidecar = spawn(process.execPath, ["--import", capFetchTimeout, sidecarScript, bridge.bridgeSocketPath], {
+    env: { ...process.env, ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:" + (service.address() as AddressInfo).port,
+      SHIKO_AGENTAPI_PATH: join(root, "missing-agentapi") },
     stdio: "ignore",
   });
   t.after(() => { sidecar.kill("SIGKILL"); });
   await waitForBridge(bridge, true);
+  await assert.rejects(bridge.callBridge("conversation.send", { conversationId: "fixture", text: "not launched" }), {
+    code: "UNAVAILABLE", message: /未能接收该条消息/, details: { code: "NOT_SENT" },
+  });
   await assert.rejects(bridge.callBridge("conversation.get", { conversationId: "fixture" }), (error: unknown) =>
     isVortexError(error) && error.code === "UNAVAILABLE" && error.details?.status === 503 &&
     !error.message.includes("private desktop response"));
@@ -363,8 +378,14 @@ test("Antigravity drops a sidecar whose original parent exits and accepts a fres
   const socket = connect(bridge.bridgeSocketPath);
   t.after(() => socket.destroy());
   const replacement = new JsonRpcPeer(new LineTransport({ input: socket, output: socket }));
+  replacement.onRequest("conversation.create", () => {
+    throw internalError("ConversationService/CreateConversation failed (HTTP 503): private legacy response");
+  });
   replacement.onRequest("conversation.send", () => { socket.destroy(); });
   await waitForBridge(bridge, true);
+  await assert.rejects(bridge.callBridge("conversation.create", { prompt: "fixture" }), (error: unknown) =>
+    isVortexError(error) && /未能完成请求/.test(error.message) &&
+    !error.message.includes("private legacy response") && error.details?.status === 503);
   // The request reached the peer but lost its reply. Retrying could send it twice.
   await assert.rejects(bridge.callBridge("conversation.send", { conversationId: "fixture", text: "already sent" }),
     (error: unknown) => isVortexError(error) && error.code === "UNAVAILABLE" &&

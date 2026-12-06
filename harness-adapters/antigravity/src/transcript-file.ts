@@ -300,6 +300,21 @@ export function isAntigravityTurnInput(type: unknown): type is AntigravityTurnIn
   return type === "USER_INPUT" || type === "SYSTEM_MESSAGE";
 }
 
+function completedPlannerReply(row?: Record<string, unknown>): boolean {
+  return row?.status === "DONE"
+    && Boolean((string(row.content) ?? string(row.text))?.trim())
+    && (row.tool_calls === undefined || (Array.isArray(row.tool_calls) && !row.tool_calls.length));
+}
+
+export function hasCompletedTranscriptReply(content: string): boolean {
+  const lines = content.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const row = parseRow(lines[i]);
+    if (row?.type === "PLANNER_RESPONSE") return completedPlannerReply(row);
+  }
+  return false;
+}
+
 function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to: number; turnState: TranscriptTurnState } {
   const unconfirmed = { from: 0, to: 0, turnState: "unconfirmed" } as const;
   let from = 0;
@@ -322,10 +337,7 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
       continue;
     }
     if (matched) {
-      const completedReply = lastPlanner?.status === "DONE"
-        && (string(lastPlanner.content) ?? string(lastPlanner.text))?.trim()
-        && (lastPlanner.tool_calls === undefined || (Array.isArray(lastPlanner.tool_calls) && !lastPlanner.tool_calls.length));
-      if (text === scope.payload || (!scope.inputSeen && !completedReply)) return unconfirmed;
+      if (text === scope.payload || (!scope.inputSeen && !completedPlannerReply(lastPlanner))) return unconfirmed;
       return { from, to: start, turnState: "ended" };
     }
     if (row.type !== scope.input || submitted !== scope.payload) return unconfirmed;

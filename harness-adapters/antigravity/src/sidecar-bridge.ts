@@ -1,12 +1,16 @@
+import { once } from "node:events";
 import { existsSync, fstatSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { JsonRpcPeer, LineTransport, findPathExecutables, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 
-import { desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopRefused, desktopTimeout } from "./desktop-errors.js";
+import {
+  desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopRefused, desktopRequestFailed, desktopTimeout,
+} from "./desktop-errors.js";
 import { isAntigravityTurnInput, readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 import { adapterVersion } from "./adapter-version.js";
@@ -42,7 +46,7 @@ async function callConversationService<T = unknown>(
     });
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined);
-      throw unavailable("Antigravity 桌面端未能完成请求，请确认桌面端处于就绪状态后重试。", { status: response.status });
+      throw unavailable(desktopRequestFailed, { status: response.status });
     }
     return await response.json() as T;
   } catch (error) {
@@ -67,6 +71,30 @@ async function resolveAgentApi(): Promise<string> {
   const fromPath = (await findPathExecutables(["agentapi"]))[0];
   if (fromPath) return fromPath;
   return join(homedir(), ".gemini", "antigravity", "bin", "agentapi");
+}
+
+async function sendWithAgentApi(bin: string, args: string[]) {
+  const timeout = AbortSignal.timeout(25_000);
+  const signal = AbortSignal.any([lifetime.signal, timeout]);
+  const unconfirmed = () => unavailable(timeout.aborted ? desktopDeliveryTimeout : desktopDeliveryUnconfirmed);
+  let child: Awaited<ReturnType<typeof spawnOwned>>;
+  try {
+    signal.throwIfAborted();
+    child = await spawnOwned(bin, args, { env: process.env, stdio: "ignore" });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!signal.aborted && (code === "ENOENT" || code === "EACCES" || code === "ENOTDIR")) {
+      throw unavailable(desktopNotSubmitted, { code: "NOT_SENT" });
+    }
+    throw unconfirmed();
+  }
+  try {
+    if (child.exitCode === null && child.signalCode === null) await once(child, "exit", { signal });
+  } catch {
+    await stopOwned(child).catch(() => false);
+    throw unconfirmed();
+  }
+  if (child.exitCode !== 0) throw unconfirmed();
 }
 
 function bindHandlers(peer: JsonRpcPeer): void {
@@ -108,9 +136,7 @@ function bindHandlers(peer: JsonRpcPeer): void {
     if (typeof p.title === "string" && p.title.trim()) args.push(`--title=${p.title.trim()}`);
     args.push("--", conversationId, text);
     const bin = await resolveAgentApi();
-    const res = await runProcess(bin, args, { env: process.env, timeoutMs: 25_000, signal: lifetime.signal });
-    if (res.timedOut) throw unavailable(desktopDeliveryTimeout);
-    if (res.code !== 0) throw unavailable(desktopDeliveryUnconfirmed);
+    await sendWithAgentApi(bin, args);
     return { submitted: true };
   });
 

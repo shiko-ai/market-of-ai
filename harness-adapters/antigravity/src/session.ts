@@ -6,6 +6,7 @@ import {
   HARNESS_STEER_REASONS,
   conflict,
   invalidArgument,
+  isVortexError,
   unavailable,
   type HarnessHistoryOptions,
   type HarnessHistoryResult,
@@ -22,11 +23,12 @@ import {
 import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import {
-  desktopDeliveryInterrupted, desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopDeliveryInterrupted, desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected,
+  desktopNotConnected, desktopNotSubmitted, desktopTimeout,
 } from "./desktop-errors.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
-  extractAntigravityMetrics, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
+  extractAntigravityMetrics, hasCompletedTranscriptReply, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
   readTranscriptHistory, transcriptFile, type AntigravityTurnInput, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
 
@@ -97,6 +99,17 @@ export class AntigravityDesktopSession implements HarnessSession {
     return conv?.state?.runState;
   }
 
+  private async observeRunState(conversationId: string) {
+    try {
+      return { state: await this.runState(conversationId) };
+    } catch (error) {
+      const disconnected = !this.host.connected;
+      const reason = disconnected || (isVortexError(error) && error.message === desktopDisconnected)
+        ? desktopDisconnected : desktopTimeout;
+      return { disconnected, reason };
+    }
+  }
+
   private async transcriptCursor(conversationId: string): Promise<TranscriptCursor> {
     const result = await this.host.callBridge<{ content?: string; size?: number; full?: boolean }>("conversation.transcript", {
       conversationId,
@@ -162,16 +175,12 @@ export class AntigravityDesktopSession implements HarnessSession {
     if (this.closed) return { state: "exited", nativeSessionId, ...metrics };
     if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: desktopDisconnected, ...metrics };
     if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId, ...metrics };
-    try {
-      const state = await this.runState(nativeSessionId);
-      if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING") return { state: "running", nativeSessionId, ...metrics };
-      if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
-      return { state: "unknown", nativeSessionId, reason: "Unrecognized Antigravity runState.", ...metrics };
-    } catch {
-      if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: desktopDisconnected, ...metrics };
-      if (this.activeTurn) return { state: "running", nativeSessionId, ...metrics };
-      return { state: "unknown", nativeSessionId, reason: "Failed to query Antigravity conversation state.", ...metrics };
+    const { state, disconnected, reason } = await this.observeRunState(nativeSessionId);
+    if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (reason && !disconnected && this.activeTurn)) {
+      return { state: "running", nativeSessionId, ...metrics };
     }
+    if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
+    return { state: "unknown", nativeSessionId, reason: reason ?? desktopTimeout, ...metrics };
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
@@ -286,7 +295,8 @@ export class AntigravityDesktopSession implements HarnessSession {
         options.signal?.throwIfAborted();
         await delay(this.pollIntervalMs);
         if (this.closed) break;
-        const rs = await this.runState(conversationId);
+        const { state: rs, disconnected } = await this.observeRunState(conversationId);
+        if (disconnected) throw unavailable(desktopDisconnected);
         const live = await this.readTranscript(conversationId, streamOffset, cursor, { scope: { input, payload, inputSeen } }).catch(() => undefined);
         if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted);
         if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed);
@@ -310,8 +320,8 @@ export class AntigravityDesktopSession implements HarnessSession {
           confirmBy = Date.now() + 15_000;
           if (!reachedNextInput) continue;
         }
-        if (rs === "RUN_STATE_IDLE" || reachedNextInput) {
-          idleSince ??= Date.now();
+        if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
+        if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
           const appended = await this.readTranscript(conversationId, beforeOffset, cursor, {
             scope: { input, payload, inputSeen: false },
           }).catch(() => undefined);
@@ -323,7 +333,10 @@ export class AntigravityDesktopSession implements HarnessSession {
             stream(responses, appended.truncated);
             latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
             if (reachedNextInput && !latestReply) throw unavailable(desktopDeliveryInterrupted);
-            if (latestReply || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500)) {
+            const confirmedWhileIdle = rs === "RUN_STATE_IDLE" && idleSince !== undefined &&
+              (latestReply || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500));
+            const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
+            if (confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
               confirmed = true;
               break;
@@ -332,7 +345,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (reachedNextInput || Date.now() >= confirmBy) break;
       }
-      if (this.closed) throw unavailable(desktopDisconnected);
+      if (this.closed || (!confirmed && !this.host.connected)) throw unavailable(desktopDisconnected);
       if (!confirmed) throw unavailable(reachedNextInput ? desktopDeliveryInterrupted : desktopDeliveryTimeout);
 
       const evidence = sawCancelling || reachedNextInput ? undefined : await this.host.callBridge<

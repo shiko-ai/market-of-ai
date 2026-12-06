@@ -21,10 +21,17 @@ import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, writeJsonAtomic } f
 import { asRecord, HOST_MCP_NAMES, type HostMcpName, type StdioMcpProxy } from "./mcp-proxy.js";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { adapterVersion } from "./adapter-version.js";
-import { desktopDisconnected, desktopNotConnected, desktopTimeout } from "./desktop-errors.js";
+import {
+  desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopRefused, desktopRequestFailed, desktopTimeout,
+} from "./desktop-errors.js";
 
 const SIDECAR_ID = "shiko-antigravity-bridge";
 const LIST_CHANGED = JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\n";
+const bridgeMessages = new Set([
+  desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
+  desktopRefused, desktopRequestFailed, desktopTimeout,
+]);
 type SyncResult = HostMcpSyncResult & { connectedAdapterVersion?: string };
 
 async function readOptionalJsonObject(filePath: string): Promise<Record<string, unknown>> {
@@ -382,18 +389,29 @@ export class AntigravityBridgeHost {
 
   async callBridge<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<T> {
     const peer = this.bridgePeer;
+    const sending = method === "conversation.create" || method === "conversation.send";
     if (!peer || peer.isClosed) {
-      const sending = method === "conversation.create" || method === "conversation.send";
       throw unavailable(desktopNotConnected, sending ? { code: "NOT_SENT" } : undefined);
     }
     try {
       return await peer.call<T>(method, params, timeoutMs);
     } catch (error) {
-      if (isVortexError(error) && error.code === "TIMEOUT") throw timeoutError(desktopTimeout, error.details);
-      if (peer.isClosed && isVortexError(error) && error.code === "UNAVAILABLE" && !error.details) {
-        throw unavailable(desktopDisconnected);
-      }
-      throw error;
+      const failure = isVortexError(error) ? error : undefined;
+      if (failure?.code === "TIMEOUT") throw timeoutError(desktopTimeout);
+      const message = failure?.code === "UNAVAILABLE" && bridgeMessages.has(failure.message) ? failure.message : undefined;
+      // Older sidecars included the HTTP status in the error prefix before the response body.
+      const oldStatus = /^ConversationService\/(?:CreateConversation|GetConversation) failed \(HTTP ([1-5]\d{2})\)/.exec(failure?.message ?? "");
+      const status = failure?.details?.status ?? Number(oldStatus?.[1]);
+      const hasStatus = typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599;
+      if (!message && !hasStatus && peer.isClosed) throw unavailable(desktopDisconnected);
+      const code = failure?.details?.code;
+      const notSent = sending && code === "NOT_SENT" &&
+        (message === desktopNotConnected || message === desktopNotSubmitted || message === desktopRefused);
+      const details = {
+        ...(hasStatus && { status }),
+        ...(notSent ? { code: "NOT_SENT" } : message === desktopRefused && code === "ECONNREFUSED" ? { code } : {}),
+      };
+      throw unavailable(message ?? desktopRequestFailed, Object.keys(details).length ? details : undefined);
     }
   }
 
