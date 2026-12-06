@@ -173,7 +173,9 @@ export class WeChatService {
           const login = this.sessions.current;
           if (!login || this.polling.sessionExpired || this.pendingStops) throw failedPrecondition("请先扫码登录微信。");
           const contextToken = this.sessions.contextToken(externalChatId);
-          if (!contextToken) throw failedPrecondition("请先从微信私聊发一条消息激活回推上下文。");
+          if (!contextToken) throw failedPrecondition("请先在微信私聊发一条消息激活回推上下文。", {
+            code: "WECHAT_CONTEXT_MISSING", deliveryUncertain: false,
+          });
           if (!this.isAllowed(externalChatId) || (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(externalChatId)))) {
             throw failedPrecondition("发送需要已授权的微信私聊路由。");
           }

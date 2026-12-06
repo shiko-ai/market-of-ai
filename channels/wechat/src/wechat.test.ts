@@ -183,7 +183,12 @@ test("temporary bridge failure retains the cursor and delivery preserves Unicode
   await f.login();
   const input = { externalChatId: OWNER, text: `${"a".repeat(1999)}😀结束`, replyToExternalId: "x".repeat(140) + "\u0001" };
   const deliver = () => f.rpc<ChannelDeliverResponse>("channel.deliver", input, MAIN);
-  await assert.rejects(deliver(), { code: "FAILED_PRECONDITION", message: /激活/ });
+  await assert.rejects(deliver(), {
+    code: "FAILED_PRECONDITION",
+    details: { code: "WECHAT_CONTEXT_MISSING", deliveryUncertain: false },
+    message: /请先在微信私聊发一条消息/,
+  });
+  assert.equal(f.sent.length, 0);
   await assert.rejects(f.rpc("channel.sendTest", { externalChatId: OWNER }), { code: "FAILED_PRECONDITION" });
   await f.feed({ getUpdatesBuf: "after", messages: ["seen", "duplicate", "missing", "offline"].map((id) => message(id, "hello")) });
   assert.deepEqual(f.calls, ["seen", "duplicate", "missing", "offline"]);
