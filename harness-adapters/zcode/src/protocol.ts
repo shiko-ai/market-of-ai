@@ -148,9 +148,11 @@ export async function connectZcodeAppServer(plan: HarnessLaunchPlan, timeoutMs: 
   const client = new ZcodeProtocolClient(child, timeoutMs);
   try {
     await client.call("runtime/capabilities", {}, timeoutMs);
-    return client;
   } catch (error) {
-    await client.stop();
-    throw error;
+    if (!String(error).includes("Method not found")) {
+      await client.stop();
+      throw error;
+    }
   }
+  return client;
 }

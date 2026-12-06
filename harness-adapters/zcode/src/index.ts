@@ -23,7 +23,8 @@ import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@v
 import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
-import { prepareZcodeMcp } from "./mcp.js";
+import { zcodeProtocolMcpServers } from "./mcp.js";
+import { prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
 import { ZcodeSession } from "./session.js";
 import { mapZcodeMessages } from "./transcript.js";
 import {
@@ -55,7 +56,7 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: [],
+  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
   appBundleEntries: [ZCODE_APP_ENTRY_REL],
 });
 
@@ -158,7 +159,7 @@ export class ZcodeAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const cwd = resolve(options.cwd);
-    const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--cwd", cwd]);
+    const { command, args } = zcodeCommandAndArgs(options.entryPath, ["app-server", "--stdio"]);
     const env = zcodeEnv(options.entryPath, environment);
     if (env.HOME !== homedir()) await prepareZcodeProfile(env.ZCODE_STORAGE_DIR);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
@@ -167,21 +168,22 @@ export class ZcodeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const mcp = await prepareZcodeMcp(plan.env.ZCODE_STORAGE_DIR, options.mcpServers, plan.env);
-    let client;
-    try {
-      client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000);
-    } catch (error) {
-      await mcp.cleanup();
+    await seedZcodeCliConfig(plan.env.ZCODE_STORAGE_DIR, [plan.env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode")]);
+    const gateway = options.modelEndpoint
+      ? await prepareZcodeGatewayConfig(plan.env.ZCODE_STORAGE_DIR, options.modelEndpoint, options.model, options)
+      : undefined;
+    const client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000).catch(async (error) => {
+      await gateway?.restore();
       throw error;
-    }
+    });
     try {
       const workspace = { workspacePath: plan.cwd, workspaceKey: plan.cwd };
+      const mcpServers = zcodeProtocolMcpServers(options.mcpServers);
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
       const res = asRecord(
         resume
-          ? await client.call("session/resume", { sessionId: options.nativeSessionId!.trim(), workspace })
-          : await client.call("session/create", { workspace, mode: "yolo" }),
+          ? await client.call("session/resume", { sessionId: options.nativeSessionId!.trim(), workspace, ...(mcpServers.length && { mcpServers }) })
+          : await client.call("session/create", { workspace, mode: "yolo", ...(mcpServers.length && { mcpServers }) }),
       );
       const sessionObj = asRecord(res?.session);
       const nativeSessionId = resume
@@ -194,10 +196,10 @@ export class ZcodeAdapter implements HarnessAdapter {
         sessionId: nativeSessionId,
         deliveryKind: "desktop-continuous",
       });
-      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), mcp.cleanup);
+      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), gateway?.restore);
     } catch (error) {
       await client.stop();
-      await mcp.cleanup();
+      await gateway?.restore();
       throw error;
     }
   }

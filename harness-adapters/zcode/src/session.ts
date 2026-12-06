@@ -49,14 +49,14 @@ export class ZcodeSession implements HarnessSession {
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private activeTurn?: ActiveTurn;
   private closing?: Promise<void>;
-  private cleanupOnce?: Promise<void>;
+  private restoreOnce?: Promise<void>;
   private lastMetrics?: HarnessSessionMetrics;
 
   constructor(
     private readonly client: ZcodeProtocolClient,
     readonly nativeSessionId: string,
     private readonly modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } },
-    private readonly cleanup?: () => Promise<void>,
+    private readonly restore?: () => Promise<void>,
   ) {
     client.onNotification((method, params) => {
       const turn = this.activeTurn;
@@ -70,7 +70,7 @@ export class ZcodeSession implements HarnessSession {
     });
     client.onClose((error) => {
       if (this.activeTurn) this.finishTurn(this.activeTurn, { error: error?.message ?? "ZCode app-server disconnected." });
-      void this.runCleanup();
+      void this.runRestore();
       this.emit({ type: "session-closed", reason: this.closing ? undefined : error?.message ?? "ZCode disconnected." });
       this.listeners.clear();
     });
@@ -311,8 +311,8 @@ export class ZcodeSession implements HarnessSession {
     return () => { this.listeners.delete(listener); };
   }
 
-  private runCleanup() {
-    return this.cleanupOnce ??= this.cleanup?.().catch(() => undefined) ?? Promise.resolve();
+  private runRestore() {
+    return this.restoreOnce ??= this.restore?.().catch(() => undefined) ?? Promise.resolve();
   }
 
   close() {
@@ -322,7 +322,7 @@ export class ZcodeSession implements HarnessSession {
       } catch {}
       finally {
         await this.client.stop();
-        await this.runCleanup();
+        await this.runRestore();
       }
     })();
   }
