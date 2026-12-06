@@ -82,6 +82,33 @@ export async function listProcesses(): Promise<string[]> {
   return result.stdout.split(",").map((name) => name.trim()).filter(Boolean);
 }
 
+
+function windowsScript() {
+  return `
+on run argv
+  set appName to item 1 of argv
+  tell application "System Events"
+    if not (exists process appName) then return ""
+    tell process appName
+      set out to ""
+      repeat with w in windows
+        set out to out & (name of w) & linefeed
+      end repeat
+      return out
+    end tell
+  end tell
+end run`;
+}
+
+export async function listDesktopWindows(processNames: string[]): Promise<string[]> {
+  for (const name of processNames) {
+    const result = await runScript(windowsScript(), [name]).catch(() => "");
+    if (!result) continue;
+    return result.split("\n").map((value) => value.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 export async function focusDesktopWindow(processNames: string[], title: string): Promise<string | null> {
   for (const name of processNames) {
     const result = await runScript(applyScript(), [name, title]);

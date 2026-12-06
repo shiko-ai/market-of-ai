@@ -14,6 +14,7 @@ export const profile: DesktopAppProfile = {
   appNames: ["TraeWork"],
   nativeDir: "~/Library/Application Support/TraeWork",
   submitKey: "return",
+  allowSingleWindowFallback: true,
 };
 
 export const adapterPlugin: PluginModule = {

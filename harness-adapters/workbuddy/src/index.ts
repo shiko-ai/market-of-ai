@@ -14,6 +14,7 @@ export const profile: DesktopAppProfile = {
   appNames: ["WorkBuddy"],
   nativeDir: "~/Library/Application Support/WorkBuddy",
   submitKey: "return",
+  allowSingleWindowFallback: true,
 };
 
 export const adapterPlugin: PluginModule = {

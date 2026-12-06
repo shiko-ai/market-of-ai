@@ -12,7 +12,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  dispatchDesktopPrompt, focusDesktopWindow, listProcesses, openDesktopApp, quitDesktopApp,
+  dispatchDesktopPrompt, focusDesktopWindow, listDesktopWindows, listProcesses, openDesktopApp, quitDesktopApp,
 } from "./macos.js";
 
 export interface DesktopAppProfile {
@@ -26,6 +26,8 @@ export interface DesktopAppProfile {
   appNames: string[];
   nativeDir: string;
   submitKey?: "return" | "cmd-enter";
+  /** Use the only open window when the requested title does not match. */
+  allowSingleWindowFallback?: boolean;
   description?: string;
 }
 
@@ -195,13 +197,17 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     await this.ensureRunning();
     const requested = options.action === "resume" ? options.nativeSessionId?.trim() : options.title?.trim();
     const title = requested || "";
-    const window = await focusDesktopWindow(this.profile.processNames, title);
+    let window = await focusDesktopWindow(this.profile.processNames, title);
+    if (!window && this.profile.allowSingleWindowFallback) {
+      const windows = await listDesktopWindows(this.profile.processNames);
+      if (windows.length === 1) window = await focusDesktopWindow(this.profile.processNames, windows[0]);
+    }
     if (!window) {
       throw failedPrecondition(title
         ? `Could not find the ${this.displayName} window matching "${title}".`
         : `Could not find an open ${this.displayName} window.`, { code: "DESKTOP_WINDOW_NOT_FOUND" });
     }
-    return new DesktopSession(this.profile, title, window, options);
+    return new DesktopSession(this.profile, window, window, options);
   }
 
   async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
