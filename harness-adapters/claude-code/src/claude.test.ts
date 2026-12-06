@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { HarnessInstallation } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
+import { discoverClaudeExecutables } from "./location.js";
 import { buildClaudeEnv, prepareSessionArtifacts } from "./artifacts.js";
 import { claudeContextWindow, extractClaudeModelWindows, extractClaudeUsage, preserveClaudeHistory, restoreClaudeHistory } from "./transcript.js";
 
@@ -17,6 +18,19 @@ async function temporary(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("Claude discovery keeps a stable entry before distinct versioned installations", { skip: process.platform === "win32" }, async t => {
+  const root = await temporary(t), latest = join(root, "2.1.30"), older = join(root, "2.1.20"), bin = join(root, "bin");
+  await Promise.all([latest, older, bin].map(path => mkdir(path)));
+  await Promise.all([latest, older].map(path => writeFile(join(path, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })));
+  const stable = join(bin, "claude");
+  await symlink(join(latest, "claude"), stable);
+  const previous = process.env.PATH;
+  t.after(() => { if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous; });
+  process.env.PATH = [latest, older, bin].join(":");
+  const found = (await discoverClaudeExecutables()).filter(path => path.startsWith(root + "/"));
+  assert.deepEqual(found, [stable, join(older, "claude")]);
+});
 
 test("Claude managed accounts keep MCP files in private system temp and keep CLI temp per identity", async t => {
   const root = await temporary(t), adapter = new ClaudeCodeAdapter();

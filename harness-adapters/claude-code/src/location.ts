@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { claudeConfigDir } from "./native.js";
-import { isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import {
   invalidArgument,
   type HarnessLocation,
@@ -31,6 +31,7 @@ function compareSemverDesc(a: string, b: string): number {
 export async function discoverClaudeExecutables(): Promise<string[]> {
   const home = homedir();
   const candidates: string[] = [
+    ...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => resolve(dir, "claude")),
     ...(await findPathExecutables(["claude"])),
     join(home, ".local", "bin", "claude"),
     join(home, ".claude", "local", "claude"),
@@ -51,6 +52,8 @@ export async function discoverClaudeExecutables(): Promise<string[]> {
     }
   }
 
+  const versioned = (path: string) => /(?:^|[\\/])v?\d+\.\d+\.\d+(?:[-+][^\\/]+)?(?:[\\/]|$)/.test(path);
+  candidates.sort((a, b) => Number(versioned(a)) - Number(versioned(b)));
   const seen = new Set<string>();
   const unique: string[] = [];
   for (const candidate of candidates) {

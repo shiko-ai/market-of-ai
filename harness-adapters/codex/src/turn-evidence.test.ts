@@ -30,3 +30,23 @@ test("Codex proves one turn's token rollup and call pairs from its native thread
   await store(19);
   assert.deepEqual(await codexTurnEvidence(home, path, "thread", "turn"), {});
 });
+import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
+
+test("Codex separates agent messages without splitting chunks or repeating completed items", () => {
+  const pending: PendingTurn = { messageId: "message", turnId: "turn", turnIdReady: Promise.resolve("turn"),
+    text: "", stepStartedAt: 0, resolve() {}, reject() {}, resolveTurnId() {} };
+  const output: string[] = [];
+  const emit = (event: HarnessTurnEvent) => { if (event.type === "text-delta") output.push(event.delta); };
+  const send = (method: string, params: Record<string, unknown>) =>
+    handleTurnNotification(method, params, "thread", pending, emit, () => {}, async () => {});
+  send("agentMessage/delta", { delta: "Fi" });
+  send("item/agentMessage/delta", { itemId: "one", delta: "rst" });
+  send("item/completed", { item: { type: "agentMessage", id: "one", text: "First" } });
+  send("item/agentMessage/delta", { itemId: "two", delta: "Sec" });
+  send("item/agentMessage/delta", { itemId: "two", delta: "ond" });
+  send("item/completed", { item: { type: "agentMessage", id: "two", text: "Second" } });
+  send("item/completed", { item: { type: "agentMessage", id: "three", text: "\n\nThird" } });
+  assert.equal(pending.text, "First\n\nSecond\n\nThird");
+  assert.equal(output.join(""), pending.text);
+});

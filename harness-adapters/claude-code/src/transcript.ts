@@ -298,6 +298,8 @@ class ClaudeTurnEvidence {
 }
 
 export class ClaudeTurnStream {
+  private streamedText = "";
+  private nextTextBlock = false;
   private partial = { text: "", reasoning: "" };
   private readonly toolNames = new Map<string, string>();
   private evidence = new ClaudeTurnEvidence();
@@ -316,6 +318,8 @@ export class ClaudeTurnStream {
   }
 
   reset(): void {
+    this.streamedText = "";
+    this.nextTextBlock = false;
     this.partial = { text: "", reasoning: "" };
     this.toolNames.clear();
     this.evidence = new ClaudeTurnEvidence();
@@ -342,6 +346,7 @@ export class ClaudeTurnStream {
       const event = asRecord(msg.event);
       const delta = asRecord(event?.delta);
       if (event?.type === "message_start") {
+        this.nextTextBlock = true;
         this.partial = { text: "", reasoning: "" };
         this.stepFirstDeltaAt = undefined;
         this.stepLastDeltaAt = undefined;
@@ -362,6 +367,7 @@ export class ClaudeTurnStream {
       }
       if (event?.type === "content_block_start") {
         const block = asRecord(event.content_block);
+        if (block?.type === "text") this.nextTextBlock = true;
         for (const part of extractParts([block])) {
           if (part.type === "tool") {
             if (part.callId) this.toolNames.set(part.callId, part.name);
@@ -414,8 +420,8 @@ export class ClaudeTurnStream {
         });
       }
       for (const part of extractParts(body?.content)) {
-        if (part.type === "text") {
-          target.text = target.text ? `${target.text}\n${part.text}` : part.text;
+        if (part.type === "text" && part.text) {
+          target.text += this.paragraph(target.text, part.text);
           this.completeDelta(messageId, "text", part.text);
         } else if (part.type === "reasoning") {
           this.completeDelta(messageId, "reasoning", part.text);
@@ -434,13 +440,26 @@ export class ClaudeTurnStream {
     }
   }
 
+  private paragraph(previous: string, next: string) {
+    const lines = (previous.match(/\n+$/)?.[0].length ?? 0) + (next.match(/^\n+/)?.[0].length ?? 0);
+    return (previous ? "\n".repeat(Math.max(0, 2 - lines)) : "") + next;
+  }
+
+  private textDelta(messageId: string, delta: string, boundary: boolean) {
+    const text = boundary ? this.paragraph(this.streamedText, delta) : delta;
+    this.nextTextBlock = false;
+    this.streamedText += text;
+    this.emit({ type: "text-delta", messageId, delta: text });
+  }
+
   private streamDelta(messageId: string, kind: "text" | "reasoning", delta: string) {
     this.partial[kind] += delta;
     if (delta) {
       const now = Date.now();
       if (this.stepFirstDeltaAt === undefined) this.stepFirstDeltaAt = now;
       this.stepLastDeltaAt = now;
-      this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId, delta });
+      if (kind === "text") this.textDelta(messageId, delta, this.nextTextBlock);
+      else this.emit({ type: "reasoning-delta", messageId, delta });
     }
   }
   private completeDelta(messageId: string, kind: "text" | "reasoning", text: string) {
@@ -451,7 +470,9 @@ export class ClaudeTurnStream {
     }
     this.partial[kind] = "";
     const delta = text.startsWith(streamed) ? text.slice(streamed.length) : text;
-    if (delta) this.emit({ type: kind === "text" ? "text-delta" : "reasoning-delta", messageId, delta });
+    if (!delta) return;
+    if (kind === "text") this.textDelta(messageId, delta, !streamed);
+    else this.emit({ type: "reasoning-delta", messageId, delta });
   }
 }
 

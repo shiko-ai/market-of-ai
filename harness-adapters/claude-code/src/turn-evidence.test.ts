@@ -2,6 +2,22 @@ import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { ClaudeTurnStream } from "./transcript.js";
 
+test("Claude preserves whole paragraphs in streamed and completed turn text", () => {
+  const output: string[] = [], target = { text: "" };
+  const stream = new ClaudeTurnStream(event => { if (event.type === "text-delta") output.push(event.delta); });
+  const feed = (event: Record<string, unknown>) => stream.consume({ type: "stream_event", event }, "turn", target);
+  const part = (text: string) => ({ type: "text", text });
+  feed({ type: "message_start", message: { id: "one" } });
+  for (const chunks of [["Fi", "rst"], ["\nSec", "ond"]]) {
+    feed({ type: "content_block_start", content_block: part("") });
+    for (const text of chunks) feed({ type: "content_block_delta", delta: { type: "text_delta", text } });
+  }
+  stream.consume({ type: "assistant", message: { id: "one", content: [part("First"), part("\nSecond")] } }, "turn", target);
+  stream.consume({ type: "assistant", message: { id: "two", content: [part("Third")] } }, "turn", target);
+  assert.equal(target.text, "First\n\nSecond\n\nThird");
+  assert.equal(output.join(""), target.text);
+});
+
 test("Claude verifies cumulative native deltas by message ID and reports only paired tools", () => {
   const stream = new ClaudeTurnStream(() => {});
   const feed = (frame: Record<string, unknown>) => stream.consume(frame, "turn", { text: "" });

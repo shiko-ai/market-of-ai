@@ -11,6 +11,8 @@ export interface PendingTurn {
   turnIdReady: Promise<string | null>;
   resolveTurnId: (turnId: string | null) => void;
   text: string;
+  agentItemId?: string;
+  agentItemText?: string;
   error?: string;
   resolve: (result: HarnessTurnResult) => void;
   reject: (error: Error) => void;
@@ -22,6 +24,22 @@ export interface PendingTurn {
   stepLastDeltaAt?: number;
   turnHasSpeed?: boolean;
   prevMetrics?: HarnessSessionMetrics;
+}
+
+function appendAgentText(pending: PendingTurn, delta: string, itemId: string | undefined, emit: (event: HarnessTurnEvent) => void) {
+  if (!delta) {
+    pending.agentItemId ??= itemId;
+    return;
+  }
+  const boundary = itemId && pending.agentItemId && itemId !== pending.agentItemId;
+  if (boundary) pending.agentItemText = "";
+  const previous = pending.text;
+  const missingBreaks = 2 - ((previous.match(/\n+$/)?.[0].length ?? 0) + (delta.match(/^\n+/)?.[0].length ?? 0));
+  const output = boundary && previous && missingBreaks > 0 ? "\n".repeat(missingBreaks) + delta : delta;
+  pending.agentItemId = itemId ?? pending.agentItemId;
+  pending.agentItemText = (pending.agentItemText ?? "") + delta;
+  pending.text += output;
+  emit({ type: "text-delta", messageId: pending.messageId, delta: output });
 }
 
 export function handleTurnNotification(
@@ -83,8 +101,7 @@ export function handleTurnNotification(
       const now = Date.now();
       if (pending.stepFirstDeltaAt === undefined) pending.stepFirstDeltaAt = now;
       pending.stepLastDeltaAt = now;
-      pending.text += delta;
-      emit({ type: "text-delta", messageId: pending.messageId, delta });
+      appendAgentText(pending, delta, asString(params.itemId) ?? undefined, emit);
     }
     return;
   }
@@ -112,7 +129,9 @@ export function handleTurnNotification(
         status: toolStatus });
     }
     if (method === "item/completed" && item?.type === "agentMessage" && typeof item.text === "string" && pending) {
-      if (!pending.text) pending.text = item.text;
+      const id = asString(item.id) ?? undefined;
+      const streamed = id === pending.agentItemId || !pending.agentItemId ? pending.agentItemText ?? "" : "";
+      if (item.text.startsWith(streamed)) appendAgentText(pending, item.text.slice(streamed.length), id, emit);
     }
     if (method === "item/completed" && item?.type === "exitedReviewMode" && typeof item.review === "string" && pending) {
       if (!pending.text) pending.text = item.review;
