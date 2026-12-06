@@ -624,6 +624,96 @@
         "CLI",
         "桌面端"
       ]
+    },
+    {
+      "id": "vortex.adapter.grok-cli",
+      "path": "harness-adapters/grok-cli/plugin.json",
+      "name": "Grok Build 适配器",
+      "description": "AI的密径 · AI Passage — xAI Grok Build CLI ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Grok",
+        "xAI",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.qoder",
+      "path": "harness-adapters/qoder/plugin.json",
+      "name": "Qoder CLI 适配器",
+      "description": "AI的密径 · AI Passage — Qoder CLI ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Qoder",
+        "阿里",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.qoder-cn",
+      "path": "harness-adapters/qoder-cn/plugin.json",
+      "name": "Qoder CLI CN 适配器",
+      "description": "AI的密径 · AI Passage — Qoder CLI CN ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Qoder",
+        "中国版",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.minimax-code",
+      "path": "harness-adapters/minimax-code/plugin.json",
+      "name": "MiniMax Code 适配器",
+      "description": "AI的密径 · AI Passage — MiniMax Code CLI ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "MiniMax",
+        "MCode",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.codebuddy-cn",
+      "path": "harness-adapters/codebuddy-cn/plugin.json",
+      "name": "CodeBuddy Code CN 适配器",
+      "description": "AI的密径 · AI Passage — Tencent CodeBuddy Code CN CLI ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "CodeBuddy",
+        "中国版",
+        "ACP"
+      ]
+    },
+    {
+      "id": "vortex.adapter.trae-cn",
+      "path": "harness-adapters/trae-cn/plugin.json",
+      "name": "Trae CN 适配器",
+      "description": "AI的密径 · AI Passage — ByteDance Trae CN CLI ACP harness adapter plugin.",
+      "categories": [
+        "Harness 适配器",
+        "研发"
+      ],
+      "tags": [
+        "Trae",
+        "中国版",
+        "ACP"
+      ]
     }
   ],
   "providerPresets": [

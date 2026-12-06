@@ -1,0 +1,58 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.codebuddy-cn",
+  "name": "CodeBuddy Code CN Adapter",
+  "version": "0.1.3",
+  "description": "Harness adapter plugin for Tencent CodeBuddy Code CN CLI via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "targetId": "codebuddy-cn-cli",
+    "displayName": "CodeBuddy Code CN",
+    "kind": "cli",
+    "capabilities": {
+      "workspaceSandboxLaunch": true,
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": false,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    },
+    "cliVersionRange": ">=2.188.0",
+    "loginSharing": "link"
+  }
+}

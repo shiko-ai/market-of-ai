@@ -250,6 +250,28 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  harness-adapters/codebuddy-cn:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   harness-adapters/codex:
     dependencies:
       '@vortex-of-ai/ai-law-contracts':
@@ -294,6 +316,22 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  harness-adapters/grok-cli:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   harness-adapters/kimi:
     dependencies:
       '@vortex-of-ai/ai-law-contracts':
@@ -316,6 +354,22 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  harness-adapters/minimax-code:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   harness-adapters/opencode:
     dependencies:
       '@vortex-of-ai/ai-law-contracts':
@@ -334,6 +388,38 @@ importers:
       tar:
         specifier: ^7.5.24
         version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  harness-adapters/qoder:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  harness-adapters/qoder-cn:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -361,6 +447,28 @@ importers:
         version: 5.9.3
 
   harness-adapters/trae:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  harness-adapters/trae-cn:
     dependencies:
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../vortex-of-ai/packages/ai-law-contracts
