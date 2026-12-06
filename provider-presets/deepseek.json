@@ -18,7 +18,7 @@
   "defaultAuthMode": "api-key",
   "capabilities": {
     "listModels": true,
-    "queryQuota": false,
+    "queryQuota": true,
     "classifyError": true
   },
   "egress": {

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -11,7 +11,6 @@ const { values: { write } } = parseArgs({ options: { write: { type: "boolean" } 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const indexFile = join(root, "catalog/index.json");
 const index = JSON.parse(await readFile(indexFile, "utf8"));
-const next = { ...index, officialCategories: OFFICIAL_MARKET_CATEGORIES };
 const allowed = new Set(OFFICIAL_MARKET_CATEGORIES);
 
 function validateCategories(entry) {
@@ -24,6 +23,23 @@ if (index.specVersion !== "1") throw new Error("Unsupported market catalog versi
 for (const slot of ["channels", "harnessAdapters"]) {
   for (const entry of index[slot] ?? []) validateCategories(entry);
 }
+const presetDir = join(root, "provider-presets");
+const presetIds = new Set((index.providerPresets ?? []).map((entry) => entry.id));
+for (const name of await readdir(presetDir)) {
+  if (!name.endsWith(".json")) continue;
+  const path = "provider-presets/" + name;
+  const raw = JSON.parse(await readFile(join(presetDir, name), "utf8"));
+  const id = raw.id ?? name.slice(0, -".json".length);
+  if (presetIds.has(id)) continue;
+  if (!isValidShikoId(id)) throw new Error("Invalid provider preset ID: " + path);
+  validateCategories(raw);
+  index.providerPresets = [...(index.providerPresets ?? []), {
+    id, path, name: raw.name ?? id, description: raw.description ?? "",
+    categories: raw.categories ?? [], tags: raw.tags ?? [], version: raw.version ?? "1.0.0",
+  }];
+  presetIds.add(id);
+}
+const next = { ...index, officialCategories: OFFICIAL_MARKET_CATEGORIES };
 for (const kind of MARKET_RESOURCE_KINDS) {
   const { slot, dir } = MARKET_CATALOG_LAYOUT[kind];
   const seen = new Set();

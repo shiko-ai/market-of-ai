@@ -1,0 +1,35 @@
+{
+  "specVersion": "1",
+  "id": "siliconflow",
+  "name": "SiliconFlow（硅基流动）",
+  "description": "SiliconFlow 官方 OpenAI 兼容接口预设，支持模型列表刷新。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "SiliconFlow",
+    "硅基流动",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.siliconflow.cn/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "siliconflow",
+    "label": "SiliconFlow（硅基流动）",
+    "domains": [
+      "api.siliconflow.cn",
+      "api.siliconflow.com",
+      "cloud.siliconflow.cn"
+    ]
+  },
+  "adapter": "siliconflow"
+}

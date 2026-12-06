@@ -1,0 +1,36 @@
+{
+  "specVersion": "1",
+  "id": "opencode-go",
+  "name": "OpenCode Go",
+  "description": "OpenCode Go 订阅网关预设，支持模型列表刷新。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "OpenCode",
+    "OpenCode Go",
+    "订阅"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://opencode.ai/inference/go/openai/v1",
+  "defaultAuthMode": "api-key",
+  "defaultHeaders": {
+    "x-opencode-session": ""
+  },
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "opencode-go",
+    "label": "OpenCode Go",
+    "domains": [
+      "opencode.ai"
+    ]
+  },
+  "adapter": "opencode-go"
+}

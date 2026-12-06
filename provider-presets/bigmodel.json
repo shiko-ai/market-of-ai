@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "bigmodel",
+  "name": "智谱 · BigModel",
+  "description": "智谱 BigModel OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "智谱",
+    "GLM",
+    "BigModel"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://open.bigmodel.cn/api/paas/v4",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "bigmodel",
+    "label": "智谱 BigModel",
+    "domains": [
+      "open.bigmodel.cn"
+    ]
+  },
+  "adapter": "bigmodel"
+}

@@ -1,0 +1,18 @@
+{
+  "specVersion": "1",
+  "id": "nvidia-nim",
+  "name": "NVIDIA NIM",
+  "description": "NVIDIA NIM OpenAI 兼容接口预设。",
+  "categories": ["模型网关", "研发"],
+  "tags": ["NVIDIA", "NIM", "官方API"],
+  "supportedProtocols": ["openai-chat"],
+  "defaultUpstreamUrl": "https://integrate.api.nvidia.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": { "listModels": true, "queryQuota": false, "classifyError": true },
+  "egress": {
+    "categoryId": "nvidia-nim",
+    "label": "NVIDIA NIM",
+    "domains": ["integrate.api.nvidia.com"]
+  },
+  "adapter": "generic-openai"
+}

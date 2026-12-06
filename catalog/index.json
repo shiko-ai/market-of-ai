@@ -725,7 +725,7 @@
         "官方API"
       ],
       "version": "1.0.0",
-      "fingerprint": "74a71165d023100e1776538709b14ca4a9dfe9fb31abcdfa868caafe684b59df"
+      "fingerprint": "f3e480b6e28261ee50fabd306a9ab9217a550d663fbc66e13f5719f5795638ad"
     },
     {
       "id": "google-gemini",
@@ -743,6 +743,392 @@
       ],
       "version": "1.0.0",
       "fingerprint": "7dfd689fcde6adda271bce7b1b652b922eda1b33a47368f6c629aee71ff29a37"
+    },
+    {
+      "id": "baichuan",
+      "path": "provider-presets/baichuan.json",
+      "name": "百川智能",
+      "description": "百川智能 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "百川",
+        "Baichuan",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "a1c43500a60bc66ba287748272e3a99b15a52b6c906fe20e3f9f40a660586ce2"
+    },
+    {
+      "id": "bigmodel",
+      "path": "provider-presets/bigmodel.json",
+      "name": "智谱 · BigModel",
+      "description": "智谱 BigModel OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "智谱",
+        "GLM",
+        "BigModel"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "d9256b61efb9537ea1bb07489e607acbd950d46ed3a802fc44b8cb7c5fcdb639"
+    },
+    {
+      "id": "cerebras",
+      "path": "provider-presets/cerebras.json",
+      "name": "Cerebras",
+      "description": "Cerebras Inference OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Cerebras",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "a1c9d6d6ba46ac912d26c7d3b5ba02d3324e652762f6a3d5875d7797010256f3"
+    },
+    {
+      "id": "dashscope",
+      "path": "provider-presets/dashscope.json",
+      "name": "阿里云百炼 · DashScope",
+      "description": "阿里云百炼 OpenAI 兼容模式预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "阿里云",
+        "百炼",
+        "DashScope",
+        "Qwen"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "6f6dc032102fbe3a9bb00a4f7aaa9ffc2d9e85116815845c1a1f795f484e2fcb"
+    },
+    {
+      "id": "deepinfra",
+      "path": "provider-presets/deepinfra.json",
+      "name": "DeepInfra",
+      "description": "DeepInfra OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "DeepInfra",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "7ad18d504f4ff060be7092f0b4c92078f14307d345970ecf6f39b42987791db7"
+    },
+    {
+      "id": "fireworks",
+      "path": "provider-presets/fireworks.json",
+      "name": "Fireworks AI",
+      "description": "Fireworks AI OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Fireworks",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "ce819998f6a710494eb44ab065c8b334184133f7fe675719d76337de97b136fc"
+    },
+    {
+      "id": "groq",
+      "path": "provider-presets/groq.json",
+      "name": "Groq",
+      "description": "Groq Cloud OpenAI 兼容接口预设，支持模型列表刷新。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Groq",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "2e0eb3cd47abf97207a56cdd9aa9a4450adb6628d14de94df0fb83e5d9c046c6"
+    },
+    {
+      "id": "hunyuan",
+      "path": "provider-presets/hunyuan.json",
+      "name": "腾讯混元",
+      "description": "腾讯混元 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "腾讯",
+        "混元",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "bdce10185c4f477a69627f160105867eb805f5d92702192923d8bd2c617c79d0"
+    },
+    {
+      "id": "lmstudio",
+      "path": "provider-presets/lmstudio.json",
+      "name": "LM Studio（本地）",
+      "description": "本机 LM Studio OpenAI 兼容服务，默认 http://127.0.0.1:1234/v1。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "LM Studio",
+        "本地模型",
+        "离线"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "acc0ba8811d0e52c7b548b34eef1cd25b6834fe5d2cfa01125a514147f2ddb0e"
+    },
+    {
+      "id": "minimax",
+      "path": "provider-presets/minimax.json",
+      "name": "MiniMax",
+      "description": "MiniMax OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "MiniMax",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "1c682ed92aca447cca1040bedc2c7c187fddc6e170d8e0a7c68e648212ec4985"
+    },
+    {
+      "id": "mistral",
+      "path": "provider-presets/mistral.json",
+      "name": "Mistral AI",
+      "description": "Mistral AI 官方 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Mistral",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "3221ccf97dd17634f61e3a3fa16209b8971f08f68f5825a07ac9f641a04e6787"
+    },
+    {
+      "id": "moonshot",
+      "path": "provider-presets/moonshot.json",
+      "name": "Moonshot（Kimi）",
+      "description": "Moonshot / Kimi 官方 OpenAI 兼容接口预设，支持模型列表与账户余额查询。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Moonshot",
+        "Kimi",
+        "官方API",
+        "余额查询"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "2783fe285104d3e17b904a8cd372d8a3fdf9346d2cae8659c42493346ce88bf5"
+    },
+    {
+      "id": "nvidia-nim",
+      "path": "provider-presets/nvidia-nim.json",
+      "name": "NVIDIA NIM",
+      "description": "NVIDIA NIM OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "NVIDIA",
+        "NIM",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "5c879ab050db42c8c803d56a3f7059a11e67caae4f5a87d7d072e186e154337f"
+    },
+    {
+      "id": "opencode-go",
+      "path": "provider-presets/opencode-go.json",
+      "name": "OpenCode Go",
+      "description": "OpenCode Go 订阅网关预设，支持模型列表刷新。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenCode",
+        "OpenCode Go",
+        "订阅"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "fefb3bce3fbae4281ccb489d4b154c4bebd57c9531af4d1e952756ff77f02b04"
+    },
+    {
+      "id": "perplexity",
+      "path": "provider-presets/perplexity.json",
+      "name": "Perplexity",
+      "description": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Perplexity",
+        "联网搜索",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "e603c02e4c2ca98d27ec12ccd6b382ab9132765dd68fb208e2ddb7d8fc83cd2f"
+    },
+    {
+      "id": "qianfan",
+      "path": "provider-presets/qianfan.json",
+      "name": "百度千帆",
+      "description": "百度智能云千帆 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "百度",
+        "千帆",
+        "文心"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "a5496f3ecb901fea51f43c8d433b9174d81d42ec19b185fce0ea1d3baa36976a"
+    },
+    {
+      "id": "siliconflow",
+      "path": "provider-presets/siliconflow.json",
+      "name": "SiliconFlow（硅基流动）",
+      "description": "SiliconFlow 官方 OpenAI 兼容接口预设，支持模型列表刷新。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "SiliconFlow",
+        "硅基流动",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "52f96d2c49bdeec521c6ce6e1f3fc2ccdb36863e7b8a56e832665875a863afa1"
+    },
+    {
+      "id": "stepfun",
+      "path": "provider-presets/stepfun.json",
+      "name": "阶跃星辰 StepFun",
+      "description": "阶跃星辰 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "StepFun",
+        "阶跃星辰",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "e933f11f78dbf0c93fbccb09aba4a94cf927ef39387759f238d5322468ae34c9"
+    },
+    {
+      "id": "together",
+      "path": "provider-presets/together.json",
+      "name": "Together AI",
+      "description": "Together AI OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Together",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "48cd63bfa89d8e0ba5ae25a4a1d1d0ad86e412fce8a6c0aae3f5f56402f681cc"
+    },
+    {
+      "id": "vllm",
+      "path": "provider-presets/vllm.json",
+      "name": "vLLM（自托管）",
+      "description": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "vLLM",
+        "自托管",
+        "离线"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "dec5633d391d60cb336cdbe3543658426f67360bf7afe03ade11b0bcf451cadf"
+    },
+    {
+      "id": "volcengine-ark",
+      "path": "provider-presets/volcengine-ark.json",
+      "name": "火山方舟",
+      "description": "火山引擎方舟 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "火山引擎",
+        "方舟",
+        "豆包"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "fbadaa73f6d58629be0384dbf5630c31d835f34d324631a9366ec6ad89046192"
+    },
+    {
+      "id": "xai",
+      "path": "provider-presets/xai.json",
+      "name": "xAI（Grok）",
+      "description": "xAI 官方 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "xAI",
+        "Grok",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "b3f7ecdcad55f462897c7ff9f18d18baab19731b68252c03825423054f3eda80"
+    },
+    {
+      "id": "yi",
+      "path": "provider-presets/yi.json",
+      "name": "零一万物 Yi",
+      "description": "零一万物 OpenAI 兼容接口预设。",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "零一万物",
+        "Yi",
+        "官方API"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "af2ad73e7613a1f8fcaedc34416938d32cf034cc3aeffb9e1b054efad5ed1ef4"
     }
   ],
   "skills": [

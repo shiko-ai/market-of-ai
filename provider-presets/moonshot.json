@@ -1,0 +1,36 @@
+{
+  "specVersion": "1",
+  "id": "moonshot",
+  "name": "Moonshot（Kimi）",
+  "description": "Moonshot / Kimi 官方 OpenAI 兼容接口预设，支持模型列表与账户余额查询。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "Moonshot",
+    "Kimi",
+    "官方API",
+    "余额查询"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.moonshot.cn/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "moonshot",
+    "label": "Moonshot（Kimi）",
+    "domains": [
+      "api.moonshot.cn",
+      "api.moonshot.ai",
+      "platform.moonshot.cn"
+    ]
+  },
+  "adapter": "moonshot"
+}

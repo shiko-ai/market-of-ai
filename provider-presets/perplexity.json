@@ -1,0 +1,18 @@
+{
+  "specVersion": "1",
+  "id": "perplexity",
+  "name": "Perplexity",
+  "description": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
+  "categories": ["模型网关", "研发"],
+  "tags": ["Perplexity", "联网搜索", "官方API"],
+  "supportedProtocols": ["openai-chat"],
+  "defaultUpstreamUrl": "https://api.perplexity.ai",
+  "defaultAuthMode": "api-key",
+  "capabilities": { "listModels": false, "queryQuota": false, "classifyError": true },
+  "egress": {
+    "categoryId": "perplexity",
+    "label": "Perplexity",
+    "domains": ["api.perplexity.ai"]
+  },
+  "adapter": "generic-openai"
+}
