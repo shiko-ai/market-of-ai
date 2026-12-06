@@ -282,4 +282,9 @@ test("iLink preserves wire error codes and parses only one text quote", async ()
   assert.deepEqual(messages?.map(row => [row.externalMessageId, row.text, row.quotedText, row.hasNonText]), [["inner-id", "body", "quote", true]]);
   await assert.rejects(transport.sendMessage(url, BOT, { toUserId: OWNER, text: "body", contextToken: TOKEN, clientId: "c" }, signal),
     { details: { code: "WECHAT_CONTEXT_TOKEN_REJECTED", ret: -1, errcode: 71, deliveryUncertain: false } });
+  const expired = new HttpWeChatTransport(async () => Response.json({ ret: -14 }));
+  await assert.rejects(expired.sendMessage(url, BOT, { toUserId: OWNER, text: "body", contextToken: TOKEN, clientId: "c" }, signal), {
+    details: { code: "WECHAT_SESSION_EXPIRED", ret: -14, errcode: undefined, deliveryUncertain: false },
+    message: /^(?!.*-14).*微信登录已过期.*获取新二维码/,
+  });
 });

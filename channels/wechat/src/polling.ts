@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable, type ChannelConnectionState } from "@vortex-of-ai/ai-law-contracts";
+import { WECHAT_SESSION_EXPIRED_NOTICE } from "./contract.js";
 import type { WeChatLogin } from "./session-store.js";
 import type { WeChatTransport, WeChatUpdates } from "./transport.js";
 import { isLoopbackHttpUrl, normalizeApiBaseUrl, normalizeWeChatUserId, type QrLoginSessionState } from "./types.js";
@@ -151,7 +152,7 @@ export class WeChatPolling {
   expire(): void {
     this.sessionExpired = true;
     this.stop();
-    this.setState("error", "微信登录已过期，请点击「获取新二维码」重新扫码登录。");
+    this.setState("error", WECHAT_SESSION_EXPIRED_NOTICE);
   }
 
   start(baseUrl: string, botToken: string): void {

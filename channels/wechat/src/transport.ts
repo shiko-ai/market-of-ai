@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { failedPrecondition, isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import qrcodeGenerator = require("qrcode-generator");
 import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import { WECHAT_SESSION_EXPIRED_NOTICE } from "./contract.js";
 import type { WeChatQrStatus } from "./types.js";
 
 export interface WeChatQrCode {
@@ -114,7 +115,7 @@ function checkResult(data: JsonObject, secrets: (string | undefined)[] = []): vo
     const codes = [ret === undefined ? "" : "ret=" + ret, errcode === undefined ? "" : "errcode=" + errcode].filter(Boolean).join("，");
     const details = { ret, errcode, deliveryUncertain: false };
     if (ret === -14 || errcode === -14)
-      throw failedPrecondition("微信登录会话已失效（-14），请重新扫码。", { ...details, code: "WECHAT_SESSION_EXPIRED" });
+      throw failedPrecondition(WECHAT_SESSION_EXPIRED_NOTICE, { ...details, code: "WECHAT_SESSION_EXPIRED" });
     if (tokenRejected) {
       const message = "微信回推上下文已失效" + (codes ? "（" + codes + "）" : "") + "，请从同一私聊再发一条消息。";
       throw failedPrecondition(message, { ...details, code: "WECHAT_CONTEXT_TOKEN_REJECTED" });

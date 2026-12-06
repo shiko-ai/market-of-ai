@@ -10,6 +10,7 @@ export const MAIN_APP_PLUGIN_ID = "shiko.as-ai-has-written" as const;
 export const BOT_TOKEN_SECRET_KEY = "bot-token" as const;
 export const AUTH_KEY_SECRET_KEY = "auth-key" as const;
 export const DEFAULT_ILINK_BASE_URL = "https://ilinkai.weixin.qq.com" as const;
+export const WECHAT_SESSION_EXPIRED_NOTICE = "微信登录已过期，请点击「获取新二维码」重新扫码登录。";
 
 export const PLUGIN_MANIFEST: PluginManifest = {
   manifestVersion: PLUGIN_MANIFEST_VERSION,
