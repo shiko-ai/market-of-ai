@@ -295,7 +295,7 @@ export class CodexAdapter implements HarnessAdapter {
         "-c", "features.multi_agent=false",
         "-c", "features.multi_agent_v2=false",
         "-c", "agents.enabled=false",
-        "-c", "features.code_mode_host=false",
+        "-c", "features.code_mode_host=" + Boolean(mcp && !options.omitTools),
         "-c", "features.hooks=false",
         "-c", "features.plugins=false",
         "-c", codexMcpOverride(mcp),
@@ -380,7 +380,7 @@ export class CodexAdapter implements HarnessAdapter {
         const config = asRecord(current?.config);
         const features = asRecord(config?.features);
         const agents = asRecord(config?.agents);
-        if (agents?.enabled === true || features?.code_mode_host === true ||
+        if (agents?.enabled === true || (!mcp && features?.code_mode_host === true) ||
             config?.default_permissions !== "shiko-assessment" || features?.multi_agent === true || features?.multi_agent_v2 === true ||
             (options.omitTools && (features?.shell_tool !== false || features.unified_exec !== false))) {
           throw failedPrecondition("Codex did not apply the restricted assessment profile.");

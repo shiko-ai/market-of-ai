@@ -740,7 +740,7 @@ export class CodexAppServerSession implements HarnessSession {
     let evidence: Awaited<ReturnType<typeof codexTurnEvidence>> = {};
     if (complete && pending.turnId) {
       const home = codexHistoryHome({ env: this.launch.env });
-      evidence = await codexTurnEvidence(home, this.rolloutPath, this.nativeSessionId, pending.turnId);
+      evidence = await codexTurnEvidence(home, this.rolloutPath, this.nativeSessionId, pending.turnId, this.configuredMcpServers);
       if (pending.observation?.turnId === pending.turnId) {
         observedModel = pending.observation.model;
       } else {
