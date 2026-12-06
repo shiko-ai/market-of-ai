@@ -17,7 +17,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"for (const path of ['dist', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
-    "test": "node --test dist/*.test.js",
+    "test": "node --test dist/*.test.js tests/*.integration.mjs",
     "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs",
     "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs"
   },

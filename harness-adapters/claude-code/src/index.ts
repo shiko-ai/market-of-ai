@@ -45,6 +45,7 @@ const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabiliti
   history: true,
   mcp: true,
   skills: true,
+  toolFreeSessions: true,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: true,
@@ -152,19 +153,22 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       "--replay-user-messages",
       "--include-partial-messages",
       "--setting-sources",
-      "user,project,local",
+      options.omitTools ? "" : "user,project,local",
     ];
-    const permissionModeFlag = await resolveClaudePermissionModeFlag(configDir, options.cwd);
-    if (permissionModeFlag) {
-      args.push("--permission-mode", permissionModeFlag);
-    }
-    if (options.mcpServers !== undefined && options.mcpServers.length === 0) {
-      args.push("--strict-mcp-config");
+    if (options.omitTools) {
+      if (options.mcpServers?.length || options.skills?.length)
+        throw invalidArgument("A tool-free Claude session cannot mount MCP servers or skills.");
+      args.push("--tools", "", "--strict-mcp-config", "--disallowedTools", "mcp__*",
+        "--safe-mode", "--disable-slash-commands", "--no-chrome");
+    } else {
+      const permissionMode = await resolveClaudePermissionModeFlag(configDir, options.cwd);
+      if (permissionMode) args.push("--permission-mode", permissionMode);
+      if (options.mcpServers?.length === 0) args.push("--strict-mcp-config");
     }
     args.push(options.action === "resume" ? "--resume" : "--session-id", nativeSessionId);
     if (options.model) args.push("--model", options.model);
     if (options.reasoningEffort) args.push("--effort", options.reasoningEffort);
-    appendExtraDirArgs(args, options.cwd, options.extraDirs);
+    if (!options.omitTools) appendExtraDirArgs(args, options.cwd, options.extraDirs);
     return { nativeSessionId, args };
   }
 
