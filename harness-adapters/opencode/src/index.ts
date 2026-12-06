@@ -1,26 +1,36 @@
 import { discoverOpenCodeNativeAssets } from "./native.js";
+import { OpenCodeV2 } from "./v2/index.js";
+import { logoutOpenCodeV2, openCodeV2LoginStatus, shareOpenCodeV2Login, startOpenCodeV2Auth } from "./v2/auth.js";
+import { nativeOpenCodeEnv, openCodeV2Location } from "./v2/location.js";
+import { openCodeEnv } from "./shared.js";
 import { logoutOpenCode, startOpenCodeAuth } from "./auth.js";
-import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, checkNativeSessionId, commonCliExtraDirs, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, mapOpenCodeMessages } from "./transcript.js";
 import { OPENCODE_TARGET_ID, openCodeLocation, openCodeLoginStatus, shareOpenCodeLogin } from "./location.js";
 import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
   invalidArgument,
+  notSupported,
   timeoutError,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
-  type HarnessEnvironmentSpec,
+  type HarnessAuthLogoutOptions,
+  type HarnessAuthStartOptions,
+  type HarnessAuthStartResult,
+  type HarnessLocationOptions,
+  type HarnessLoginShareOptions,
+  type HarnessLoginStatusOptions,
   type HarnessListNativeSessionsOptions,
   type HarnessReadHistoryOptions,
   type HarnessSession,
@@ -68,45 +78,86 @@ function parseOpenCodeVersion(output: string): string | null {
   return match?.[1] ?? null;
 }
 
-function historyEnv(environment?: HarnessEnvironmentSpec) {
-  return buildIsolatedEnv(process.env, {
-    ...environment?.env,
-    HOME: environment?.homeDir ?? environment?.env?.HOME,
-    XDG_CONFIG_HOME: environment?.configDir ?? environment?.env?.XDG_CONFIG_HOME,
-    XDG_DATA_HOME: environment?.dataDir ?? environment?.env?.XDG_DATA_HOME,
-    XDG_STATE_HOME: environment?.stateDir ?? environment?.env?.XDG_STATE_HOME,
-    XDG_CACHE_HOME: environment?.cacheDir ?? environment?.env?.XDG_CACHE_HOME,
-    TMPDIR: environment?.tempDir ?? environment?.env?.TMPDIR,
-  });
+const CLI_VERSION_RANGE = "1.19.x || >=2.3.2 <3.0.0";
+
+function supportedMajor(version: string | null) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(version ?? "");
+  if (!parts) return;
+  const [, major, minor, patch] = parts.map(Number);
+  if (major === 1 && minor === 19) return 1;
+  if (major === 2 && (minor > 3 || (minor === 3 && patch >= 2))) return 2;
 }
 
-async function detectOpenCodeConfigDir(entryPath: string): Promise<string | null> {
-  const result = await runProcess(entryPath, ["debug", "paths"], { timeoutMs: 4_000 });
-  if (result.error || result.timedOut) return null;
-  const match = /^\s*config\s+(.+?)\s*$/m.exec(result.stdout);
-  const dir = match?.[1]?.trim();
-  return dir && isAbsolute(dir) ? dir : null;
+async function readVersion(entryPath: string) {
+  const result = await runProcess(entryPath, ["--version"], { timeoutMs: 4_000 });
+  return { version: result.code === 0 ? parseOpenCodeVersion(result.stdout + "\n" + result.stderr) : null, timedOut: result.timedOut };
+}
+
+async function runtimeMajor(entryPath: string, installedVersion?: string | null) {
+  const version = installedVersion ?? (await readVersion(entryPath)).version;
+  const major = supportedMajor(version);
+  if (version && !major) throw notSupported(`OpenCode ${version} is unsupported. Supported CLI versions: ${CLI_VERSION_RANGE}.`);
+  return major;
+}
+
+function installationMajor(installation?: HarnessInstallation) {
+  if (installation?.targetId !== OPENCODE_TARGET_ID) return;
+  return runtimeMajor(installation.entryPath, installation.version);
+}
+
+async function detectOpenCodeConfigDir(entryPath: string, major: 1 | 2): Promise<string | null> {
+  const args = major === 2 ? ["debug", "paths", "config"] : ["debug", "paths"];
+  const result = await runProcess(entryPath, args, { timeoutMs: 4_000, ...(major === 2 ? { env: nativeOpenCodeEnv() } : {}) });
+  if (result.code !== 0 || result.timedOut) return null;
+  const dir = major === 2 ? result.stdout.trim() : /^\s*config\s+(.+?)\s*$/m.exec(result.stdout)?.[1]?.trim();
+  return dir && isAbsolute(dir) && !/[\r\n]/.test(dir) ? dir : null;
 }
 
 export class OpenCodeAdapter implements HarnessAdapter {
-  readonly cliVersionRange = "1.19.x";
+  readonly cliVersionRange = CLI_VERSION_RANGE;
+  private readonly v2 = new OpenCodeV2();
   readonly targetId = OPENCODE_TARGET_ID;
   readonly readUsage = readUsage;
   readonly displayName = "OpenCode CLI";
   readonly kind = "cli" as const;
   readonly capabilities = OPENCODE_CAPABILITIES;
   readonly loginSharing = "link" as const;
-  resolveLocation = openCodeLocation;
   discoverNativeAssets = discoverOpenCodeNativeAssets;
-  shareLogin = shareOpenCodeLogin;
-  loginStatus = openCodeLoginStatus;
-  authStart = startOpenCodeAuth;
-  authLogout = logoutOpenCode;
+
+  async resolveLocation(options: HarnessLocationOptions) {
+    return await installationMajor(options.installation) === 2
+      ? openCodeV2Location(options) : openCodeLocation(options);
+  }
+
+  async shareLogin(options: HarnessLoginShareOptions) {
+    const installation = options.installation;
+    return installation && await installationMajor(installation) === 2
+      ? shareOpenCodeV2Login(options, installation) : shareOpenCodeLogin(options);
+  }
+
+  async loginStatus(options: HarnessLoginStatusOptions) {
+    const installation = options.installation;
+    return installation && await installationMajor(installation) === 2
+      ? openCodeV2LoginStatus(installation.entryPath, options.environment) : openCodeLoginStatus(options);
+  }
+
+  async authStart(options: HarnessAuthStartOptions): Promise<HarnessAuthStartResult> {
+    return await installationMajor(options.installation) === 2
+      ? startOpenCodeV2Auth(options) : startOpenCodeAuth(options);
+  }
+
+  async authLogout(options: HarnessAuthLogoutOptions) {
+    const installation = options.installation;
+    return installation && await installationMajor(installation) === 2
+      ? logoutOpenCodeV2(installation, options.environment) : logoutOpenCode(options);
+  }
+
   // The host owns the interactive terminal.
   authCancel = async () => ({ cancelled: false });
 
   async discover(): Promise<HarnessInstallation[]> {
-    const executables = await findPathExecutables(["opencode"]);
+    const extraDirs = process.platform === "win32" ? [] : [join(homedir(), ".opencode", "bin"), ...commonCliExtraDirs()];
+    const executables = await findPathExecutables(["opencode"], { extraDirs });
     return Promise.all(executables.map((entryPath) => this.probe(entryPath)));
   }
 
@@ -124,41 +175,28 @@ export class OpenCodeAdapter implements HarnessAdapter {
       };
     }
 
-    const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
-    const output = `${result.stdout}\n${result.stderr}`;
-    const version = result.code === 0 ? parseOpenCodeVersion(output) : null;
-    if (!version) {
-      return {
-        targetId: this.targetId,
-        displayName: this.displayName,
-        kind: this.kind,
-        entryPath: target,
-        version: null,
-        available: false,
-        reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
-      };
-    }
-
-    const configDir = await detectOpenCodeConfigDir(target);
+    const { version, timedOut } = await readVersion(target);
+    const major = supportedMajor(version);
     return {
       targetId: this.targetId,
       displayName: this.displayName,
       kind: this.kind,
       entryPath: target,
       version,
-      available: version.split(".").slice(0, 2).join(".") === "1.19",
-      ...(version.split(".").slice(0, 2).join(".") !== "1.19" ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}),
-      configDir,
+      available: major !== undefined,
+      ...(major ? { configDir: await detectOpenCodeConfigDir(target, major) } :
+        { reason: version ? "Supported CLI versions: " + this.cliVersionRange : timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" }),
     };
   }
 
   async readHistory(options: HarnessReadHistoryOptions) {
+    if (await runtimeMajor(options.entryPath) === 2) return this.v2.readHistory(options);
     const nativeSessionId = checkNativeSessionId(options.nativeSessionId);
     if (nativeSessionId.startsWith("-")) throw invalidArgument("Invalid OpenCode session ID.");
     const { cwd } = options;
     const directory = cwd && (await stat(cwd).catch(() => undefined))?.isDirectory() ? cwd : tmpdir();
     const exported = await runProcess(options.entryPath, ["export", nativeSessionId, "--pure"], {
-      cwd: directory, env: historyEnv(options.environment), timeoutMs: 10_000, maxOutputBytes: 32 * 1024 * 1024,
+      cwd: directory, env: openCodeEnv(options.environment), timeoutMs: 10_000, maxOutputBytes: 32 * 1024 * 1024,
     });
     if (exported.timedOut) throw timeoutError("OpenCode export timed out.");
     if (exported.stdoutTruncated) throw unavailable("OpenCode 离线导出超过 32 MiB，请打开活跃会话查看该记录。");
@@ -169,10 +207,11 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async listNativeSessions(options: HarnessListNativeSessionsOptions) {
+    if (await runtimeMajor(options.entryPath) === 2) return this.v2.listNativeSessions(options);
     const { cwd, limit = 50 } = options;
     // A project may also contain sessions outside the requested workspace subtree.
     const listed = await runProcess(options.entryPath, ["session", "list", "--format", "json", `--max-count=${cwd ? -1 : limit}`, "--pure"], {
-      cwd, env: historyEnv(options.environment), timeoutMs: 5_000, ...(cwd ? { maxOutputBytes: 32 * 1024 * 1024 } : {}),
+      cwd, env: openCodeEnv(options.environment), timeoutMs: 5_000, ...(cwd ? { maxOutputBytes: 32 * 1024 * 1024 } : {}),
     });
     if (listed.timedOut) throw timeoutError("OpenCode session listing timed out.");
     if (listed.code !== 0 || listed.stdoutTruncated) throw unavailable("OpenCode could not list native sessions.");
@@ -191,6 +230,11 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    if (await runtimeMajor(options.entryPath) === 2) return this.v2.prepareLaunch(options);
+    return this.prepareHttpLaunch(options);
+  }
+
+  private async prepareHttpLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
     const port = await chooseLoopbackPort();
     const password = randomBytes(24).toString("hex");
     const envOverrides: Record<string, string | undefined> = {
@@ -232,9 +276,11 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const major = await runtimeMajor(options.entryPath);
+    if (major === 2) return this.v2.openSession(options);
     const { accountDir, dataDir } = options.environment ?? {};
     if (accountDir && dataDir) await reconcileOpenCodeAccountAuth(accountDir, dataDir);
-    const launch = await this.prepareLaunch(options);
+    const launch = await this.prepareHttpLaunch(options);
     const portArgIndex = launch.args.indexOf("--port");
     const port = Number(launch.args[portArgIndex + 1]);
     const password = launch.env.OPENCODE_SERVER_PASSWORD;
@@ -349,7 +395,7 @@ export const openCodeAdapterPlugin: PluginModule = {
     id: "vortex.adapter.opencode",
     name: "OpenCode CLI Adapter",
     version: createRequire(import.meta.url)("../plugin.json").version,
-    description: "Harness adapter plugin for OpenCode CLI via loopback `opencode serve`.",
+    description: "Harness adapter plugin for OpenCode CLI via v1 HTTP and v2 ACP.",
     kind: "harness-adapter",
     capabilities: [
       {

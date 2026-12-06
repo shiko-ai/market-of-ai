@@ -57,6 +57,7 @@
       "skills": true,
       "modelOverride": true,
       "isolatedProfile": true,
+      "assessmentWorkspace": true,
       "identityLogin": true,
       "subscriptionOAuth": true,
       "steer": true,

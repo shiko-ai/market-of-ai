@@ -17,6 +17,15 @@ export function isActiveWriterError(error: unknown): boolean {
   return /already has an active writer/i.test(msg);
 }
 
+export async function resumeCodexThread(peer: JsonRpcPeer, params: Record<string, unknown>): Promise<unknown> {
+  try {
+    return await peer.call("thread/resume", { ...params, excludeTurns: true });
+  } catch (error) {
+    if (!(error instanceof Error) || !/\bunknown field\s+[`'"]?excludeTurns\b/i.test(error.message)) throw error;
+    return peer.call("thread/resume", params);
+  }
+}
+
 export const CODEX_EXPERIMENTAL_API = false;
 
 export interface AppServerConn {
@@ -41,7 +50,8 @@ export async function spawnCodexAppServer(params: {
     throw unavailable("Failed to open stdio pipes for Codex app-server.");
   }
   child.stderr?.resume();
-  const transport = new LineTransport({ input: child.stdout, output: child.stdin });
+  // Older Codex versions can return the entire thread in a single resume response.
+  const transport = new LineTransport({ input: child.stdout, output: child.stdin, maxLineBytes: 128 * 1024 * 1024 });
   const peer = new JsonRpcPeer(transport, {
     defaultTimeoutMs: params.timeoutMs ?? 30_000,
     includeJsonRpcHeader: false,

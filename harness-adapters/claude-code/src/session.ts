@@ -31,6 +31,7 @@ import {
   ClaudeTurnStream,
   asRecord,
   asString,
+  claudeContextWindow,
   extractClaudeModelWindows,
   extractClaudeUsage,
   findClaudeTranscriptFile,
@@ -221,7 +222,7 @@ export class ClaudeStreamSession implements HarnessSession {
     if (info.usage.inputTokens !== undefined || info.usage.cacheReadTokens !== undefined || info.usage.cacheWriteTokens !== undefined) {
       target.sawStepContext = true;
     }
-    const nativeWin = model ? this.nativeContextWindows.get(model) : undefined;
+    const nativeWin = model ? claudeContextWindow(this.nativeContextWindows, model) : undefined;
     const patch = buildSessionMetrics({
       model,
       inputTokens: info.usage.inputTokens,
@@ -657,6 +658,10 @@ export class ClaudeStreamSession implements HarnessSession {
       }
     }
     if (!messageId) return;
+    const subtype = asString(msg.subtype);
+    const isError = msg.is_error === true || (subtype !== null && subtype !== "success");
+    const evidence = !isError && messageId === activeId && idSet.size <= 1
+      ? this.turnStream.terminalEvidence(msg) : {};
     if (messageId === activeId || !this.isBusy()) this.turnStream.reset();
 
     const settledTurn = matchesPending ? pending : null;
@@ -667,8 +672,6 @@ export class ClaudeStreamSession implements HarnessSession {
     const followUpBuffer = settledTurn ? null : this.followUp;
     if (!settledTurn) this.followUp = { text: "", prevMetrics: this.lastMetrics };
 
-    const subtype = asString(msg.subtype);
-    const isError = msg.is_error === true || (subtype !== null && subtype !== "success");
     const resultText = typeof msg.result === "string" ? msg.result.trim() : "";
     const text = (settledTurn?.text || followUpBuffer?.text) || resultText;
     const turnModel = settledTurn?.servedModel ?? followUpBuffer?.servedModel;
@@ -686,7 +689,7 @@ export class ClaudeStreamSession implements HarnessSession {
     const modelWindows = extractClaudeModelWindows(msg);
     for (const [m, w] of modelWindows) this.nativeContextWindows.set(m, w);
     const nativeWindow = servedModel
-      ? this.nativeContextWindows.get(servedModel)
+      ? claudeContextWindow(this.nativeContextWindows, servedModel)
       : (modelWindows.size === 1 ? modelWindows.values().next().value : undefined);
 
     if (errorText) {
@@ -743,6 +746,7 @@ export class ClaudeStreamSession implements HarnessSession {
       nativeSessionId: this.nativeSessionId,
       accepted: true,
       complete: !isError,
+      ...evidence,
       ...(text && !isError ? { text } : {}),
       ...(servedModel ? { servedModel } : {}),
       ...(observedModel ? { observedModel } : {}),

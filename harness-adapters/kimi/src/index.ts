@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -6,19 +5,24 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
+  invalidArgument,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
+import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
-import { connectKimiAcp, KimiAcpSession, KimiDaimonSession } from "./session.js";
+import { connectKimiAcp, KimiAcpSession } from "./session.js";
 import {
   asRecord,
   asString,
@@ -108,7 +112,7 @@ export class KimiAdapter implements HarnessAdapter {
     if (isKimiDaimonEntry(target)) {
       const version = await readDaimonBundleVersion(target);
       if (version) {
-        return { ...base, version, available: true, configDir: nativeKimiDir() };
+        return { ...base, version, available: true, configDir: nativeKimiDir(target) };
       }
       const env = kimiEnv(target);
       const status = await runProcess(target, ["status", "--json"], { env, timeoutMs: 5_000 });
@@ -116,7 +120,7 @@ export class KimiAdapter implements HarnessAdapter {
       if (!parsed) {
         return { ...base, version: null, available: false, reason: status.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
       }
-      return { ...base, version: parsed, available: true, configDir: nativeKimiDir() };
+      return { ...base, version: parsed, available: true, configDir: nativeKimiDir(target) };
     }
 
     const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
@@ -138,6 +142,9 @@ export class KimiAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const command = resolveKimiEntryPath(options.entryPath);
+    if (isKimiDaimonEntry(command) && options.modelEndpoint) {
+      throw notSupported("Kimi Desktop uses its configured provider. Gateway routing requires the Kimi CLI.");
+    }
     const env = kimiEnv(command, environment);
     if (options.modelEndpoint?.apiKey) {
       env.KIMI_API_KEY = options.modelEndpoint.apiKey;
@@ -150,10 +157,11 @@ export class KimiAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(plan.command)) {
-      const nativeSessionId = options.action === "resume" && options.nativeSessionId?.trim()
-        ? options.nativeSessionId.trim()
-        : `kimi-${randomUUID()}`;
-      return new KimiDaimonSession(plan, nativeSessionId, options.model, options.reasoningEffort);
+      if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
+      const conversation = options.action === "resume"
+        ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
+        : undefined;
+      return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort);
     }
 
     const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
@@ -192,6 +200,14 @@ export class KimiAdapter implements HarnessAdapter {
     } finally {
       commands.dispose();
     }
+  }
+
+  async readHistory(options: HarnessReadHistoryOptions) {
+    const entry = resolveKimiEntryPath(options.entryPath);
+    if (!isKimiDaimonEntry(entry)) throw notSupported("Offline history unavailable.");
+    const env = kimiEnv(entry, options.environment);
+    const conversation = await findDaimonConversation(env.KIMI_SHARE_DIR, options.nativeSessionId, options.cwd);
+    return readDaimonHistory(conversation, options);
   }
 }
 

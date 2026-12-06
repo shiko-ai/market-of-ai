@@ -102,3 +102,37 @@ test("Codex resumes paging on disk after an online cursor is lost", async (t) =>
   }
   assert.deepEqual([new Set(ids).size, ids[0]], [total, "rollout-0"]);
 });
+
+test("Codex thread/resume passes excludeTurns, falls back on older CLI, and tolerates >8 MiB lines", { timeout: 15_000 }, async (t) => {
+  const root = await temporary(t);
+  const callsFile = join(root, "resume-calls.json");
+  const entryPath = await appServer(root, `
+const calls = [];
+read((msg) => {
+  if (msg.method === "thread/read") return reply(msg, { thread: { id: msg.params.threadId, turns: [] } });
+  if (msg.method === "thread/resume") {
+    calls.push(msg.params.excludeTurns);
+    fs.writeFileSync(${JSON.stringify(callsFile)}, JSON.stringify(calls));
+    if (msg.params.excludeTurns === true) {
+      return send({ id: msg.id, error: { code: -32602, message: "unknown field \`excludeTurns\`, expected one of \`threadId\`" } });
+    }
+    return reply(msg, { thread: { id: msg.params.threadId, turns: [{ id: "big", blob: "x".repeat(10 * 1024 * 1024) }] } });
+  }
+  if (msg.method === "turn/start") {
+    const target = { threadId: msg.params.threadId, turnId: "t1" };
+    reply(msg, { turn: { id: "t1", status: "inProgress" } });
+    notify("item/agentMessage/delta", { ...target, delta: "ok" });
+    notify("turn/completed", { ...target, turn: { id: "t1", status: "completed" } });
+  }
+});
+`);
+  const session = await new CodexAdapter().openSession({
+    entryPath, cwd: root, action: "resume", nativeSessionId: "huge-thread",
+    environment: { configDir: join(root, "config") },
+  });
+  t.after(() => session.close());
+  const result = await session.send("ping");
+  assert.equal(result.complete, true);
+  assert.equal(result.text, "ok");
+  assert.deepEqual(JSON.parse(await readFile(callsFile, "utf8")), [true, null]);
+});

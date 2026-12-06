@@ -5,7 +5,8 @@ import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
 
-import { readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { isAntigravityTurnInput, readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
+import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 import { adapterVersion } from "./adapter-version.js";
 
 const socketPath = process.argv[2];
@@ -105,13 +106,28 @@ function bindHandlers(peer: JsonRpcPeer): void {
     const offset = typeof p.offset === "number" ? p.offset : undefined;
     const full = typeof p.full === "boolean" ? p.full : undefined;
     const file = transcriptFor(p, full);
-    const result = await readTranscriptRange(file, offset, p.statOnly === true);
+    const scope = isAntigravityTurnInput(p.turnInput) && typeof p.turnPayload === "string"
+      ? { input: p.turnInput, payload: p.turnPayload, inputSeen: p.turnInputSeen === true } : undefined;
+    if (!scope && (p.turnInput !== undefined || p.turnPayload !== undefined || p.turnInputSeen !== undefined)) {
+      return { content: "", size: offset ?? 0, truncated: false, turnState: "unconfirmed" };
+    }
+    const result = await readTranscriptRange(file, offset, p.statOnly === true, scope);
     return { ...result, full: full ?? (result.size > 0 || existsSync(file) ? basename(file) === "transcript_full.jsonl" : undefined) };
   });
   peer.onRequest("conversation.history", (p) => readTranscriptHistory(transcriptFor(p), {
     limit: typeof p.limit === "number" ? p.limit : undefined,
     beforeId: typeof p.beforeId === "string" ? p.beforeId : undefined,
   }));
+  peer.onRequest("conversation.nativeTranscriptCursor", async (p) => (
+    await readAntigravityNativeCursor(String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined)
+      .catch(() => undefined)
+  ) ?? null);
+  peer.onRequest("conversation.turnEvidence", async (p) => {
+    if (!isAntigravityTurnInput(p.input) || typeof p.payload !== "string") return {};
+    return (await readAntigravityTurnEvidence(
+      String(p.conversationId ?? ""), typeof p.dataDir === "string" ? p.dataDir : undefined, p.input, p.payload, p.baseline,
+    ).catch(() => undefined)) ?? {};
+  });
 }
 
 let stopped = false;

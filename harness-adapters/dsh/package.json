@@ -3,6 +3,9 @@
   "version": "0.1.4",
   "description": "AI的密径 · AI Passage — DeepSeek Harness (dsh) adapter plugin (ACP stdio).",
   "type": "module",
+  "engines": {
+    "node": "^22.15.0 || >=23.8.0"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

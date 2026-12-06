@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runProcess } from '@vortex-of-ai/ai-tide-core';
 import { OpenCodeAdapter } from './index.js';
@@ -9,8 +9,10 @@ test('local MCP receives its selected environment but not the parent config, ano
   const parent = join(process.cwd(), '.tmp'); await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'mcp wrapper-'));
   try {
+    const entryPath = join(root, "opencode");
+    await writeFile(entryPath, `#!${process.execPath}\nconsole.log("opencode 1.19.5");\n`, { mode: 0o755 });
     const probe = "console.log(JSON.stringify({own:process.env.OWN_TOKEN,other:process.env.OTHER_TOKEN,config:process.env.OPENCODE_CONFIG_CONTENT,model:process.env.VORTEX_OPENCODE_MODEL_KEY,home:process.env.HOME,cwd:process.cwd()}))";
-    const plan = await new OpenCodeAdapter().prepareLaunch({ action: "new", cwd: root, entryPath: process.execPath, environment: { env: { HOME: root } },
+    const plan = await new OpenCodeAdapter().prepareLaunch({ action: "new", cwd: root, entryPath, environment: { env: { HOME: root } },
       mcpServers: [
         { name: 'one', transport: 'stdio', command: process.execPath, args: ['-e', probe], env: { OWN_TOKEN: 'synthetic-one' } },
         { name: 'two', transport: 'stdio', command: process.execPath, args: ['-e', ''], env: { OTHER_TOKEN: 'synthetic-two' } },
