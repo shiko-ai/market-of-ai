@@ -50,7 +50,10 @@
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": [],
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ],
       "appBundleEntries": [
         "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon"
       ]

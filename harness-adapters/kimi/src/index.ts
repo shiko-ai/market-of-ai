@@ -26,6 +26,8 @@ import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
+import { prepareKimiGatewayHome } from "./gateway.js";
+import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import {
   asRecord,
   asString,
@@ -56,7 +58,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: [],
+  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
   appBundleEntries: [KIMI_APP_DAIMON_REL],
 });
 
@@ -149,10 +151,6 @@ export class KimiAdapter implements HarnessAdapter {
       throw notSupported("Kimi Desktop uses its configured provider. Gateway routing requires the Kimi CLI.");
     }
     const env = kimiEnv(command, environment);
-    if (options.modelEndpoint?.apiKey) {
-      env.KIMI_API_KEY = options.modelEndpoint.apiKey;
-      env.MOONSHOT_API_KEY = options.modelEndpoint.apiKey;
-    }
     const args = isKimiDaimonEntry(command) ? ["run"] : ["acp"];
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
@@ -161,17 +159,32 @@ export class KimiAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
-      if (options.mcpServers?.length) throw notSupported("Kimi Desktop does not support MCP sessions; use Kimi Code CLI.", {
-        code: "ADAPTER_MCP_UNSUPPORTED", targetId: this.targetId,
-      });
       if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
-      const conversation = options.action === "resume"
-        ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
-        : undefined;
-      return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort, options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT);
+      const mcp = await prepareKimiDaimonMcp(plan.env.KIMI_SHARE_DIR, options.mcpServers);
+      try {
+        const conversation = options.action === "resume"
+          ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
+          : undefined;
+        return new KimiDaimonSession(plan, conversation, options.model, options.reasoningEffort,
+          options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT, mcp.cleanup);
+      } catch (error) {
+        await mcp.cleanup();
+        throw error;
+      }
     }
 
-    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
+    let gatewayHome: Awaited<ReturnType<typeof prepareKimiGatewayHome>> | undefined;
+    if (options.modelEndpoint) {
+      gatewayHome = await prepareKimiGatewayHome(options.modelEndpoint, options.model, options.environment);
+      plan.env.HOME = gatewayHome.home;
+      delete plan.env.KIMI_API_KEY;
+      delete plan.env.MOONSHOT_API_KEY;
+      delete plan.env.USERPROFILE;
+    }
+    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000).catch(async (error) => {
+      await gatewayHome?.cleanup();
+      throw error;
+    });
     const commands = captureAcpCommands(connection.peer);
     try {
       const configuredMcpServers = new Set((options.mcpServers ?? []).map(server => server.name).filter(Boolean));
@@ -209,9 +222,11 @@ export class KimiAdapter implements HarnessAdapter {
         initialUsage,
         initialCommands: commands.read(nativeSessionId, attached),
         approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configuredMcpServers),
+        cleanup: gatewayHome?.cleanup,
       });
     } catch (error) {
       await connection.stop();
+      await gatewayHome?.cleanup();
       throw error;
     } finally {
       commands.dispose();

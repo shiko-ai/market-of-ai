@@ -110,6 +110,8 @@ export class KimiAcpSession implements HarnessSession {
   private metricsPendingMessageId?: string;
   private commands?: readonly HarnessNativeCommand[];
   private readonly approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
+  private readonly cleanup?: () => Promise<void>;
+  private cleanupOnce?: Promise<void>;
 
   constructor(
     private readonly connection: KimiAcpConnection,
@@ -120,9 +122,11 @@ export class KimiAcpSession implements HarnessSession {
       initialUsage?: AcpUsageUpdate;
       initialCommands?: readonly HarnessNativeCommand[];
       approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
+      cleanup?: () => Promise<void>;
     },
   ) {
     this.approvePermissionOnce = options?.approvePermissionOnce;
+    this.cleanup = options?.cleanup;
     this.servedModel = options?.model;
     this.commands = options?.initialCommands;
     this.updateModel(options?.configOptions);
@@ -201,6 +205,7 @@ export class KimiAcpSession implements HarnessSession {
     });
     connection.peer.onClose((error) => {
       this.flushMetrics();
+      void this.runCleanup();
       this.emit({ type: "session-closed", reason: this.closing ? undefined : error?.message ?? "Kimi ACP disconnected." });
       this.listeners.clear();
     });
@@ -391,6 +396,10 @@ export class KimiAcpSession implements HarnessSession {
     return () => { this.listeners.delete(listener); };
   }
 
+  private runCleanup() {
+    return this.cleanupOnce ??= this.cleanup?.().catch(() => undefined) ?? Promise.resolve();
+  }
+
   close() {
     return this.closing ??= (async () => {
       try {
@@ -398,7 +407,10 @@ export class KimiAcpSession implements HarnessSession {
           await this.connection.peer.call("session/close", { sessionId: this.nativeSessionId }, 3_000);
         }
       } catch {}
-      finally { await this.connection.stop(); }
+      finally {
+        await this.connection.stop();
+        await this.runCleanup();
+      }
     })();
   }
 
