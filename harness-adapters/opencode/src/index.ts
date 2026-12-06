@@ -60,6 +60,7 @@ const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabili
   resume: true,
   interrupt: true,
   history: true,
+  toolFreeSessions: true,
   mcp: true,
   skills: true,
   modelOverride: true,

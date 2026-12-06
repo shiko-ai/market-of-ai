@@ -12,17 +12,20 @@ import {
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListNativeSessionsOptions,
+  type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, buildAcpMcpServers, captureAcpCommands, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
+import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import {
   asRecord,
   asString,
@@ -46,14 +49,14 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   resume: true,
   interrupt: true,
   history: true,
-  mcp: false,
+  mcp: true,
   skills: false,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: [],
   appBundleEntries: [KIMI_APP_DAIMON_REL],
 });
 
@@ -157,6 +160,9 @@ export class KimiAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(plan.command)) {
+      if (options.mcpServers?.length) throw notSupported("Kimi Desktop does not support MCP sessions; use Kimi Code CLI.", {
+        code: "ADAPTER_MCP_UNSUPPORTED", targetId: this.targetId,
+      });
       if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
       const conversation = options.action === "resume"
         ? await findDaimonConversation(plan.env.KIMI_SHARE_DIR, options.nativeSessionId!, plan.cwd)
@@ -167,6 +173,14 @@ export class KimiAdapter implements HarnessAdapter {
     const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
     const commands = captureAcpCommands(connection.peer);
     try {
+      const configuredMcpServers = new Set((options.mcpServers ?? []).map(server => server.name).filter(Boolean));
+      const mcpServers = await buildAcpMcpServers(options.mcpServers, {
+        label: this.displayName,
+        cwd: plan.cwd,
+        env: plan.env,
+        extraDirs: kimiExtraDirs(),
+        agentCapabilities: connection.agentCapabilities,
+      });
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
       let initialUsage: AcpUsageUpdate | undefined;
       let res: unknown;
@@ -178,12 +192,12 @@ export class KimiAdapter implements HarnessAdapter {
           if (extracted) initialUsage = { ...initialUsage, ...extracted };
         });
         try {
-          res = await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: requested, mcpServers: [] });
+          res = await connection.peer.call("session/resume", { cwd: plan.cwd, sessionId: requested, mcpServers });
         } finally {
           offReplay();
         }
       } else {
-        res = await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers: [] });
+        res = await connection.peer.call("session/new", { cwd: plan.cwd, mcpServers });
       }
       const attached = asRecord(res);
       const nativeSessionId = (resume ? options.nativeSessionId!.trim() : asString(attached?.sessionId));
@@ -193,6 +207,7 @@ export class KimiAdapter implements HarnessAdapter {
         configOptions: attached?.configOptions,
         initialUsage,
         initialCommands: commands.read(nativeSessionId, attached),
+        approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configuredMcpServers),
       });
     } catch (error) {
       await connection.stop();
@@ -204,10 +219,16 @@ export class KimiAdapter implements HarnessAdapter {
 
   async readHistory(options: HarnessReadHistoryOptions) {
     const entry = resolveKimiEntryPath(options.entryPath);
-    if (!isKimiDaimonEntry(entry)) throw notSupported("Offline history unavailable.");
+    if (!isKimiDaimonEntry(entry)) return readKimiCliHistory(options);
     const env = kimiEnv(entry, options.environment);
     const conversation = await findDaimonConversation(env.KIMI_SHARE_DIR, options.nativeSessionId, options.cwd);
     return readDaimonHistory(conversation, options);
+  }
+
+  async listNativeSessions(options: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
+    const entry = resolveKimiEntryPath(options.entryPath);
+    if (isKimiDaimonEntry(entry)) return [];
+    return listKimiCliSessions(options);
   }
 }
 

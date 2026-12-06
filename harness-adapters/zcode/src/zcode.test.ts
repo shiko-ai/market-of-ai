@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { createZcodeAdapter, isSupportedZcodeVersion, parseZcodeVersion, ZCODE_TARGET_ID } from "./index.js";
+import { prepareZcodeMcp } from "./mcp.js";
 
 async function temporary(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "zcode-test-"));
@@ -82,4 +83,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.deepEqual(result.toolCalls, []);
     await session.close();
   }
+});
+
+test("ZCode injects host MCP servers into the isolated CLI config and restores it", async (t) => {
+  const root = await temporary(t), cli = join(root, "cli");
+  await mkdir(cli, { recursive: true });
+  const file = join(cli, "config.json");
+  await writeFile(file, JSON.stringify({ plugins: { demo: true } }));
+  const mcp = await prepareZcodeMcp(root, [{
+    name: "shiko-group-chat", transport: "stdio", command: process.execPath, args: ["/tmp/host.mjs"], env: { SHIKO_HOME: root },
+  }], { HOME: root });
+  const merged = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(merged.mcp.servers["shiko-group-chat"].args, ["/tmp/host.mjs"]);
+  assert.equal(merged.mcp.servers["shiko-group-chat"].env.SHIKO_HOME, root);
+  assert.deepEqual(merged.plugins, { demo: true });
+  await mcp.cleanup();
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { plugins: { demo: true } });
 });

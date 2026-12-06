@@ -23,6 +23,7 @@ import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@v
 import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
+import { prepareZcodeMcp } from "./mcp.js";
 import { ZcodeSession } from "./session.js";
 import { mapZcodeMessages } from "./transcript.js";
 import {
@@ -47,14 +48,14 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   resume: true,
   interrupt: true,
   history: true,
-  mcp: false,
+  mcp: true,
   skills: false,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: [],
   appBundleEntries: [ZCODE_APP_ENTRY_REL],
 });
 
@@ -165,7 +166,14 @@ export class ZcodeAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000);
+    const mcp = await prepareZcodeMcp(plan.env.ZCODE_STORAGE_DIR, options.mcpServers, plan.env);
+    let client;
+    try {
+      client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000);
+    } catch (error) {
+      await mcp.cleanup();
+      throw error;
+    }
     try {
       const workspace = { workspacePath: plan.cwd, workspaceKey: plan.cwd };
       const resume = options.action === "resume" && Boolean(options.nativeSessionId?.trim());
@@ -185,9 +193,10 @@ export class ZcodeAdapter implements HarnessAdapter {
         sessionId: nativeSessionId,
         deliveryKind: "desktop-continuous",
       });
-      return new ZcodeSession(client, nativeSessionId, selectModel(res, options));
+      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), mcp.cleanup);
     } catch (error) {
       await client.stop();
+      await mcp.cleanup();
       throw error;
     }
   }

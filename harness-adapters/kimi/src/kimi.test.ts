@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
 import { readDaimonWire } from "./daimon-wire.js";
+import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 
 test("parseKimiVersion extracts Kimi CLI versions and rejects other tools", () => {
   assert.deepEqual(["kimi 1.2.3\n", "v2.4.1", "opencode v2.3.2"].map(parseKimiVersion), ["1.2.3", "2.4.1", null]);
@@ -110,4 +111,31 @@ test("Daimon keeps a replayed assistant answer out of a continued turn and its h
   const snapshot = await readDaimonWire({ root: dir, wire, cwd: dir, key: "fixture", kernelId: "fixture" });
   assert.deepEqual(snapshot?.turns.map(entry => entry.text), ["first answer", undefined]);
   assert.deepEqual(snapshot?.turns[1].messages.map(message => message.id), ["prompt-1"]);
+});
+
+test("Kimi CLI lists native sessions and reads protocol 1.4 wire history", async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "shiko-kimi-cli-history-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const session = join(root, "sessions", "wd_fixture", "session_fixture");
+  await mkdir(join(session, "agents", "main"), { recursive: true });
+  await writeFile(join(session, "state.json"), JSON.stringify({
+    createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:01:00.000Z",
+    title: "fixture title", workDir: root, agents: { main: { type: "main" } },
+  }));
+  const loop = (event: Record<string, unknown>) => ({ type: "context.append_loop_event", event });
+  await writeFile(join(session, "agents", "main", "wire.jsonl"), [
+    { type: "metadata", protocol_version: "1.4" },
+    { type: "turn.prompt", turnId: 0, promptId: "prompt", origin: { kind: "user" }, input: [{ type: "text", text: "hello" }] },
+    loop({ type: "step.begin", turnId: 0, step: 1, uuid: "step" }),
+    loop({ type: "step.end", turnId: 0, step: 1, uuid: "step", messageId: "answer", finishReason: "end_turn" }),
+    { type: "agent.message.appended", message: { meta: { source: "llm", messageId: "answer" },
+      message: { role: "assistant", content: [{ type: "text", text: "world" }] } } },
+    { type: "prompt.completed", promptId: "prompt", reason: "completed" },
+  ].map(row => JSON.stringify(row)).join("\n") + "\n");
+  const environment = { dataDir: root };
+  const rows = await listKimiCliSessions({ entryPath: "/usr/bin/kimi", environment });
+  assert.deepEqual(rows.map(row => [row.nativeSessionId, row.title, row.cwd]), [["session_fixture", "fixture title", root]]);
+  const history = await readKimiCliHistory({ environment, nativeSessionId: "session_fixture" });
+  assert.deepEqual(history.messages.map(message => [message.role, message.parts[0]?.type === "text" ? message.parts[0].text : undefined]),
+    [["user", "hello"], ["assistant", "world"]]);
 });

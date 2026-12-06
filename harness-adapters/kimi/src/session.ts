@@ -52,6 +52,7 @@ function toolStatus(status: unknown): ToolPart["status"] {
 
 export interface KimiAcpConnection {
   peer: JsonRpcPeer;
+  agentCapabilities?: Record<string, unknown>;
   closeSession: boolean;
   stop(): Promise<void>;
 }
@@ -75,8 +76,9 @@ export async function connectKimiAcp(plan: HarnessLaunchPlan, timeoutMs: number)
   try {
     const info = asRecord(await peer.call("initialize", { protocolVersion: 1, clientCapabilities: {} }));
     if (info?.protocolVersion !== 1) throw unavailable("Kimi did not negotiate ACP protocol version 1.");
-    const sessionCaps = asRecord(asRecord(info.agentCapabilities)?.sessionCapabilities);
-    return { peer, stop, closeSession: asRecord(sessionCaps?.close) !== null };
+    const capabilities = asRecord(info.agentCapabilities);
+    const sessionCaps = asRecord(capabilities?.sessionCapabilities);
+    return { peer, agentCapabilities: capabilities ?? undefined, stop, closeSession: asRecord(sessionCaps?.close) !== null };
   } catch (error) {
     await stop();
     throw error;
@@ -107,12 +109,20 @@ export class KimiAcpSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private commands?: readonly HarnessNativeCommand[];
+  private readonly approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
 
   constructor(
     private readonly connection: KimiAcpConnection,
     readonly nativeSessionId: string,
-    options?: { model?: string; configOptions?: unknown; initialUsage?: AcpUsageUpdate; initialCommands?: readonly HarnessNativeCommand[] },
+    options?: {
+      model?: string;
+      configOptions?: unknown;
+      initialUsage?: AcpUsageUpdate;
+      initialCommands?: readonly HarnessNativeCommand[];
+      approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
+    },
   ) {
+    this.approvePermissionOnce = options?.approvePermissionOnce;
     this.servedModel = options?.model;
     this.commands = options?.initialCommands;
     this.updateModel(options?.configOptions);
@@ -184,8 +194,9 @@ export class KimiAcpSession implements HarnessSession {
     });
     connection.peer.onRequest("session/request_permission", (params) => {
       const options = Array.isArray(params.options) ? params.options : [];
-      const reject = options.map(asRecord).find((opt) => opt?.kind === "reject_once");
-      const optionId = asString(reject?.optionId);
+      const allow = Boolean(this.activeTurn) && this.approvePermissionOnce?.(params) === true;
+      const choice = options.map(asRecord).find((opt) => opt?.kind === (allow ? "allow_once" : "reject_once"));
+      const optionId = asString(choice?.optionId);
       return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
     });
     connection.peer.onClose((error) => {
