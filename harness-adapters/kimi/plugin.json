@@ -25,7 +25,8 @@
         "adapter.session.history",
         "adapter.session.close",
         "adapter.history.read",
-        "adapter.history.list"
+        "adapter.history.list",
+        "adapter.models.list"
       ]
     }
   ],
@@ -44,7 +45,7 @@
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
       "modelOverride": true,
       "isolatedProfile": true,
       "identityLogin": false,

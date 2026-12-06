@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { splitFrontmatter } from "@vortex-of-ai/ai-scroll-spec";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
@@ -10,6 +12,8 @@ import {
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessReadHistoryOptions,
   type HarnessSession,
@@ -23,7 +27,7 @@ import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";
 import { dshLocation, dshLoginStatus, shareDshLogin } from "./location.js";
 import { DshAcpSession } from "./session.js";
-import { asRecord, asString, DSH_TARGET_ID, dshExtraDirs, nativeDshHome } from "./shared.js";
+import { asRecord, asString, DSH_TARGET_ID, dshEnv, dshExtraDirs, nativeDshHome } from "./shared.js";
 
 export { DSH_TARGET_ID };
 
@@ -38,6 +42,7 @@ const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>
   mcp: true,
   skills: true,
   modelOverride: true,
+  reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -131,6 +136,45 @@ export class DshAdapter implements HarnessAdapter {
       ...(!supported ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}),
       configDir: nativeDshHome(),
     };
+  }
+
+  async listModels({ environment }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = dshEnv(environment);
+    const root = env.DSH_HOME ?? nativeDshHome();
+    const byProvider = new Map<string, unknown[]>();
+    for (const file of [join(root, "profiles", "acp", "cordis.patch.yml"), join(root, "cordis.patch.yml")]) {
+      const content = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return "";
+        throw error;
+      });
+      // DSH's patch document is a sequence. Nest it in a mapping for the shared YAML reader.
+      const body = content.replace(/^\uFEFF?(?:---[ \t]*\r?\n)?/, "").replace(/\r?\n\.\.\.[ \t]*\s*$/, "");
+      const indented = body.split(/\r?\n/).map(line => "  " + line).join("\n");
+      const patches = splitFrontmatter(`---\npatches:\n${indented}\n---\n`, {
+        strict: true, label: "DSH patch", maxAliasCount: 100,
+      })?.data.patches;
+      if (!Array.isArray(patches)) continue;
+      for (const value of patches) {
+        const patch = asRecord(value);
+        if (patch?.id !== "llm-pi-ai") continue;
+        if (patch.op === "remove") {
+          byProvider.clear();
+          continue;
+        }
+        for (const [providerId, provider] of Object.entries(asRecord(asRecord(patch.config)?.providers) ?? {})) {
+          const configured = asRecord(provider);
+          if (configured?.enabled === false) byProvider.delete(providerId);
+          else if (Array.isArray(configured?.models)) byProvider.set(providerId, configured.models);
+        }
+      }
+    }
+    const models = [...byProvider].flatMap(([providerId, rows]) => rows.flatMap(value => {
+      const row = asRecord(value);
+      const id = asString(row?.id);
+      const label = asString(row?.name);
+      return id ? [{ id: `${providerId}/${id}`, providerId, ...(label && { label }) }] : [];
+    }));
+    return { models, source: "config" };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
@@ -258,7 +302,7 @@ export const dshAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize"],
       },
     ],
   },

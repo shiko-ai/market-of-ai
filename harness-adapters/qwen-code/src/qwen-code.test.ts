@@ -50,6 +50,18 @@ prompt(async sessionId => {
   return entryPath;
 }
 
+test("Qwen lists model IDs from the selected profile and omits credentials", async t => {
+  const { adapter, harnessDir } = await profiles(t);
+  await json(join(harnessDir, "settings.json"), { modelProviders: { openai: [
+    { id: "fixture", name: "Fixture model", apiKey: "fixture-key" },
+    { name: "Missing model ID" },
+  ] } });
+  assert.deepEqual(await adapter.listModels({ entryPath: process.execPath, environment: { configDir: harnessDir } }), {
+    source: "config", models: [{ id: "fixture", providerId: "openai", label: "Fixture model" }],
+  });
+});
+
+
 test("Qwen discovery requires Qwen >=0.29.0 and the current ACP flags", async (t) => {
   assert.deepEqual([version, "git version 2.54.0", "claude 1.2.3"].map(parseQwenCodeVersion), [version, null, null]);
   assert.deepEqual(["0.9.0", "0.10.0", "0.28.9", "0.29.0", "1.0.0"].map(isSupportedQwenVersion), [false, false, false, true, true]);

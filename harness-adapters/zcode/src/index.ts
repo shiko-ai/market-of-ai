@@ -13,6 +13,8 @@ import {
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -25,7 +27,7 @@ import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
-import { prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
+import { listZcodeModels, prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
 import { ZcodeSession } from "./session.js";
 import { mapZcodeMessages } from "./transcript.js";
 import {
@@ -53,6 +55,7 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   mcp: true,
   skills: false,
   modelOverride: true,
+  reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -152,6 +155,10 @@ export class ZcodeAdapter implements HarnessAdapter {
       ...(!supported ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}),
       configDir: join(homedir(), ".zcode"),
     };
+  }
+
+  async listModels({ entryPath, environment }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    return { models: await listZcodeModels(zcodeEnv(entryPath, environment).ZCODE_STORAGE_DIR), source: "config" };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
@@ -271,7 +278,7 @@ export const zcodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.models.list"],
       },
     ],
   },

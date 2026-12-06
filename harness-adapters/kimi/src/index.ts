@@ -1,17 +1,21 @@
-import { readFile, realpath } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
   notSupported,
   invalidArgument,
+  isValidShikoId,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -28,6 +32,7 @@ import { connectKimiAcp, KimiAcpSession } from "./session.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
+import { readDaimonConfig } from "./daimon-config.js";
 import {
   asRecord,
   asString,
@@ -52,7 +57,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
@@ -89,6 +94,38 @@ export class KimiAdapter implements HarnessAdapter {
   resolveLocation = kimiLocation;
   shareLogin = shareKimiLogin;
   loginStatus = kimiLoginStatus;
+
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const command = resolveKimiEntryPath(entryPath);
+    const env = kimiEnv(command, environment);
+    const desktop = isKimiDaimonEntry(command);
+    let config: Record<string, unknown> | null;
+    if (desktop) {
+      config = asRecord((await readDaimonConfig(env.DAIMON_CONFIG_PATH))?.model);
+    } else {
+      const configDir = env.KIMI_SHARE_DIR ?? nativeKimiDir(command, env.HOME);
+      const result = await runProcess(command, ["provider", "list", "--json"], {
+        cwd: env.HOME, env: { ...env, KIMI_SHARE_DIR: configDir, KIMI_CODE_HOME: configDir }, timeoutMs,
+      });
+      if (result.code !== 0 || result.timedOut) throw unavailable("Kimi could not list models.");
+      try {
+        config = asRecord(JSON.parse(result.stdout));
+      } catch {
+        throw unavailable("Kimi returned an invalid model catalog.");
+      }
+    }
+    const models = Object.entries(asRecord(config?.models) ?? {}).flatMap(([id, value]) => {
+      const row = asRecord(value);
+      const providerId = asString(row?.provider);
+      if (!id.trim() || !asString(row?.model)) return [];
+      const label = asString(row?.displayName);
+      const efforts = row?.supportEfforts;
+      return [{ id, ...(providerId && { providerId }), ...(label && { label }), ...(Array.isArray(efforts) && {
+        reasoningEfforts: efforts.flatMap(value => asString(value) ?? []),
+      }) }];
+    });
+    return { models, source: desktop ? "config" : "cli" };
+  }
 
   async discover(): Promise<HarnessInstallation[]> {
     const candidates = [
@@ -159,6 +196,7 @@ export class KimiAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
+      if (options.skills?.length) throw notSupported("Skill mounts require Kimi Code CLI.", { code: "ADAPTER_SKILLS_UNSUPPORTED" });
       if (options.action === "resume" && !options.nativeSessionId) throw invalidArgument("Kimi Daimon resume requires a conversation key.");
       const mcp = await prepareKimiDaimonMcp(plan.env.KIMI_SHARE_DIR, options.mcpServers);
       try {
@@ -174,17 +212,34 @@ export class KimiAdapter implements HarnessAdapter {
     }
 
     let gatewayHome: Awaited<ReturnType<typeof prepareKimiGatewayHome>> | undefined;
-    if (options.modelEndpoint) {
-      gatewayHome = await prepareKimiGatewayHome(options.modelEndpoint, options.model, options.environment);
-      plan.env.HOME = gatewayHome.home;
-      delete plan.env.KIMI_API_KEY;
-      delete plan.env.MOONSHOT_API_KEY;
-      delete plan.env.USERPROFILE;
-    }
-    const connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000).catch(async (error) => {
+    let skillRoot: string | undefined;
+    const cleanup = async () => {
       await gatewayHome?.cleanup();
+      if (skillRoot) await rm(skillRoot, { recursive: true, force: true });
+    };
+    let connection: Awaited<ReturnType<typeof connectKimiAcp>>;
+    try {
+      if (options.skills?.length) {
+        skillRoot = await mkdtemp(join(options.environment?.tempDir ?? tmpdir(), "kimi-skills-"));
+        for (const { name, dirPath } of options.skills) {
+          if (!isValidShikoId(name)) throw invalidArgument("Kimi received an invalid Skill name.");
+          await symlink(resolve(dirPath), join(skillRoot, name), "junction");
+        }
+        plan.args.splice(plan.args.length - 1, 0, "--skills-dir", skillRoot);
+      }
+      if (options.modelEndpoint) {
+        gatewayHome = await prepareKimiGatewayHome(options.modelEndpoint, options.model, options.environment);
+        plan.env.HOME = gatewayHome.home;
+        plan.env.KIMI_SHARE_DIR = plan.env.KIMI_CODE_HOME = join(gatewayHome.home, ".kimi-code");
+        delete plan.env.KIMI_API_KEY;
+        delete plan.env.MOONSHOT_API_KEY;
+        delete plan.env.USERPROFILE;
+      }
+      connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
+    } catch (error) {
+      await cleanup();
       throw error;
-    });
+    }
     const commands = captureAcpCommands(connection.peer);
     try {
       const configuredMcpServers = new Set((options.mcpServers ?? []).map(server => server.name).filter(Boolean));
@@ -222,11 +277,11 @@ export class KimiAdapter implements HarnessAdapter {
         initialUsage,
         initialCommands: commands.read(nativeSessionId, attached),
         approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configuredMcpServers),
-        cleanup: gatewayHome?.cleanup,
+        cleanup,
       });
     } catch (error) {
       await connection.stop();
-      await gatewayHome?.cleanup();
+      await cleanup();
       throw error;
     } finally {
       commands.dispose();
@@ -265,7 +320,7 @@ export const kimiAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.models.list"],
       },
     ],
   },

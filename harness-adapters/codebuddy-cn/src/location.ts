@@ -97,6 +97,32 @@ async function readJsonSafe<T>(filePath: string): Promise<T | null> {
   }
 }
 
+export async function listCodebuddyModels({ environment }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+  const env = codebuddyEnv(environment);
+  const dir = env.CODEBUDDY_CONFIG_DIR ??
+    (environment?.homeDir || environment?.env?.HOME ? join(env.HOME, ".codebuddy") : nativeCodebuddyConfigDir());
+  const config = await readJsonSafe<{ models?: Array<{ id?: unknown; name?: unknown }>; availableModels?: unknown[] }>(join(dir, "models.json"));
+  const names = new Map<string, string>();
+  if (Array.isArray(config?.models)) {
+    for (const row of config.models) {
+      if (typeof row?.id === "string" && row.id.trim())
+        names.set(row.id, typeof row.name === "string" && row.name ? row.name : row.id);
+    }
+  }
+  const allowed = Array.isArray(config?.availableModels) ? config.availableModels : undefined;
+  const candidates = allowed ?? [...names.keys()];
+  if (!allowed && !candidates.length) {
+    const settings = await readJsonSafe<{ model?: unknown }>(join(dir, "settings.json"));
+    if (typeof settings?.model === "string" && settings.model.trim()) candidates.push(settings.model);
+  }
+  const models = [...new Set(candidates)].flatMap(id => {
+    if (typeof id !== "string" || !id.trim()) return [];
+    const label = names.get(id);
+    return [{ id, ...(label && label !== id && { label }) }];
+  });
+  return { models, source: "config" };
+}
+
 const MAX_WRAPPER_BYTES = 32 * 1024;
 
 function extractWrapperTargets(script: string, scriptDir: string): string[] {
@@ -456,3 +482,4 @@ export async function codebuddyLoginStatus({
   }
   return { state: "logged-out" };
 }
+import type { HarnessListModelsOptions, HarnessListModelsResult } from "@vortex-of-ai/ai-law-contracts";

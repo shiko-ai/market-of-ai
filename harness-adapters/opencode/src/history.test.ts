@@ -11,6 +11,21 @@ import { OpenCodeAdapter } from "./index.js";
 import { OpenCodeHttpSession } from "./session.js";
 import { extractOpenCodeUsage, OpenCodeTurnStream, parseProviderContextWindows } from "./transcript.js";
 
+test("OpenCode lists provider-qualified models with the selected profile", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "shiko-open-models-")), entryPath = join(root, "opencode");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    `if (process.env.XDG_CONFIG_HOME !== ${JSON.stringify(root)}) process.exit(3)`,
+    'if (process.argv[2] === "--version") console.log("1.19.5")',
+    'else if (process.argv[2] === "models" && process.argv.length === 3) console.log("Checking models\\nfixture/base\\nrouter/vendor/other")',
+    'else process.exit(4)',
+  ].join("\n"), { mode: 0o755 });
+  assert.deepEqual(await new OpenCodeAdapter().listModels({ entryPath, environment: { homeDir: root, configDir: root } }), {
+    source: "cli", models: [{ id: "fixture/base", providerId: "fixture" }, { id: "router/vendor/other", providerId: "router" }],
+  });
+});
+
 test("OpenCode CLI export and list use shared history mapping and XDG environment", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "shiko-open-history-"))), entryPath = join(root, "opencode.cjs");
   t.after(() => rm(root, { recursive: true, force: true }));

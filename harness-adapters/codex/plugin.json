@@ -34,6 +34,7 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.usage.read",
+        "adapter.models.list",
         "adapter.session.quota.read",
         "adapter.quota.readOffline",
         "adapter.session.fileSize"

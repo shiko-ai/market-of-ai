@@ -13,6 +13,20 @@ async function temporary(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("ZCode lists configured model variants without exposing gateway or provider credentials", async t => {
+  const root = await temporary(t), storage = join(root, ".zcode");
+  await mkdir(join(storage, "v2"), { recursive: true });
+  await writeFile(join(storage, "v2", "config.json"), JSON.stringify({ provider: {
+    demo: { options: { apiKey: "fixture-key" }, models: { native: { name: "Native", reasoning: { variants: { off: {}, high: {} } } }, disabled: { enabled: false } } },
+    disabled: { enabled: false, models: { hidden: {} } },
+    "shiko-gateway": { models: { temporary: {} } },
+  } }));
+  assert.deepEqual(await createZcodeAdapter().listModels({ entryPath: join(root, "zcode"), environment: { homeDir: root } }), {
+    source: "config", models: [{ id: "demo/native", label: "Native", providerId: "demo", reasoningEfforts: ["off", "high"] }],
+  });
+});
+
 test("ZCode discovers supported builds and shares login through an isolated ZCODE_DATA_BASE_DIR", async (t) => {
   assert.deepEqual(["0.16.9\n", "zcode 1.0.0", "opencode v2.3.2"].map(parseZcodeVersion), ["0.16.9", "1.0.0", null]);
   assert.deepEqual(["0.16.9", "1.0.0", "0.15.9"].map(isSupportedZcodeVersion), [true, true, false]);

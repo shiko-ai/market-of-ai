@@ -28,8 +28,7 @@ import {
 export const ANTIGRAVITY_CLI_TARGET_ID = "antigravity-cli" as const;
 
 const DISPLAY_NAME = "Antigravity CLI";
-// Antigravity 家族共享 ~/.gemini；CLI 的独立配置目录待真机安装后确认。
-const NATIVE_DIR = join(homedir(), ".gemini", "antigravity");
+const NATIVE_DIR = join(homedir(), ".gemini", "antigravity-cli");
 const BINARIES = ["agy"];
 const CLI_VERSION_RANGE = ">=1.5.0";
 const ACP_ARGS = ["acp"];
@@ -61,8 +60,8 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function agyEnv(environment?: { env?: Record<string, string> }) {
-  return buildIsolatedEnv(process.env, { HOME: homedir(), ...environment?.env });
+function agyEnv(environment?: HarnessListModelsOptions["environment"]) {
+  return buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
 }
 
 export function parseAntigravityCliVersion(output: string): string | null {
@@ -80,7 +79,10 @@ export function isSupportedAntigravityCliVersion(version: string): boolean {
 export function parseAntigravityModels(output: string): Array<{ id: string; label?: string }> {
   let parsed: unknown;
   try { parsed = JSON.parse(output); } catch { return []; }
-  const rows = asRecord(asRecord(asRecord(parsed)?.command)?.data)?.models;
+  const response = asRecord(parsed);
+  const command = asRecord(response?.command);
+  if (response?.status !== "SUCCESS" || command?.name !== "models") return [];
+  const rows = asRecord(command.data)?.models;
   if (!Array.isArray(rows)) return [];
   const models: Array<{ id: string; label?: string }> = [];
   for (const row of rows) {

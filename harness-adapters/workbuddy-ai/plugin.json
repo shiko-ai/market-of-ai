@@ -44,6 +44,7 @@
       "mcp": true,
       "skills": true,
       "modelOverride": false,
+      "dispatchOnly": true,
       "isolatedProfile": false,
       "identityLogin": false,
       "subscriptionOAuth": false,

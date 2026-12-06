@@ -25,7 +25,8 @@
         "adapter.session.history",
         "adapter.session.close",
         "adapter.history.read",
-        "adapter.history.list"
+        "adapter.history.list",
+        "adapter.models.list"
       ]
     }
   ],

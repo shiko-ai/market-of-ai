@@ -22,7 +22,6 @@ function fakeScript(argvFile: string, stateFile: string,
   const acpHelp = options.acpHelp !== false;
   return `#!${process.execPath}
 import { writeFileSync } from "node:fs";
-import { JsonRpcPeer, LineTransport } from ${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))};
 const args = process.argv.slice(2);
 writeFileSync(${JSON.stringify(argvFile)}, args.join(" "));
 if (args.includes("--version")) { process.stdout.write("agy 1.5.0\\n", () => process.exit(0)); }
@@ -33,6 +32,7 @@ else if (args.includes("models")) {
   process.stdout.write(${JSON.stringify(options.modelsOutput ?? MODELS_JSON)}, () => process.exit(${options.modelsExit ?? 0}));
 }
 else {
+const { JsonRpcPeer, LineTransport } = await import(${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))});
 const peer = new JsonRpcPeer(new LineTransport({ input: process.stdin, output: process.stdout }));
 const sessionId = "fixture-agy";
 const state = { model: "gemini-3-flash", thoughtLevel: "low", calls: [] };
@@ -117,6 +117,7 @@ test("antigravity-cli reads command.data.models and degrades empty on CLI failur
   const adapter = createAntigravityCliAdapter();
   const good = await fakeAgy(t);
   const listed = await adapter.listModels({ entryPath: good.script, environment: { env: {} }, timeoutMs: 3_000 });
+  assert.equal(await readFile(good.argvFile, "utf8"), "--output-format json models");
   assert.deepEqual(listed.models.map((model) => [model.id, model.label]),
     [["gemini-3-pro", "Gemini 3 Pro"], ["gemini-3-flash", "Gemini 3 Flash"]]);
   assert.equal(listed.source, "cli");

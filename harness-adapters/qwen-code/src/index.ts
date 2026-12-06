@@ -22,7 +22,7 @@ import {
   adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
-import { qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
+import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv, qwenExtraDirs } from "./shared.js";
 
 import { discoverQwenProjectCwds, findQwenTranscriptFile, locateQwenArchive, qwenArchiveRoots } from "./archive.js";
@@ -40,6 +40,7 @@ const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   mcp: true,
   skills: false,
   modelOverride: true,
+  reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -188,6 +189,7 @@ function resolveTargetModel(options: HarnessSessionOptions): { provider?: string
 
 export class QwenCodeAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
+  listModels = listQwenModels;
   readonly targetId = QWEN_CODE_TARGET_ID;
   readonly displayName = "Qwen Code";
   readonly kind = "cli" as const;
@@ -411,7 +413,7 @@ export const qwenCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize"],
       },
     ],
   },

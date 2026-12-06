@@ -18,6 +18,28 @@ async function temporary(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("dsh lists configured providers with the selected home settings overriding profile defaults", async t => {
+  const root = await temporary(t);
+  const acpProfile = join(root, "profiles", "acp");
+  await mkdir(acpProfile, { recursive: true });
+  await writeFile(join(acpProfile, "cordis.patch.yml"), [
+    "- id: llm-pi-ai", "  config:", "    providers:",
+    "      chosen:", "        models: [{ id: original }]",
+    "      router:", "        models: [{ id: 'vendor/model' }]",
+  ].join("\n"));
+  await writeFile(join(root, "cordis.patch.yml"), [
+    "---", "- id: llm-pi-ai", "  config:", "    providers:",
+    "      chosen:", "        apiKey: fixture-credential", "        models: [{ id: override, name: 'Profile model' }]", "...",
+  ].join("\n"));
+  assert.deepEqual(await createDshAdapter().listModels({ entryPath: process.execPath, environment: { configDir: root } }), {
+    source: "config", models: [
+      { id: "chosen/override", providerId: "chosen", label: "Profile model" },
+      { id: "router/vendor/model", providerId: "router" },
+    ],
+  });
+});
+
 test("dsh discovery accepts supported releases and rejects other CLIs and old versions", async (t) => {
   assert.deepEqual([version + "\n", "dsh v1.0.0", "opencode v2.3.2"].map(parseDshVersion), [version, "1.0.0", null]);
   assert.deepEqual([version, "0.2.0", "1.0.0", "0.1.9"].map(isSupportedDshVersion), [true, true, true, false]);

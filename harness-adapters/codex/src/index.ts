@@ -28,6 +28,8 @@ import {
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessMcpServer,
   type HarnessListNativeSessionsOptions,
   type HarnessReadHistoryOptions,
@@ -327,6 +329,47 @@ export class CodexAdapter implements HarnessAdapter {
     };
   }
 
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const cwd = environment?.homeDir ?? homedir();
+    const options: HarnessSessionOptions = { entryPath, cwd, environment, action: "new" };
+    const args = ["app-server"];
+    if (environment?.configDir || environment?.homeDir) args.push("-c", FILE_AUTH);
+    const deadline = Date.now() + timeoutMs;
+    const { child, peer } = await spawnCodexAppServer({
+      launch: { command: resolveCodexEntryPath(entryPath), args, cwd, env: buildCodexEnv(options) },
+      configuredMcpServers: new Set(), timeoutMs,
+    });
+    try {
+      const models: HarnessListModelsResult["models"] = [];
+      const cursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw unavailable("Codex model discovery timed out.");
+        const page = await peer.call<{ data: unknown[]; nextCursor?: string | null }>("model/list",
+          { includeHidden: false, ...(cursor && { cursor }) }, remaining);
+        for (const raw of page.data) {
+          const row = asRecord(raw), id = asString(row?.model) ?? asString(row?.id), label = asString(row?.displayName);
+          if (!id || row?.hidden === true) continue;
+          const efforts = row?.supportedReasoningEfforts;
+          models.push({ id, ...(label && { label }), ...(Array.isArray(efforts) && {
+            reasoningEfforts: efforts.flatMap(value => {
+              const effort = asString(asRecord(value)?.reasoningEffort);
+              return effort ? [effort] : [];
+            }),
+          }) });
+        }
+        cursor = asString(page.nextCursor) ?? undefined;
+        if (cursor && cursors.has(cursor)) throw unavailable("Codex repeated a model list cursor.");
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+      return { models, source: "protocol" };
+    } finally {
+      peer.close();
+      await stopOwned(child);
+    }
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const mcp = buildCodexMcp(options.mcpServers);
     const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
@@ -482,7 +525,7 @@ export const codexAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize", "adapter.session.command"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize", "adapter.session.command"],
       },
     ],
   },

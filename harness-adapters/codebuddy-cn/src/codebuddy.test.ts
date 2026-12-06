@@ -10,6 +10,17 @@ const version = "2.188.1", help = "Usage: codebuddy|cbc [options]\n  --acp\n  --
 const productId = "Tencent-Cloud.coding-copilot";
 const installation = (entryPath: string) => ({ targetId: CODEBUDDY_TARGET_ID, displayName: "CodeBuddy", kind: "cli" as const, entryPath, version, available: true });
 const json = (path: string, value: object, prefix = "") => writeFile(path, prefix + JSON.stringify(value));
+test("CodeBuddy lists models in its selected profile and respects availableModels", async t => {
+  const configDir = await temporary(t);
+  await json(join(configDir, "models.json"), {
+    models: [{ id: "chosen", name: "Chosen model", apiKey: "fixture-key" }, { id: "hidden" }],
+    availableModels: ["chosen", "known-alias"],
+  });
+  assert.deepEqual(await createCodebuddyAdapter().listModels({ entryPath: process.execPath, environment: { configDir } }), {
+    source: "config", models: [{ id: "chosen", label: "Chosen model" }, { id: "known-alias" }],
+  });
+});
+
 async function temporary(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "codebuddy-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -23,7 +23,7 @@ import {
   adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, openAcpSession,
   readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
-import { codebuddyLocation, codebuddyLoginStatus, shareCodebuddyLogin } from "./location.js";
+import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
 
 export { CODEBUDDY_TARGET_ID };
@@ -41,6 +41,7 @@ const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabil
   mcp: true,
   skills: false,
   modelOverride: true,
+  reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -128,6 +129,7 @@ async function readEffectiveCodebuddyMode(plan: HarnessLaunchPlan): Promise<stri
 
 export class CodebuddyAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
+  listModels = listCodebuddyModels;
   readonly targetId = CODEBUDDY_TARGET_ID;
   readonly displayName = "CodeBuddy Code";
   readonly kind = "cli" as const;
@@ -299,7 +301,7 @@ export const codebuddyAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: adapterMethods,
+        methods: [...adapterMethods, "adapter.models.list"],
       },
     ],
   },

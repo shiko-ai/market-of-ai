@@ -9,6 +9,67 @@ import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { kimiGatewayConfig, prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 
+test("Kimi lists model aliases and effort from the selected CLI profile", async t => {
+  const root = await mkdtemp(join(tmpdir(), "kimi-models-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "kimi");
+  const catalog = {
+    models: {
+      "chosen/alias": { provider: "chosen", model: "native-id", displayName: "Native model", supportEfforts: ["low", "high"] },
+      fixed: { model: "fixed", supportEfforts: [] },
+    },
+    providers: [{ apiKey: "fixture-credential" }],
+  };
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    `if (process.env.KIMI_CODE_HOME !== ${JSON.stringify(root)}) process.exit(4)`,
+    'if (process.argv.slice(2).join(" ") !== "provider list --json") process.exit(5)',
+    "console.log(" + JSON.stringify(JSON.stringify(catalog)) + ")",
+  ].join("\n"), { mode: 0o755 });
+  assert.deepEqual(await createKimiAdapter().listModels({ entryPath, environment: { homeDir: root, configDir: root } }), {
+    source: "cli", models: [
+      { id: "chosen/alias", providerId: "chosen", label: "Native model", reasoningEfforts: ["low", "high"] },
+      { id: "fixed", reasoningEfforts: [] },
+    ],
+  });
+});
+
+test("Kimi passes native ACP an isolated Skills directory and releases it at close", async t => {
+  const root = await mkdtemp(join(tmpdir(), "kimi-acp-skills-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "kimi"), received = join(root, "received.json");
+  const skills = ["alpha", "beta"].map(name => ({ name, dirPath: join(root, name) }));
+  for (const skill of skills) {
+    await mkdir(skill.dirPath);
+    await writeFile(join(skill.dirPath, "SKILL.md"), skill.name);
+  }
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'const fs = require("node:fs"), { join } = require("node:path"), { createInterface } = require("node:readline")',
+    'const [flag, root, command] = process.argv.slice(2)',
+    'if (flag !== "--skills-dir" || command !== "acp") process.exit(4)',
+    'const mounts = fs.readdirSync(root).sort().map(name => fs.readFileSync(join(root, name, "SKILL.md"), "utf8"))',
+    `fs.writeFileSync(${JSON.stringify(received)}, JSON.stringify({ root, mounts }))`,
+    'createInterface({ input: process.stdin }).on("line", line => {',
+    '  const { id, method } = JSON.parse(line);',
+    '  if (id === undefined) return;',
+    '  const result = method === "initialize" ? { protocolVersion: 1 } : { sessionId: "native" };',
+    '  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));',
+    '});',
+  ].join("\n"), { mode: 0o755 });
+  const adapter = createKimiAdapter();
+  assert.equal(adapter.capabilities.skills, true);
+  const session = await adapter.openSession({ entryPath, cwd: root, action: "new", skills, environment: { homeDir: root, tempDir: root } });
+  try {
+    const setup = JSON.parse(await readFile(received, "utf8"));
+    assert.deepEqual(setup.mounts, ["alpha", "beta"]);
+    await session.close();
+    await assert.rejects(lstat(setup.root), { code: "ENOENT" });
+  } finally {
+    await session.close();
+  }
+});
+
 test("parseKimiVersion extracts Kimi CLI versions and rejects other tools", () => {
   assert.deepEqual(["kimi 1.2.3\n", "v2.4.1", "opencode v2.3.2"].map(parseKimiVersion), ["1.2.3", "2.4.1", null]);
 });

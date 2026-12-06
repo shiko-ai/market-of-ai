@@ -66,6 +66,22 @@ test("Codex tail reads only matching ordinary rollouts and skips oversized token
   assert.equal((await readCodexOfflineQuota({ extraDirs: [dir] }))?.windows?.[0].usedPercent, 72);
 });
 
+test("Codex lists model-specific efforts across pages without opening a thread", async t => {
+  const root = await temporary(t);
+  const entryPath = await appServer(root, `
+read(msg => {
+  if (msg.method === "initialized") return;
+  if (msg.method !== "model/list") throw Error("unexpected method " + msg.method);
+  reply(msg, msg.params.cursor === "second" ? { data: [{ id: "other" }] } : {
+    data: [{ id: "alias", model: "model-a", displayName: "Model A", supportedReasoningEfforts: [{ reasoningEffort: "high" }] },
+      { id: "hidden", hidden: true }], nextCursor: "second",
+  });
+});`);
+  assert.deepEqual(await new CodexAdapter().listModels({ entryPath, environment: { homeDir: root, configDir: root } }), {
+    source: "protocol", models: [{ id: "model-a", label: "Model A", reasoningEfforts: ["high"] }, { id: "other" }],
+  });
+});
+
 test("Codex observes app-server quota, queries only a connected session, and omits gateway quota", async t => {
   const root = await temporary(t), starts = join(root, "starts");
   const entryPath = await appServer(root, `

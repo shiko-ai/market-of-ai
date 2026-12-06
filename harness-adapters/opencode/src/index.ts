@@ -31,6 +31,8 @@ import {
   type HarnessLocationOptions,
   type HarnessLoginShareOptions,
   type HarnessLoginStatusOptions,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessReadHistoryOptions,
   type HarnessSession,
@@ -88,8 +90,8 @@ function supportedMajor(version: string | null) {
   if (major === 2 && (minor > 3 || (minor === 3 && patch >= 2))) return 2;
 }
 
-async function readVersion(entryPath: string) {
-  const result = await runProcess(entryPath, ["--version"], { timeoutMs: 4_000 });
+async function readVersion(entryPath: string, timeoutMs = 4_000, env?: Record<string, string>) {
+  const result = await runProcess(entryPath, ["--version"], { timeoutMs, env });
   return { version: result.code === 0 ? parseOpenCodeVersion(result.stdout + "\n" + result.stderr) : null, timedOut: result.timedOut };
 }
 
@@ -154,6 +156,26 @@ export class OpenCodeAdapter implements HarnessAdapter {
 
   // The host owns the interactive terminal.
   authCancel = async () => ({ cancelled: false });
+
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const target = resolve(entryPath);
+    const env = openCodeEnv(environment);
+    const deadline = Date.now() + timeoutMs;
+    const { version, timedOut } = await readVersion(target, timeoutMs, env);
+    if (timedOut) throw timeoutError("OpenCode model discovery timed out.");
+    if (supportedMajor(version) !== 1) throw notSupported("Standalone model discovery requires OpenCode v1.");
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw timeoutError("OpenCode model discovery timed out.");
+    const result = await runProcess(target, ["models"], { cwd: env.HOME ?? homedir(), env, timeoutMs: remaining });
+    if (result.timedOut) throw timeoutError("OpenCode model discovery timed out.");
+    if (result.code !== 0) throw unavailable("OpenCode could not list models.");
+    const models = result.stdout.split(/\r?\n/).flatMap(line => {
+      const id = line.trim();
+      const match = /^([^/\s]+)\/\S+$/.exec(id);
+      return match ? [{ id, providerId: match[1] }] : [];
+    });
+    return { models, source: "cli" };
+  }
 
   async discover(): Promise<HarnessInstallation[]> {
     const extraDirs = process.platform === "win32" ? [] : [join(homedir(), ".opencode", "bin"), ...commonCliExtraDirs()];
@@ -404,7 +426,7 @@ export const openCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.session.command"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.session.command"],
       },
     ],
   },

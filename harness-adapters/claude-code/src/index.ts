@@ -48,6 +48,7 @@ const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabiliti
   skills: true,
   toolFreeSessions: true,
   modelOverride: true,
+  reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: true,
   subscriptionOAuth: false,

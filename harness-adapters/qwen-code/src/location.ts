@@ -144,6 +144,22 @@ export async function readJsonObject(path: string): Promise<Record<string, unkno
   return result.status === "ok" ? result.doc : null;
 }
 
+export async function listQwenModels({ environment }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+  const env = qwenEnv(environment);
+  const root = env.QWEN_HOME ?? (environment?.homeDir || environment?.env?.HOME ? join(env.HOME, ".qwen") : nativeQwenHome());
+  const settings = await readJsonObject(join(root, SETTINGS_FILE));
+  const models = Object.entries(asRecord(settings?.modelProviders) ?? {}).flatMap(([providerId, rows]) => {
+    if (!Array.isArray(rows)) return [];
+    return rows.flatMap(value => {
+      const row = asRecord(value);
+      const id = asNonEmptyString(row?.id);
+      const label = asNonEmptyString(row?.name);
+      return id ? [{ id, providerId, ...(label && { label }) }] : [];
+    });
+  });
+  return { models, source: "config" };
+}
+
 function extractStringMap(value: unknown): Record<string, string> {
   const rec = asRecord(value);
   if (!rec) return {};
@@ -660,3 +676,4 @@ export async function qwenLoginStatus({
   }
   return { state: "logged-out" };
 }
+import type { HarnessListModelsOptions, HarnessListModelsResult } from "@vortex-of-ai/ai-law-contracts";

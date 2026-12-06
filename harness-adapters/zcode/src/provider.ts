@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   busy, failedPrecondition, notSupported,
-  type HarnessModelEndpoint,
+  type HarnessListModelsResult, type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, asString } from "./shared.js";
@@ -41,6 +41,26 @@ async function readConfig(file: string) {
     if (error instanceof SyntaxError) throw failedPrecondition("ZCode CLI config is not valid JSON.");
     throw error;
   }
+}
+
+export async function listZcodeModels(storageDir: string): Promise<HarnessListModelsResult["models"]> {
+  const [desktop, cli] = await Promise.all([
+    readConfig(join(storageDir, "v2", "config.json")),
+    readConfig(join(storageDir, "cli", "config.json")),
+  ]);
+  const providers = { ...asRecord(desktop.provider), ...asRecord(cli.provider) };
+  return Object.entries(providers).flatMap(([providerId, value]) => {
+    const provider = asRecord(value);
+    if (providerId === PROVIDER_ID || provider?.enabled === false) return [];
+    return Object.entries(asRecord(provider?.models) ?? {}).flatMap(([modelId, modelValue]) => {
+      const model = asRecord(modelValue);
+      if (!providerId || !modelId || !model || model.enabled === false) return [];
+      const label = asString(model.name);
+      const variants = asRecord(asRecord(model.reasoning)?.variants);
+      return [{ id: `${providerId}/${modelId}`, providerId, ...(label && { label }),
+        ...(variants && { reasoningEfforts: Object.keys(variants).filter(value => value.trim()) }) }];
+    });
+  });
 }
 
 export async function prepareZcodeGatewayConfig(

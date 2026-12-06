@@ -5,11 +5,14 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -96,6 +99,27 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       ...(!isSupportedMiniMaxCodeVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
   }
 
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
+    const result = await runProcess(resolve(entryPath), ["provider", "list", "--json"], { cwd: env.HOME, env, timeoutMs });
+    if (result.code !== 0 || result.timedOut) throw unavailable("MiniMax Code could not list models.");
+    let providers: Array<{ providerId?: unknown; enabled?: unknown;
+      models?: Array<{ modelId?: unknown; displayName?: unknown; enabled?: unknown }> }> | undefined;
+    try { providers = JSON.parse(result.stdout)?.providers; }
+    catch { throw unavailable("MiniMax Code returned an invalid provider catalog."); }
+    const models = (Array.isArray(providers) ? providers : []).flatMap(provider => {
+      const providerId = provider?.providerId;
+      if (typeof providerId !== "string" || !providerId.trim() || provider.enabled === false || !Array.isArray(provider.models)) return [];
+      return provider.models.flatMap(row => {
+        const modelId = row?.modelId;
+        if (typeof modelId !== "string" || !modelId.trim() || row.enabled === false) return [];
+        const label = typeof row.displayName === "string" ? row.displayName.trim() : "";
+        return [{ id: `${providerId}/${modelId}`, providerId, ...(label && { label }) }];
+      });
+    });
+    return { models, source: "cli" };
+  }
+
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
     for (const dir of new Set([options.environment?.homeDir, options.environment?.configDir,
       options.environment?.dataDir, options.environment?.tempDir])) {
@@ -160,7 +184,7 @@ export const miniMaxCodeAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for MiniMax Code CLI via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createMiniMaxCodeAdapter(), context);

@@ -26,7 +26,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.session.fileSize"
+        "adapter.session.fileSize",
+        "adapter.models.list"
       ]
     }
   ],
@@ -47,6 +48,13 @@
       "mcp": true,
       "skills": false,
       "modelOverride": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
       "isolatedProfile": true,
       "identityLogin": false,
       "subscriptionOAuth": false,

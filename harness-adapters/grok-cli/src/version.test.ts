@@ -5,6 +5,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGrokAdapter, isSupportedGrokVersion, parseGrokVersion } from "./index.js";
 
+test("Grok reads the native model roster with scoped CLI credentials", async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), "grok-models-")), entryPath = join(homeDir, "grok");
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const stdout = "You are using XAI_API_KEY.\n\nDefault model: default-fixture\n\nAvailable models:\n  * default-fixture (default)\n  - alternate-fixture\n";
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'if (process.argv[2] !== "models" || process.env.XAI_API_KEY !== "scoped-fixture-key") process.exit(3)',
+    "console.log(" + JSON.stringify(stdout) + ")",
+  ].join("\n"), { mode: 0o755 });
+  assert.deepEqual(await createGrokAdapter().listModels({
+    entryPath, environment: { homeDir, env: { XAI_API_KEY: "scoped-fixture-key" } },
+  }), { source: "cli", models: [{ id: "default-fixture" }, { id: "alternate-fixture" }] });
+});
+
 test("grok-cli parses its version and rejects another CLI", () => {
   assert.equal(parseGrokVersion("grok-cli 1.2.3\n"), "1.2.3");
   assert.equal(parseGrokVersion("opencode v2.3.2"), null);

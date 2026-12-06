@@ -187,6 +187,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       mcp: Boolean(defaults.mcpConfigPaths?.length),
       skills: true,
       modelOverride: false,
+      dispatchOnly: true,
       isolatedProfile: false,
       identityLogin: false,
       subscriptionOAuth: false,

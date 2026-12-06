@@ -11,6 +11,8 @@ import {
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -43,6 +45,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   mcp: true,
   skills: false,
   modelOverride: true,
+  reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: false,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -128,8 +131,20 @@ export class GrokAdapter implements HarnessAdapter {
     }
     const args = [...ACP_ARGS];
     if (options.model && args.includes("stdio")) args.splice(args.indexOf("stdio"), 0, "--model", options.model);
-    const env = buildIsolatedEnv(process.env, { HOME: homedir(), ...options.environment?.env });
+    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
+  }
+
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
+    const result = await runProcess(resolve(entryPath), ["models"], { cwd: env.HOME, env, timeoutMs });
+    if (result.code !== 0 || result.timedOut) throw unavailable("Grok could not list models.");
+    const catalog = result.stdout.split(/^Available models:\s*$/m)[1] ?? "";
+    const models = catalog.split(/\r?\n/).flatMap(line => {
+      const entry = /^\s+[-*]\s+(\S+)(?:\s+\(default\))?\s*$/.exec(line);
+      return entry ? [{ id: entry[1] }] : [];
+    });
+    return { models, source: "cli" };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
@@ -186,7 +201,7 @@ export const grokAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for xAI Grok Build via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGrokAdapter(), context);

@@ -5,11 +5,14 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -41,6 +44,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   mcp: true,
   skills: false,
   modelOverride: true,
+  reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: false,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -94,6 +98,20 @@ export class QoderAdapter implements HarnessAdapter {
     }
     return { ...base, version, available: isSupportedQoderVersion(version),
       ...(!isSupportedQoderVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
+  }
+
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env, NO_COLOR: "1" });
+    const args = ["--list-models"];
+    if (environment?.configDir) args.push("--config-dir", environment.configDir);
+    const result = await runProcess(resolve(entryPath), args, { cwd: env.HOME, env, timeoutMs });
+    if (result.code !== 0 || result.timedOut) throw unavailable("Qoder could not list models.");
+    const ids = result.stdout.split(/\r?\n/).flatMap(line => {
+      const entry = /^(?:[-*]\s+)?([A-Za-z0-9](?:[\w./:-]*[A-Za-z0-9])?)(?:\s{2,}.+|\s+-\s+.+)?$/.exec(line.trim());
+      if (!entry || /^(model|models|name|id)$/i.test(entry[1])) return [];
+      return [entry[1]];
+    });
+    return { models: [...new Set(ids)].map(id => ({ id })), source: "cli" };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
@@ -160,7 +178,7 @@ export const qoderAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Qoder CLI via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createQoderAdapter(), context);

@@ -21,6 +21,7 @@ test("agent desktop profile overrides window matching and focus settings", async
   await mkdir(join(root, "agent-desktop"), { recursive: true });
   const profile = join(root, "agent-desktop", "fixture.json");
   const adapter = createAgentDesktopAdapter(defaults);
+  assert.equal(adapter.capabilities.dispatchOnly, true);
   await writeFile(profile, "{");
   await assert.rejects(adapter.loginStatus(), { code: "FAILED_PRECONDITION" });
   await writeFile(profile, JSON.stringify({
