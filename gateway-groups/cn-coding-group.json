@@ -1,0 +1,24 @@
+{
+  "specVersion": "1",
+  "id": "cn-coding-group",
+  "name": "国内编程模型组",
+  "description": "在国内可直连的编程模型供应商之间按优先级切换：DeepSeek → Moonshot（Kimi）→ SiliconFlow。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "entryKind": "group",
+  "protocol": "openai-chat",
+  "strategy": "priority",
+  "routes": [
+    {
+      "gatewayId": "deepseek"
+    },
+    {
+      "gatewayId": "moonshot"
+    },
+    {
+      "gatewayId": "siliconflow"
+    }
+  ]
+}

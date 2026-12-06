@@ -1,0 +1,23 @@
+{
+  "specVersion": "1",
+  "id": "context7",
+  "name": "Context7 文档 MCP",
+  "description": "按库名检索最新官方文档与代码示例的远程 MCP。安装时在 CONTEXT7_API_KEY 中填入 API Key（该头为上游要求的凭据）。",
+  "categories": [
+    "研发",
+    "知识沉淀"
+  ],
+  "tags": [
+    "Context7",
+    "文档",
+    "MCP",
+    "HTTP"
+  ],
+  "type": "http",
+  "url": "https://mcp.context7.com/mcp",
+  "headers": {
+    "CONTEXT7_API_KEY": {
+      "$secret": "mcp/context7/CONTEXT7_API_KEY"
+    }
+  }
+}
