@@ -1,17 +1,34 @@
-# Market of AI · AI云石市集
+# Market of AI · AI 云石市集（Cloudstone Market）
 
-Shiko 官方统一生态大市场仓库（无中心后端，面向 Git 直连市场索引）。
+Shiko 官方统一开源市集仓库（合并原 `agora-of-ai` 声明式清单/评测题库与 `market-of-ai` 官方可执行插件源码）。
 
-## 目录结构
+## 目录结构与权限边界
 
-- `channels/`：官方外部聊天渠道插件（`_shared` 共享多账号底座 + `telegram`、`whatsapp`、`line`、`lark`、`wechat`）
-- `harness-adapters/` 收录官方 Harness 适配器插件。CLI/ACP 包括 Codex、Claude Code、OpenCode、CodeBuddy、DeepSeek Harness、Kimi、Qwen Code、Trae、ZCode、Grok Build、Qoder、Qoder CN、MiniMax Code、CodeBuddy CN、Trae CN 和 Antigravity CLI（`agy`）。Antigravity Desktop 使用专属桌面侧车。`workbuddy`、`workbuddy-ai`、`traework`、`traework-cn` 使用通用桌面自动化，仅用于群聊派发。
-- `provider-presets/`：万径通AI 官方网关供应商预设（OpenAI / Anthropic / OpenRouter / DeepSeek / Gemini / Ollama，以及 SiliconFlow、Moonshot、DashScope、BigModel、火山方舟、MiniMax、OpenCode Go、Groq、Mistral、xAI、Together、Fireworks、Cerebras、Perplexity、NVIDIA NIM、DeepInfra、千帆、混元、StepFun、Yi、百川、LM Studio、vLLM 等）
-- `group-templates/`：官方项目组模板蓝图（含 17 席多线前后端分离实战版、28 席六线大规模并行实战版及通用起手模板）
-- `identity-templates/`：官方 AI 身份模板（含 `Neon`、`Sol`、`Astra`、`DeepSeek Flash` 及角色模板，支持 `秘书`、`史官` 等多选重复分类）
-- `secretary-templates/`：官方秘书 Soul 模板
-- `skills/` 收录发布交接、审查、排障、回归测试与仓库接入的官方 Skill
-- `mcps/` 收录 GitHub、Context7、Fetch 与 Playwright 的 MCP 预设
-- `combinations/` 按工程任务组合 Skill 与 MCP
-- `gateway-groups/` 按协议配置编程模型与网关回退
-- `catalog/`：统一市场索引清单（`index.json`，支持多选重复分类 `categories: string[]`）
+### 1. 市集声明式清单与评测题库（社区开放投稿，受 `scripts/validate.mjs` 与独立双审治理）
+- `manifest.json` / `taxonomy.json` / `owners.json` / `release-assets.json`：自动生成的版本锁定清单、分类词表与归属账本
+- `identity-templates/`：官方与社区 AI 身份模板（10 项起手模板）
+- `secretary-templates/`：官方与社区秘书模板（4 项起手模板）
+- `group-templates/`：官方与社区项目组协作蓝图（8 项模板，含纯调度分权与全能负责人小队）
+- `provider-presets/`：模型网关供应商预设（30 家主流与国内直连供应商）
+- `skills/`：官方与社区封存 Skill（8 枚，采用 `payload/SKILL.md` v5 布局）
+- `mcps/`：官方与社区 MCP 配置配方（6 枚，含工作区文件、时区、GitHub、Context7、Fetch、Playwright）
+- `scenarios/` / `judges/` / `labs/`：评测标准题库与裁判标准（13 题、7 裁判）
+- `channels/` / `harness-adapters/`：官方与社区可执行插件的市集清单条目
+
+### 2. 官方可执行插件源码（仅官方维护者审批，见 `.github/CODEOWNERS`）
+- `plugins/channels/`：5 个官方外部渠道插件（`_shared` + `telegram`、`whatsapp`、`line`、`lark`、`wechat`）
+- `plugins/harness-adapters/`：21 个官方 Harness 适配器插件（16 家 CLI/ACP + Antigravity 桌面侧车 + 4 家 `agent-desktop` 通用桌面自动化）
+
+## 常用校验命令
+
+```bash
+# 校验全部声明式清单与治理单测
+pnpm run validate
+pnpm run test:catalog
+
+# 重建 manifest.json 与 owners.json
+pnpm run build:manifest
+
+# 构建、边界检查并验证全部可执行插件
+pnpm install --frozen-lockfile && pnpm verify
+```

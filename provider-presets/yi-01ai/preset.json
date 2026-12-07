@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "yi-01ai",
+  "name": "零一万物 Yi",
+  "description": "零一万物 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "零一万物",
+    "Yi",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.lingyiwanwu.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "yi",
+    "label": "零一万物 Yi",
+    "domains": [
+      "api.lingyiwanwu.com"
+    ]
+  },
+  "adapter": "generic-openai"
+}

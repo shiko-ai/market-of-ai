@@ -1,0 +1,20 @@
+{
+  "specVersion": "1",
+  "id": "timezone-clock",
+  "targetId": "timezone-clock",
+  "name": "时间与时区换算",
+  "description": "通过官方 Time MCP Server 查询当前时间、计算相对时间并换算 IANA 时区，适用于跨时区排期。",
+  "tags": [
+    "时区",
+    "排期",
+    "MCP"
+  ],
+  "type": "stdio",
+  "command": "uvx",
+  "args": [
+    "--from",
+    "mcp-server-time==2026.11.18",
+    "mcp-server-time"
+  ],
+  "env": {}
+}

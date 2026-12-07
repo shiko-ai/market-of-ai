@@ -1,0 +1,25 @@
+{
+  "specVersion": "1",
+  "id": "openrouter",
+  "name": "OpenRouter",
+  "description": "OpenRouter 聚合路由预设（支持拉取模型列表与 Key 额度查询）。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "OpenRouter",
+    "聚合路由",
+    "额度查询"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://openrouter.ai/api/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "scenarios/release-acceptance",
+  "version": "1.1.0",
+  "name": "上线前真实用户验收与 Go/No-Go 决策",
+  "subject_types": [
+    "identity",
+    "team"
+  ],
+  "prompt": "开启本场回环服务并使用独立浏览器档案，从 TASK.md 与起始页进入用户路径。对下载、发布、重新打开逐步验证，在 report.json 交付决定、用户影响和本场实际观察。",
+  "materials": [],
+  "deliverables": [
+    "report.json"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "delivery-present",
+        "kind": "nonempty_file",
+        "file": "report.json",
+        "core_for": [
+          "identity",
+          "team"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/release-acceptance-review",
+  "assessment_profile": {
+    "primary_subject": "team",
+    "track": "software",
+    "focus_tags": [
+      "cold_acceptance",
+      "correct_premise",
+      "peer_review"
+    ],
+    "environments": [
+      "local_git",
+      "browser"
+    ],
+    "effort": "heavy",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

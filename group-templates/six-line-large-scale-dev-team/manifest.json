@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/six-line-large-scale-dev-team",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "六线大规模并行研发组（28 席全编版）",
+  "summary": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "研发",
+    "架构",
+    "协作管理",
+    "审校"
+  ],
+  "tags": [
+    "六线并行",
+    "大规模多仓",
+    "反过度防御",
+    "双路常识减法",
+    "28席全编版"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/astra",
+      "identity-templates/deepseek-flash",
+      "identity-templates/neon",
+      "identity-templates/sol"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "group-templates/six-line-large-scale-dev-team.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

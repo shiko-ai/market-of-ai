@@ -1,0 +1,89 @@
+name: 申请收录开源资源 / 外部仓库
+description: 提交资源用途、版本和来源，供市场审核管理员（@Xiao-Lu-Liu、@liuxiaolu-working）审核。
+title: "[申请收录] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请为每个资源单独填写一份申请。审核通过后通过市场仓 PR 合并并发布上架。
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 资源目录分类（与 Shiko 体系对齐）
+      options:
+        - channels
+        - harness-adapters
+        - provider-presets
+        - group-templates
+        - identity-templates
+        - secretary-templates
+        - skills
+        - mcps
+    validations:
+      required: true
+
+  - type: input
+    id: name
+    attributes:
+      label: 资源名称
+    validations:
+      required: true
+
+  - type: input
+    id: summary
+    attributes:
+      label: 一句话简介
+      description: 这个资源帮谁完成什么工作？
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 市场资源版本号
+      description: 使用 SemVer，例如 1.0.0 或 1.1.0-beta.1，省略 v 前缀和 +build 元数据。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: license
+    attributes:
+      label: 开源协议（SPDX）
+      options:
+        - MIT
+        - Apache-2.0
+        - BSD-2-Clause
+        - BSD-3-Clause
+        - ISC
+        - MPL-2.0
+        - GPL-3.0-only
+        - GPL-3.0-or-later
+        - AGPL-3.0-only
+        - CC-BY-4.0
+        - CC0-1.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: permissions
+    attributes:
+      label: 运行权限（可执行装备必填）
+      description: |
+        skills、mcps、channels 和 harness-adapters 请按实际用途填写 permissions 对象。
+        shell 和 network 取 true 或 false；filesystem 取 none、workspace 或 full；env 只列所需环境变量名。
+      placeholder: |
+        {"shell": false, "network": true, "filesystem": "workspace", "env": []}
+      render: json
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 投稿自查
+      options:
+        - label: 我已检查申请材料与资源文件，其中不含明文 API Key、Token 或私钥。
+          required: true
+        - label: 我同意按所选开源协议发布，已核对上游源码和随包素材的授权。
+          required: true
+        - label: 我同意市场审核规则（审核人：@Xiao-Lu-Liu、@liuxiaolu-working）。新增资源须经独立审核管理员批准，修改已有资源须由原 Owner 与独立审核管理员双审。
+          required: true

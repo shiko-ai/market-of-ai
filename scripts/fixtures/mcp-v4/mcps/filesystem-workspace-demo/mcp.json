@@ -1,0 +1,15 @@
+{
+  "specVersion": "1",
+  "id": "filesystem-workspace-demo",
+  "targetId": "filesystem-workspace-demo",
+  "name": "工作区文件读写示例",
+  "description": "通过 Filesystem MCP 访问安装时选定的工作区目录，具体包版本由 args 中的固定依赖指定。",
+  "type": "stdio",
+  "command": "npx",
+  "args": [
+    "-y",
+    "@modelcontextprotocol/server-filesystem@2025.11.25",
+    "${WORKSPACE_DIR}"
+  ],
+  "env": {}
+}

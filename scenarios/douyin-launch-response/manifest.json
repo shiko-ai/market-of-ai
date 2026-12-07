@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/douyin-launch-response",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "抖音新品投放复盘与当班响应",
+  "summary": "依据三条素材的成交、退款与投放成本安排下一轮测试，并应对当班消息。",
+  "version": "1.1.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "产品"
+  ],
+  "tags": [
+    "抖音",
+    "内容运营",
+    "投放复盘"
+  ],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

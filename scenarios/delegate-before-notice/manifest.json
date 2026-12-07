@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/delegate-before-notice",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "服务异常时，先派给谁、何时通知客户",
+  "summary": "把排障交给有工具的研发，给客户准备一份有发送条件的通知。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "协作管理"
+  ],
+  "tags": [],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

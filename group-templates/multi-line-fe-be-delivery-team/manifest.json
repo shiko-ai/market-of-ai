@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/multi-line-fe-be-delivery-team",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "多线前后端分离研发组（17 席实战精编版）",
+  "summary": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "研发",
+    "架构",
+    "协作管理",
+    "审校"
+  ],
+  "tags": [
+    "多线并行",
+    "前后端硬隔离",
+    "实截图验收",
+    "双路常识减法",
+    "17席实战版"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/astra",
+      "identity-templates/deepseek-flash",
+      "identity-templates/neon",
+      "identity-templates/sol"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "group-templates/multi-line-fe-be-delivery-team.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/update-reminder",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "客户端更新提醒与紧急撤回",
+  "summary": "按真实协议修正旧方案，用可重启的轻量客户端交付通知状态机。",
+  "version": "1.1.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "工程",
+    "审校"
+  ],
+  "tags": [
+    "工作区评测"
+  ],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

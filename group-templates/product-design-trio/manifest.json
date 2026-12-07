@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/product-design-trio",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "产品设计三人组",
+  "summary": "厘清用户目标、设计可验证的任务流程，并校核实现约束。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "设计",
+    "产品",
+    "协作管理"
+  ],
+  "tags": [
+    "产品设计",
+    "交互"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/chief-secretary",
+      "identity-templates/fullstack-engineer",
+      "identity-templates/product-designer"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "group-templates/product-design-trio.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/repo-context-map",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "仓库上下文地图",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "快速建立仓库地图，定位入口、构建、测试、契约与数据流。",
+  "categories": [
+    "知识沉淀",
+    "研发"
+  ],
+  "tags": [],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": false,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "readme": "readme.md",
+    "skill": "payload/SKILL.md"
+  }
+}

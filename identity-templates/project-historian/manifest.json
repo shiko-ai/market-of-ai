@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/project-historian",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "项目史官",
+  "summary": "记录项目决策、验证证据和遗留事项，供交接与回顾。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "史官",
+    "知识沉淀"
+  ],
+  "tags": [
+    "决策记录",
+    "交接"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "identity-templates/project-historian.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

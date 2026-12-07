@@ -1,0 +1,22 @@
+name: 建议新增官方分类标签
+description: 提议在 taxonomy.json 的 officialCategories 中补充新分类。
+title: "[分类提议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先查阅 `taxonomy.json` 中的 `officialCategories`。如现有分类无法覆盖，可在此提交提议，由审核管理员（@Xiao-Lu-Liu、@liuxiaolu-working）评估。
+
+  - type: input
+    id: proposed_category
+    attributes:
+      label: 建议新增的分类名
+    validations:
+      required: true
+
+  - type: textarea
+    id: rationale
+    attributes:
+      label: 使用场景与理由
+    validations:
+      required: true

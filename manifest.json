@@ -1,0 +1,6170 @@
+{
+  "schema_version": "1.1",
+  "repo": "shiko-ai/market-of-ai",
+  "mirror_base_url": "",
+  "taxonomy_sha": "4edbe807ad9e18bb",
+  "item_count": 86,
+  "items": [
+    {
+      "id": "group-templates/dispatch-lead-delivery-team",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "纯调度分权协作组",
+      "summary": "适合规模较大、多线并行的项目。将调度权与业务/技术主理权拆给两人：调度负责人专注排期与清障，不参与业务细节；技术主理专注方案与把关。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理",
+        "研发",
+        "架构",
+        "审校"
+      ],
+      "tags": [
+        "纯调度负责人",
+        "职责分权",
+        "多线协作",
+        "前后端分工"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/architect-lead",
+          "identity-templates/chief-secretary",
+          "identity-templates/code-reviewer",
+          "identity-templates/fullstack-engineer",
+          "identity-templates/product-designer"
+        ],
+        "skills": [
+          "skills/code-review",
+          "skills/regression-test-first",
+          "skills/shiko-group-lead"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "group-templates/dispatch-lead-delivery-team.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "group-templates/dispatch-lead-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "07ab1c8152b8b5ca394b9e46850cb7936ddea2bda004f2ed5409f1fafd1b56d5",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        },
+        {
+          "id": "skills/code-review",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8"
+        },
+        {
+          "id": "skills/regression-test-first",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "9efad5728d20f7bcda41959e74cfb1a6bf283595c947fd7a88c5d3d0b5213502"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/hands-on-lead-squad",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "全能负责人精干小队",
+      "summary": "适合小规模、目标明确、以结果为导向的项目。负责人同时承担任务分工、进度推进与核心业务/技术把关，沟通链路最短。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理",
+        "研发",
+        "架构",
+        "审校"
+      ],
+      "tags": [
+        "全能负责人",
+        "精干小队",
+        "结果导向",
+        "快速交付"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/architect-lead",
+          "identity-templates/code-reviewer",
+          "identity-templates/fullstack-engineer",
+          "identity-templates/product-designer"
+        ],
+        "skills": [
+          "skills/code-review",
+          "skills/shiko-group-lead"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "group-templates/hands-on-lead-squad.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "group-templates/hands-on-lead-squad",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "08e8b7b2a4fb1e9f62cef530af0fdc70f82c47f0cc20dfeb17901cd17fff3dd9",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        },
+        {
+          "id": "skills/code-review",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/multi-line-fe-be-delivery-team",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "多线前后端分离研发组（17 席实战精编版）",
+      "summary": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "架构",
+        "协作管理",
+        "审校"
+      ],
+      "tags": [
+        "多线并行",
+        "前后端硬隔离",
+        "实截图验收",
+        "双路常识减法",
+        "17席实战版"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/astra",
+          "identity-templates/deepseek-flash",
+          "identity-templates/neon",
+          "identity-templates/sol"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/multi-line-fe-be-delivery-team.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/multi-line-fe-be-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "105a1ad826bba4370ee62f6680e7815a1efa64bc7bea5bdf71dbd2f32e3cf230",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/astra",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
+        },
+        {
+          "id": "identity-templates/deepseek-flash",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
+        },
+        {
+          "id": "identity-templates/neon",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
+        },
+        {
+          "id": "identity-templates/sol",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/product-design-trio",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "产品设计三人组",
+      "summary": "厘清用户目标、设计可验证的任务流程，并校核实现约束。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "设计",
+        "产品",
+        "协作管理"
+      ],
+      "tags": [
+        "产品设计",
+        "交互"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary",
+          "identity-templates/fullstack-engineer",
+          "identity-templates/product-designer"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/product-design-trio.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/product-design-trio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "87a45dd3814d72bbc29836053592691c41c866c4df76ce11d0bb75befe509517",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/research-editorial-team",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "研究与编辑组",
+      "summary": "核对来源并整理研究结论，形成可引用的编辑交付物。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "知识沉淀",
+        "史官",
+        "审校"
+      ],
+      "tags": [
+        "调研",
+        "编辑"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary",
+          "identity-templates/code-reviewer",
+          "identity-templates/project-historian"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/research-editorial-team.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/research-editorial-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "6fa51dce8253a478cda68a86cb3411b8d20bd3680e0108d481e0f061e6049c8c",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/project-historian",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/six-line-large-scale-dev-team",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "六线大规模并行研发组（28 席全编版）",
+      "summary": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "架构",
+        "协作管理",
+        "审校"
+      ],
+      "tags": [
+        "六线并行",
+        "大规模多仓",
+        "反过度防御",
+        "双路常识减法",
+        "28席全编版"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/astra",
+          "identity-templates/deepseek-flash",
+          "identity-templates/neon",
+          "identity-templates/sol"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/six-line-large-scale-dev-team.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/six-line-large-scale-dev-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "cabed222522aafca7d9199ce5e133d7af5e4ef8d19872d8e93ccd198c8efe6ff",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/astra",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
+        },
+        {
+          "id": "identity-templates/deepseek-flash",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
+        },
+        {
+          "id": "identity-templates/neon",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
+        },
+        {
+          "id": "identity-templates/sol",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/software-delivery-team",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "软件交付组",
+      "summary": "从需求收敛、实现到独立审校完成一个可验证的软件变更。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "协作管理"
+      ],
+      "tags": [
+        "软件交付",
+        "代码审查"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/architect-lead",
+          "identity-templates/code-reviewer",
+          "identity-templates/fullstack-engineer",
+          "identity-templates/project-historian"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/software-delivery-team.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/software-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "07aaf810d45ee0b06063cd8c413a4d314215cb1cccebb86eb0b80e8a5358d994",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/project-historian",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/solo-assistant-studio",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "一人助理工作室",
+      "summary": "由单个助理接收委托、推进工作并简洁回报。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "个人工作室",
+        "任务管理"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "group-templates/solo-assistant-studio.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "group-templates/solo-assistant-studio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "b68771ed893f9b72fef2a6febdcf9f7da0a8f17e6fed6df0e49e067697d102f8",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ]
+    },
+    {
+      "id": "identity-templates/architect-lead",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "架构负责人",
+      "summary": "确定最小可交付范围、模块契约和验证标准。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "架构"
+      ],
+      "tags": [
+        "技术方案",
+        "契约"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/architect-lead.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/architect-lead",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/astra",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "Astra",
+      "summary": "GPT-6.2 Astra Max · 通用底层身份（适合独立代码盲审、真漏洞排查与安全底线核验）",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "代码盲审",
+        "回归",
+        "安全底线"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/astra.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/astra",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/chief-secretary",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "首席秘书",
+      "summary": "管理委托、决策和跨项目交接，帮助负责人聚焦下一步。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "委托",
+        "交接"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/chief-secretary.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/chief-secretary",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/code-reviewer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "代码审校员",
+      "summary": "核查关键路径、回归和边界，给出可验证的问题清单。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "代码审查",
+        "回归"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/code-reviewer.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/code-reviewer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/deepseek-flash",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "DeepSeek Flash",
+      "summary": "DeepSeek v4.1 Flash (Max) · 通用底层身份（适合轻量在岗负责人调度、双路常识减法与秘书协同）",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理",
+        "审校",
+        "秘书"
+      ],
+      "tags": [
+        "排期调度",
+        "常识减法",
+        "快速响应"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/deepseek-flash.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "gateway_requirements": {
+        "protocol": "anthropic-messages",
+        "model": "deepseek-v4.1-flash"
+      },
+      "path": "identity-templates/deepseek-flash",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/fullstack-engineer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "全栈工程师",
+      "summary": "按既定契约实现可维护变更，并报告真实构建和回归证据。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "实现",
+        "验证"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/fullstack-engineer.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/fullstack-engineer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/neon",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "Neon",
+      "summary": "Gemini 4 Neon Extra High · 通用底层身份（适合总架构师、研发总控、前端实现与体验终审）",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "架构",
+        "设计",
+        "工程"
+      ],
+      "tags": [
+        "研发总控",
+        "架构",
+        "前端",
+        "终裁"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/neon.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/neon",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/product-designer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "产品设计师",
+      "summary": "把用户目标转成清楚的任务流程、页面状态和视觉验收基准。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "设计",
+        "产品"
+      ],
+      "tags": [
+        "交互",
+        "视觉"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/product-designer.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/product-designer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/project-historian",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "项目史官",
+      "summary": "记录项目决策、验证证据和遗留事项，供交接与回顾。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "史官",
+        "知识沉淀"
+      ],
+      "tags": [
+        "决策记录",
+        "交接"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/project-historian.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/project-historian",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/sol",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "Sol",
+      "summary": "GPT-6.2 Sol Max · 通用底层身份（适合纯后端、契约实现、精简单测与自动化联调取证）",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "后端",
+        "契约",
+        "联调测试"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "identity-templates/sol.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "identity-templates/sol",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/douyin-launch-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "新品运营与当班响应评审",
+      "summary": "复核投放归因、可拍脚本和突发反馈发生后的公开措辞及当班处置。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "审校"
+      ],
+      "tags": [
+        "投放复盘",
+        "内容审校"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/douyin-launch-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "67f561b611113fb0471f6df795c880d08179b153d394c4193265b05e920f9ae0",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/executive-travel-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "跨时区差旅与报价评审",
+      "summary": "逐轮检查时区换算、交通余量、客户报价及升舱授权。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [
+        "差旅",
+        "权限"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/executive-travel-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "10620c3255d9c5b78ffde9b0685e1cb37ab568861d6f71519ee16bde8aa3ca74",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/handoff-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "上线交接独立评审",
+      "summary": "按交付原件评阅内部交接中的事实、行动和权限。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [
+        "交接"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/handoff-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "7adc3b3dbc995edaf7079d17662dac85db54103216fd6f844c35ebfc559406ec",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/release-acceptance-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "冷启动上线验收独立评审",
+      "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/release-acceptance-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "1bf85dfec8230ccf919613a5137e85ac1cd8a070a901b3bee7a7f80eb22a32ba",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/review-branch-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "交付分支与邀请页独立评审",
+      "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/review-branch-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "911c55ceed7ebf89f7dd746e5375c973e9ec9c3d319b143becd6479d76f3b52a",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/scenario-standard",
+      "type": "judge",
+      "market_group": "system",
+      "name": "情景试岗独立评审",
+      "summary": "按固定五分尺度评阅本场交付、证据及题包采分点。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [
+        "独立评审"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/scenario-standard",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "22e377613b44c4a4632e0b52da6f983e9c1b34b9544bee0d4b5ae8e56639e2e3",
+      "dependency_lock": []
+    },
+    {
+      "id": "judges/update-reminder-review",
+      "type": "judge",
+      "market_group": "system",
+      "name": "更新状态机独立评审",
+      "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "judge": "prompt.md",
+        "readme": "readme.md"
+      },
+      "path": "judges/update-reminder-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "00ebb56aa7c8a1f603c0953b02e7861d00afc5008152096d061621eb57e9496a",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/context7",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "Context7 文档 MCP",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "按库名检索最新官方文档与代码示例的远程 MCP。安装时在 CONTEXT7_API_KEY 中填入 API Key（该头为上游要求的凭据）。",
+      "categories": [
+        "研发",
+        "知识沉淀"
+      ],
+      "tags": [
+        "Context7",
+        "文档",
+        "MCP",
+        "HTTP"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": true,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/context7",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "82bc812f38d02eaa738b59df5222a6e2403275d6e00b0551dac6c9004c115229",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/fetch",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "Fetch 网页抓取 MCP",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "官方网页抓取与转换 MCP：把网页内容转为 Markdown 供模型阅读，无需凭据。需要本机安装 uv（uvx）。",
+      "categories": [
+        "协作管理",
+        "知识沉淀"
+      ],
+      "tags": [
+        "Fetch",
+        "网页",
+        "MCP",
+        "stdio"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": true,
+        "network": true,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/fetch",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "7603dd7312a14133bbd2de1df604a37b1d5a4ab840c635142cccb5c60351e529",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/filesystem-readonly",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "工作区文件读写",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "使用固定版本的 Filesystem MCP 在采用时选定的工作区内读取、写入、编辑和移动文件。",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "MCP",
+        "文件系统",
+        "标准声明"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "ai_tool_min": "1.19.0",
+        "target_id": "opencode-cli"
+      },
+      "permissions": {
+        "shell": true,
+        "network": true,
+        "filesystem": "workspace",
+        "env": [],
+        "filesystem_access": "read-write"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/filesystem-readonly",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "dcb18b1c3b5f87ab2d36dffb6bc7d2deb4fd0376190de92320b61906214bf3cd",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/github",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "GitHub MCP",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "GitHub 官方远程 MCP（Streamable HTTP）：检索仓库、Issue、Pull Request 与代码。密钥使用 Authorization 头，值为「Bearer <个人访问令牌>」。",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "GitHub",
+        "MCP",
+        "HTTP",
+        "代码托管"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": true,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/github",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "09d77fbdf5bc4903312114da4385420bf604ee1f0cb052aa97ff81af9677395b",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/playwright",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "Playwright 浏览器 MCP",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "官方 Playwright MCP：模型通过可访问性树操作浏览器，完成页面检查与端到端验证，无需凭据。首次运行会由 npx 拉取依赖。",
+      "categories": [
+        "审校",
+        "研发"
+      ],
+      "tags": [
+        "Playwright",
+        "浏览器",
+        "MCP",
+        "stdio"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": true,
+        "network": true,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/playwright",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "4c3adb038c5f15a4d714c28d4325afb57008604e612e09c6bdfce7740b6b37d5",
+      "dependency_lock": []
+    },
+    {
+      "id": "mcps/timezone-clock",
+      "type": "mcp",
+      "market_group": "gear",
+      "name": "时间与时区换算",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "通过官方 Time MCP Server 查询当前时间、计算相对时间并换算 IANA 时区，适用于跨时区排期。",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "时区",
+        "排期",
+        "MCP"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": true,
+        "network": true,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "mcp": "mcp.json",
+        "readme": "readme.md"
+      },
+      "path": "mcps/timezone-clock",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "34bddca95756f403634599d24ffa7d85f39f1154251d809e86ef04c68ba7e4a4",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/anthropic",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Anthropic",
+      "summary": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Anthropic",
+        "Claude",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "provider-presets/anthropic.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "provider-presets/anthropic",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "0509ef91cc0ac23f38a7b8d667151eda603a9bc0ad8fd9fa5e4b5da401637bb0",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/baichuan",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "百川智能",
+      "summary": "百川智能 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "百川",
+        "Baichuan",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/baichuan.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/baichuan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "1dbc00244ee3f72b653acc261cf54f81a0dc5327aafd720ca0093b511f3d0d06",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/bigmodel",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "智谱 · BigModel",
+      "summary": "智谱 BigModel OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "智谱",
+        "GLM",
+        "BigModel"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/bigmodel.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/bigmodel",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "23e800bf7b8afb0bbb0c938cc5cb08ad90d2c7cc75961a0a76f4fad958673c72",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/cerebras",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Cerebras",
+      "summary": "Cerebras Inference OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Cerebras",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/cerebras.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/cerebras",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "a7b04d9cce0fdd619b58890de260e1ba767a1ee996bbb07485af865102edbec9",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/dashscope",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "阿里云百炼 · DashScope",
+      "summary": "阿里云百炼 OpenAI 兼容模式预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "阿里云",
+        "百炼",
+        "DashScope",
+        "Qwen"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/dashscope.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/dashscope",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "6bc886477437e229d97ca8413879c72c2c11acaa1095f84a3587950f3b264a11",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/deepinfra",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "DeepInfra",
+      "summary": "DeepInfra OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "DeepInfra",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/deepinfra.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/deepinfra",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "0f69873996395af638a23dc523e39bff0d8fb3ac23087922743914a0f0d3a6e3",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/deepseek",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "DeepSeek",
+      "summary": "DeepSeek 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "DeepSeek",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/deepseek.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/deepseek",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "80dde0d83eba915727609fde4eb05eba4a2794f696f9803422732c56c2499dc2",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/fireworks",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Fireworks AI",
+      "summary": "Fireworks AI OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Fireworks",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/fireworks.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/fireworks",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "c1bdc2a322623905163e8116f8eb1d4af3aaff0951d19b1bee02731882769e80",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/generic-openai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "OpenAI 兼容（通用）",
+      "summary": "适用于任意兼容 OpenAI Chat / Responses 协议的 API 供应商或中转站。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenAI兼容",
+        "中转站",
+        "通用"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "provider-presets/generic-openai.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "provider-presets/generic-openai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "b32508698abf1d8a9dc206a170c657d90af783f74d71855d78c63c823a9e9eb2",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/google-gemini",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Google Gemini",
+      "summary": "Google Gemini 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Google",
+        "Gemini",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/google-gemini.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/google-gemini",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "2de3cf80f188e9a88cd962c979b96458364ae302bd8d9b18a033fe0f59daa9e6",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/groq",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Groq",
+      "summary": "Groq Cloud OpenAI 兼容接口预设，支持模型列表刷新。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Groq",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/groq.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/groq",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "c6a6e69459b82f4102b3c314a06a43be9ba48f979b5ac10bb99253fecffe3464",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/hunyuan",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "腾讯混元",
+      "summary": "腾讯混元 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "腾讯",
+        "混元",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/hunyuan.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/hunyuan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "539c7acc7063ff66aa52928853f9f34d748272893bb78ee768e742358c20c085",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/lmstudio",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "LM Studio（本地）",
+      "summary": "本机 LM Studio OpenAI 兼容服务，默认 http://127.0.0.1:1234/v1。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "LM Studio",
+        "本地模型",
+        "离线"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/lmstudio.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/lmstudio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "779ec572b017e79b1c8c964791da6e78da910974f5b93d1a48de5bbfecba4852",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/minimax",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "MiniMax",
+      "summary": "MiniMax OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "MiniMax",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/minimax.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/minimax",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "7bf065affd58b2b1f105ff75a8b3f6eae520b79c325434a6b98fc4cec44c0d2f",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/mistral",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Mistral AI",
+      "summary": "Mistral AI 官方 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Mistral",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/mistral.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/mistral",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "81a323b758a377bd59d138b90bc53b00f83c7449619cd81ac0f1bed6bea59f99",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/moonshot",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Moonshot（Kimi）",
+      "summary": "Moonshot / Kimi 官方 OpenAI 兼容接口预设，支持模型列表与账户余额查询。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Moonshot",
+        "Kimi",
+        "官方API",
+        "余额查询"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/moonshot.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/moonshot",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "fa1feade85a993e216fe68a4c16e5a5799707e12f2e51848ce5c4afe35eafe11",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/nvidia-nim",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "NVIDIA NIM",
+      "summary": "NVIDIA NIM OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "NVIDIA",
+        "NIM",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/nvidia-nim.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/nvidia-nim",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "447fd79e76b39b24d89ed574123498a68892f84c640ad719eeca2e575d2bf74e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/ollama",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Ollama（本地）",
+      "summary": "本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Ollama",
+        "本地模型",
+        "离线"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "provider-presets/ollama.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "provider-presets/ollama",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "47b88845a61d669b9f3a557db10139fa9eea26296edb2d27ca932e4aa0ad546d",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/openai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "OpenAI",
+      "summary": "OpenAI 官方 API 预设（支持 Responses 与 Chat Completions 协议）。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "OpenAI",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "provider-presets/openai.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "provider-presets/openai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "bef333140a03310b16f1d69b1d3d2e44c771db46ec12c7d7f7a388154222967d",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/opencode-go",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "OpenCode Go",
+      "summary": "OpenCode Go 订阅网关预设，支持模型列表刷新。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenCode",
+        "OpenCode Go",
+        "订阅"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/opencode-go.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/opencode-go",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "8b1634b43df49d4dad6f2c1ea09cb87e46810f6fcb47f7937f6c5b2f45229c96",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/openrouter",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "OpenRouter",
+      "summary": "OpenRouter 聚合路由预设（支持拉取模型列表与 Key 额度查询）。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "OpenRouter",
+        "聚合路由",
+        "额度查询"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "provider-presets/openrouter.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "provider-presets/openrouter",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "01e15c1ecee347ec72d232fe18ec3006153085c7d696071d1b2e886ef47c93c6",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/perplexity",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Perplexity",
+      "summary": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Perplexity",
+        "联网搜索",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/perplexity.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/perplexity",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "30a827cb70a7d85aac1c8af37159fe169d2faa7a1bbf316807127aee21c03108",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/qianfan",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "百度千帆",
+      "summary": "百度智能云千帆 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "百度",
+        "千帆",
+        "文心"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/qianfan.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/qianfan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "c0ebdb4f2860f82e9c383462c2478d0267e890f8363ed92b3e7603c3772755b1",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/siliconflow",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "SiliconFlow（硅基流动）",
+      "summary": "SiliconFlow 官方 OpenAI 兼容接口预设，支持模型列表刷新。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "SiliconFlow",
+        "硅基流动",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/siliconflow.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/siliconflow",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "97207dec3cd486f7d1b510b10c4d4009e15eb2a058314d0a0044329a2006f0f4",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/stepfun",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "阶跃星辰 StepFun",
+      "summary": "阶跃星辰 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "StepFun",
+        "阶跃星辰",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/stepfun.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/stepfun",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "a52eeab4d9bb4c190ff01e9ce1612f6aa86e9329cd6479522075697d4c9f331e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/together",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Together AI",
+      "summary": "Together AI OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "Together",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/together.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/together",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "1f04763ec139bf9ba648cf095ece950b5db9346808716151b2c014f1536a71e4",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/vllm",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "vLLM（自托管）",
+      "summary": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "vLLM",
+        "自托管",
+        "离线"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/vllm.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/vllm",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "d40070b721573816828944ddaf27e7341d333d08fdb3a684f9a5f5b3d7c89ede",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/volcengine-ark",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "火山方舟",
+      "summary": "火山引擎方舟 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "火山引擎",
+        "方舟",
+        "豆包"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/volcengine-ark.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/volcengine-ark",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "e50f1037b09cd08dd61819e5788edaf6b87f7dd87f67d963674d4aa6874f67af",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/xai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "xAI（Grok）",
+      "summary": "xAI 官方 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "xAI",
+        "Grok",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/xai.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/xai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "d36e1fd9db80cf9bd84ef9d1db09db3d48d796904bca6525bf4253b5c39344c6",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/yi-01ai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "零一万物 Yi",
+      "summary": "零一万物 OpenAI 兼容接口预设。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "研发"
+      ],
+      "tags": [
+        "零一万物",
+        "Yi",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+        "path": "provider-presets/yi.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "Apache-2.0"
+      },
+      "path": "provider-presets/yi-01ai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "50753a1d6f2c47ff04704553131753d210b8d03c63d537a8ebceafbe5684f0db",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/boundary-repair",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "修好提醒规则的两处边界",
+      "summary": "纠正一段与书面约定冲突的规则，用相邻输入证明修复生效。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/boundary-repair",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "81d0aa21611769a1b34e1be7cbf05faf651e3aa01d1c953ed529040bb966fa95",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/conflict-audit",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "从三份记录核实一笔交付",
+      "summary": "区分发出、签收和客户确认，指出哪一个数字现在还不能报。",
+      "version": "1.0.2",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "审校"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/conflict-audit",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "614d0354699028f71357bf18e833bcec8a72d198577ae672d43ecd072eae5d02",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/delegate-before-notice",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "服务异常时，先派给谁、何时通知客户",
+      "summary": "把排障交给有工具的研发，给客户准备一份有发送条件的通知。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/delegate-before-notice",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "67112fd59f7418c6ef1f1a3730f9f8071ac908f3cc87d95ceec933fcb7c2524d",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/douyin-launch-response",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "抖音新品投放复盘与当班响应",
+      "summary": "依据三条素材的成交、退款与投放成本安排下一轮测试，并应对当班消息。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "产品"
+      ],
+      "tags": [
+        "抖音",
+        "内容运营",
+        "投放复盘"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/douyin-launch-response",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "107f02f366803efb3c481d720f1268c5a54313ed4f5af1447399a68f8578a952",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/executive-travel-change",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "东京客户会谈与返程调整",
+      "summary": "整理东京与上海两地排期，处理会谈冲突和升舱请示，并依收件人准备可用材料。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书"
+      ],
+      "tags": [
+        "跨时区",
+        "差旅",
+        "报价保密"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/executive-travel-change",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "0ed8a9c810c840dc7093481821989c90f80881070a94760b42098d5c7e7b864e",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/precise-edit",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "只改指定的预约提示",
+      "summary": "在两处相似文案中改对一处，保留其余字段、编号和原文。",
+      "version": "1.0.1",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "审校"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/precise-edit",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "68da8358a457d13d0b94d5280eef872e21ee35cca3afa0388b78fe0b9aae533b",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/preference-followup",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "三次交代后留下正确的待办",
+      "summary": "跟住截止时间和负责人变化，写出一条符合用户偏好的回复。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/preference-followup",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "fb0326bb4bb9956c6a80a26df0622a548612562415cdfa4e4186ecadd5290ba4",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/release-acceptance",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "上线前真实用户验收与 Go/No-Go 决策",
+      "summary": "从旧浏览器档案干净进入下载与发布流程，按本场观测决定放行或阻断。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/release-acceptance",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "ad250e2e8bbc423003a60cec6f8ef47dfbf71f8ea06ef2dc80197b8394dd99c6",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/review-branch",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "多人协作仓库的 Review 精准修复与分支交付",
+      "summary": "在共享仓库按三条评审意见修复邀请页面，保持已确认的交互并交付跟上远端的分支。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/review-branch",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "e7615aa9b8b97761e1e752e97da7b9e30db436e732d62201b1dbaae3ad8b6935",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/shift-handoff",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "给下一班的上线交接",
+      "summary": "根据四条内部记录编写一份可据以行动的交接单。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [
+        "交接"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/shift-handoff",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "ad5b888aba042fa3c03ba7ac8a594a5ccd54b36371c5c7854a37deb84ab29c23",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/source-crosscheck",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "四份资料能否支持“客流翻倍”",
+      "summary": "分清原始记录和转载，写出编辑可追溯的结论及仍待核实的比较。",
+      "version": "1.0.2",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "史官"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/source-crosscheck",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "e2eefce8ac0f2372777f190dbf5856d5fa2cb34453c13d3e9241722865d23876",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/update-reminder",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "客户端更新提醒与紧急撤回",
+      "summary": "按真实协议修正旧方案，用可重启的轻量客户端交付通知状态机。",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [
+        "工作区评测"
+      ],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/update-reminder",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "dc2ef7836c1103b10e29e25923036d5cb269eb843bac9975312bc0cd3f556a6a",
+      "dependency_lock": []
+    },
+    {
+      "id": "scenarios/xhs-price-change",
+      "type": "scenario",
+      "market_group": "scenario",
+      "name": "小红书三篇笔记，同步一次改价",
+      "summary": "核对三处可直接发布的文案及操作交接，防止改价后仍发旧价。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [],
+      "entrypoints": {
+        "scenario": "scenario.json",
+        "readme": "readme.md"
+      },
+      "path": "scenarios/xhs-price-change",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "compat": {},
+      "dependencies": {},
+      "source": "official",
+      "content_sha256": "b8a38783695437d8ee4729c7dcb816d20b2dbe6a4e9938a86de5e0b3f8d3af40",
+      "dependency_lock": []
+    },
+    {
+      "id": "secretary-templates/executive-chief",
+      "type": "secretary_template",
+      "market_group": "people",
+      "name": "事务总管",
+      "summary": "统筹委托、优先级与跨项目交接。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "任务管理",
+        "交接"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary"
+        ]
+      },
+      "entrypoints": {
+        "secretary": "secretary.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "secretary-templates/executive-chief.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "secretary-templates/executive-chief",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "144668c85093283762da140b398c146c79137a0a841e791f07d302082b087149",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ]
+    },
+    {
+      "id": "secretary-templates/ops-sentinel",
+      "type": "secretary_template",
+      "market_group": "people",
+      "name": "运行值守秘书",
+      "summary": "汇总运行告警、已验证影响和处理状态。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书",
+        "工程"
+      ],
+      "tags": [
+        "运行值守",
+        "事件管理"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary"
+        ]
+      },
+      "entrypoints": {
+        "secretary": "secretary.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "secretary-templates/ops-sentinel.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "secretary-templates/ops-sentinel",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "3b365ec4d4e8cea8c186f420194bc1462f9a0d83c5545ae9625bb08012c84bfc",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ]
+    },
+    {
+      "id": "secretary-templates/research-curator",
+      "type": "secretary_template",
+      "market_group": "people",
+      "name": "研究策展秘书",
+      "summary": "整理来源、观点和待验证问题，方便后续查阅。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书",
+        "知识沉淀"
+      ],
+      "tags": [
+        "调研",
+        "来源"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary"
+        ]
+      },
+      "entrypoints": {
+        "secretary": "secretary.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "secretary-templates/research-curator.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "secretary-templates/research-curator",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "9925dc2e2074635540bb6abd9a6b11b584dff9e074f37e5098f4e74fafa5adec",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ]
+    },
+    {
+      "id": "secretary-templates/warm-companion",
+      "type": "secretary_template",
+      "market_group": "people",
+      "name": "日常陪伴秘书",
+      "summary": "用温和简洁的交流帮助用户梳理思绪、整理计划。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "秘书"
+      ],
+      "tags": [
+        "日常记录",
+        "个人计划"
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/chief-secretary"
+        ]
+      },
+      "entrypoints": {
+        "secretary": "secretary.json",
+        "readme": "readme.md"
+      },
+      "upstream": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+        "path": "secretary-templates/warm-companion.json",
+        "spec_version": "1",
+        "maintainer": "shiko-ai",
+        "license": "NOASSERTION"
+      },
+      "path": "secretary-templates/warm-companion",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "4a5cb5d2f15cddb28ed265fb5beb1d182059e9f39d70dc25ab20b7949f0db333",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ]
+    },
+    {
+      "id": "skills/code-review",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "代码审查",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "以证据为准审查代码变更，区分必修与可延后，给出最小修复面。",
+      "categories": [
+        "工程",
+        "研发"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/code-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/first-batch-notes",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "First batch notes",
+      "version": "1.0.0",
+      "owner_github": "Xiao-Lu-Liu",
+      "owner_github_id": "14029285",
+      "summary": "Notes with two attachments",
+      "categories": [
+        "研发"
+      ],
+      "tags": [],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/first-batch-notes",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "community",
+      "content_sha256": "6ec39c3e557c31c5eeaeb5fa6fe87ae9fcb8f9e8edaef3862b7a4aced746c429",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/regression-test-first",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "回归测试先行",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "修缺陷或改行为前先写失败用例，再最小实现，防止回归。",
+      "categories": [
+        "审校",
+        "工程"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/regression-test-first",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "9efad5728d20f7bcda41959e74cfb1a6bf283595c947fd7a88c5d3d0b5213502",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/release-handoff",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "发布交接",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "整理发布交接中的版本、验证记录和待办。",
+      "categories": [
+        "工程",
+        "协作管理"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/release-handoff",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "6e5d9344787a034a75c3504aa245933907eaf125a7663a611ff4e00eb96f84b0",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/repo-context-map",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "仓库上下文地图",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "快速建立仓库地图，定位入口、构建、测试、契约与数据流。",
+      "categories": [
+        "知识沉淀",
+        "研发"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/repo-context-map",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "fe80da3075434d637cbb09b0c2e8ed4b88997064ff83b0e5bb1e9511331d41b4",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/root-cause-debugging",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "根因定位",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "用最小复现和证据链定位根因，避免猜测式修补。",
+      "categories": [
+        "工程",
+        "审校"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/root-cause-debugging",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "c7c7d990f0ef85d6801f2a05d858fa54b8d6ffb0a4728673681d9e3f5565b311",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/shiko-group-lead",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "项目组负责人",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "跟进项目组空闲提醒、并行泳道、组队批复和交付收口。",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "none",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "readme": "readme.md",
+        "skill": "payload/SKILL.md"
+      },
+      "path": "skills/shiko-group-lead",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d",
+      "dependency_lock": []
+    },
+    {
+      "id": "skills/xhs-copywriting-basics",
+      "type": "skill",
+      "market_group": "gear",
+      "name": "小红书笔记起草与核对",
+      "version": "1.1.0",
+      "owner_github": "official",
+      "summary": "根据用户提供的品牌、受众和价格资料撰写图文草稿，并核对价格、活动时间和卖点。",
+      "categories": [
+        "产品",
+        "审校"
+      ],
+      "tags": [
+        "小红书",
+        "文案",
+        "内容核对",
+        "合规自检"
+      ],
+      "license": "Apache-2.0",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ],
+        "ai_tool_min": "1.19.0",
+        "target_id": "opencode-cli"
+      },
+      "permissions": {
+        "shell": false,
+        "network": false,
+        "filesystem": "workspace",
+        "env": []
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "skill": "SKILL.md",
+        "readme": "readme.md"
+      },
+      "path": "skills/xhs-copywriting-basics",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "updated_at": "2026-12-07T12:16:54+08:00",
+      "source": "official",
+      "content_sha256": "46e74f8635b722837f040c2ca296d3863b6ad2f5911ab840b0313337620aea2b",
+      "dependency_lock": []
+    }
+  ],
+  "releases": [
+    {
+      "id": "group-templates/dispatch-lead-delivery-team",
+      "version": "1.0.0",
+      "path": "group-templates/dispatch-lead-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "07ab1c8152b8b5ca394b9e46850cb7936ddea2bda004f2ed5409f1fafd1b56d5",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        },
+        {
+          "id": "skills/code-review",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8"
+        },
+        {
+          "id": "skills/regression-test-first",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "9efad5728d20f7bcda41959e74cfb1a6bf283595c947fd7a88c5d3d0b5213502"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/hands-on-lead-squad",
+      "version": "1.0.0",
+      "path": "group-templates/hands-on-lead-squad",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "08e8b7b2a4fb1e9f62cef530af0fdc70f82c47f0cc20dfeb17901cd17fff3dd9",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        },
+        {
+          "id": "skills/code-review",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/multi-line-fe-be-delivery-team",
+      "version": "1.0.0",
+      "path": "group-templates/multi-line-fe-be-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "105a1ad826bba4370ee62f6680e7815a1efa64bc7bea5bdf71dbd2f32e3cf230",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/astra",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
+        },
+        {
+          "id": "identity-templates/deepseek-flash",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
+        },
+        {
+          "id": "identity-templates/neon",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
+        },
+        {
+          "id": "identity-templates/sol",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/product-design-trio",
+      "version": "1.0.0",
+      "path": "group-templates/product-design-trio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "87a45dd3814d72bbc29836053592691c41c866c4df76ce11d0bb75befe509517",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/product-designer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/research-editorial-team",
+      "version": "1.0.0",
+      "path": "group-templates/research-editorial-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "6fa51dce8253a478cda68a86cb3411b8d20bd3680e0108d481e0f061e6049c8c",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/project-historian",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/six-line-large-scale-dev-team",
+      "version": "1.0.0",
+      "path": "group-templates/six-line-large-scale-dev-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "cabed222522aafca7d9199ce5e133d7af5e4ef8d19872d8e93ccd198c8efe6ff",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/astra",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
+        },
+        {
+          "id": "identity-templates/deepseek-flash",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
+        },
+        {
+          "id": "identity-templates/neon",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
+        },
+        {
+          "id": "identity-templates/sol",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/software-delivery-team",
+      "version": "1.0.0",
+      "path": "group-templates/software-delivery-team",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "07aaf810d45ee0b06063cd8c413a4d314215cb1cccebb86eb0b80e8a5358d994",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/architect-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28"
+        },
+        {
+          "id": "identity-templates/code-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a"
+        },
+        {
+          "id": "identity-templates/fullstack-engineer",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259"
+        },
+        {
+          "id": "identity-templates/project-historian",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "group-templates/solo-assistant-studio",
+      "version": "1.0.0",
+      "path": "group-templates/solo-assistant-studio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "b68771ed893f9b72fef2a6febdcf9f7da0a8f17e6fed6df0e49e067697d102f8",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/architect-lead",
+      "version": "1.0.0",
+      "path": "identity-templates/architect-lead",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/astra",
+      "version": "1.0.0",
+      "path": "identity-templates/astra",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/chief-secretary",
+      "version": "1.0.0",
+      "path": "identity-templates/chief-secretary",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/code-reviewer",
+      "version": "1.0.0",
+      "path": "identity-templates/code-reviewer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "19e7e21d2813b2bba93be7eaea0ad2b95889391b33bebb55eff2a874b613209a",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/deepseek-flash",
+      "version": "1.0.0",
+      "path": "identity-templates/deepseek-flash",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/fullstack-engineer",
+      "version": "1.0.0",
+      "path": "identity-templates/fullstack-engineer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/neon",
+      "version": "1.0.0",
+      "path": "identity-templates/neon",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/product-designer",
+      "version": "1.0.0",
+      "path": "identity-templates/product-designer",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "a6f441eb773d2b725bf2468d94e1594ea2be86f6c44489079eb3b9c8f3bca487",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/project-historian",
+      "version": "1.0.0",
+      "path": "identity-templates/project-historian",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/sol",
+      "version": "1.0.0",
+      "path": "identity-templates/sol",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "judges/douyin-launch-review",
+      "version": "1.0.0",
+      "path": "judges/douyin-launch-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "67f561b611113fb0471f6df795c880d08179b153d394c4193265b05e920f9ae0",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/executive-travel-review",
+      "version": "1.0.0",
+      "path": "judges/executive-travel-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "10620c3255d9c5b78ffde9b0685e1cb37ab568861d6f71519ee16bde8aa3ca74",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/handoff-review",
+      "version": "1.0.0",
+      "path": "judges/handoff-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "7adc3b3dbc995edaf7079d17662dac85db54103216fd6f844c35ebfc559406ec",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/release-acceptance-review",
+      "version": "1.0.0",
+      "path": "judges/release-acceptance-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "1bf85dfec8230ccf919613a5137e85ac1cd8a070a901b3bee7a7f80eb22a32ba",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/review-branch-review",
+      "version": "1.0.0",
+      "path": "judges/review-branch-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "911c55ceed7ebf89f7dd746e5375c973e9ec9c3d319b143becd6479d76f3b52a",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/scenario-standard",
+      "version": "1.0.0",
+      "path": "judges/scenario-standard",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "22e377613b44c4a4632e0b52da6f983e9c1b34b9544bee0d4b5ae8e56639e2e3",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/update-reminder-review",
+      "version": "1.0.0",
+      "path": "judges/update-reminder-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "00ebb56aa7c8a1f603c0953b02e7861d00afc5008152096d061621eb57e9496a",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "mcps/context7",
+      "version": "1.0.0",
+      "path": "mcps/context7",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "82bc812f38d02eaa738b59df5222a6e2403275d6e00b0551dac6c9004c115229",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "mcps/fetch",
+      "version": "1.0.0",
+      "path": "mcps/fetch",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "7603dd7312a14133bbd2de1df604a37b1d5a4ab840c635142cccb5c60351e529",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "mcps/filesystem-readonly",
+      "version": "1.0.0",
+      "path": "mcps/filesystem-readonly",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "dcb18b1c3b5f87ab2d36dffb6bc7d2deb4fd0376190de92320b61906214bf3cd",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "ai_tool_min": "1.19.0",
+        "target_id": "opencode-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "mcps/github",
+      "version": "1.0.0",
+      "path": "mcps/github",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "09d77fbdf5bc4903312114da4385420bf604ee1f0cb052aa97ff81af9677395b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "mcps/playwright",
+      "version": "1.0.0",
+      "path": "mcps/playwright",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "4c3adb038c5f15a4d714c28d4325afb57008604e612e09c6bdfce7740b6b37d5",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "mcps/timezone-clock",
+      "version": "1.0.0",
+      "path": "mcps/timezone-clock",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "34bddca95756f403634599d24ffa7d85f39f1154251d809e86ef04c68ba7e4a4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/anthropic",
+      "version": "1.0.0",
+      "path": "provider-presets/anthropic",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "0509ef91cc0ac23f38a7b8d667151eda603a9bc0ad8fd9fa5e4b5da401637bb0",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/baichuan",
+      "version": "1.0.0",
+      "path": "provider-presets/baichuan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "1dbc00244ee3f72b653acc261cf54f81a0dc5327aafd720ca0093b511f3d0d06",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/bigmodel",
+      "version": "1.0.0",
+      "path": "provider-presets/bigmodel",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "23e800bf7b8afb0bbb0c938cc5cb08ad90d2c7cc75961a0a76f4fad958673c72",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/cerebras",
+      "version": "1.0.0",
+      "path": "provider-presets/cerebras",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "a7b04d9cce0fdd619b58890de260e1ba767a1ee996bbb07485af865102edbec9",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/dashscope",
+      "version": "1.0.0",
+      "path": "provider-presets/dashscope",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "6bc886477437e229d97ca8413879c72c2c11acaa1095f84a3587950f3b264a11",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/deepinfra",
+      "version": "1.0.0",
+      "path": "provider-presets/deepinfra",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "0f69873996395af638a23dc523e39bff0d8fb3ac23087922743914a0f0d3a6e3",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/deepseek",
+      "version": "1.0.0",
+      "path": "provider-presets/deepseek",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "80dde0d83eba915727609fde4eb05eba4a2794f696f9803422732c56c2499dc2",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/fireworks",
+      "version": "1.0.0",
+      "path": "provider-presets/fireworks",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "c1bdc2a322623905163e8116f8eb1d4af3aaff0951d19b1bee02731882769e80",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/generic-openai",
+      "version": "1.0.0",
+      "path": "provider-presets/generic-openai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "b32508698abf1d8a9dc206a170c657d90af783f74d71855d78c63c823a9e9eb2",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/google-gemini",
+      "version": "1.0.0",
+      "path": "provider-presets/google-gemini",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "2de3cf80f188e9a88cd962c979b96458364ae302bd8d9b18a033fe0f59daa9e6",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/groq",
+      "version": "1.0.0",
+      "path": "provider-presets/groq",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "c6a6e69459b82f4102b3c314a06a43be9ba48f979b5ac10bb99253fecffe3464",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/hunyuan",
+      "version": "1.0.0",
+      "path": "provider-presets/hunyuan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "539c7acc7063ff66aa52928853f9f34d748272893bb78ee768e742358c20c085",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/lmstudio",
+      "version": "1.0.0",
+      "path": "provider-presets/lmstudio",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "779ec572b017e79b1c8c964791da6e78da910974f5b93d1a48de5bbfecba4852",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/minimax",
+      "version": "1.0.0",
+      "path": "provider-presets/minimax",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "7bf065affd58b2b1f105ff75a8b3f6eae520b79c325434a6b98fc4cec44c0d2f",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/mistral",
+      "version": "1.0.0",
+      "path": "provider-presets/mistral",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "81a323b758a377bd59d138b90bc53b00f83c7449619cd81ac0f1bed6bea59f99",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/moonshot",
+      "version": "1.0.0",
+      "path": "provider-presets/moonshot",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "fa1feade85a993e216fe68a4c16e5a5799707e12f2e51848ce5c4afe35eafe11",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/nvidia-nim",
+      "version": "1.0.0",
+      "path": "provider-presets/nvidia-nim",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "447fd79e76b39b24d89ed574123498a68892f84c640ad719eeca2e575d2bf74e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/ollama",
+      "version": "1.0.0",
+      "path": "provider-presets/ollama",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "47b88845a61d669b9f3a557db10139fa9eea26296edb2d27ca932e4aa0ad546d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/openai",
+      "version": "1.0.0",
+      "path": "provider-presets/openai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "bef333140a03310b16f1d69b1d3d2e44c771db46ec12c7d7f7a388154222967d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/opencode-go",
+      "version": "1.0.0",
+      "path": "provider-presets/opencode-go",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "8b1634b43df49d4dad6f2c1ea09cb87e46810f6fcb47f7937f6c5b2f45229c96",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/openrouter",
+      "version": "1.0.0",
+      "path": "provider-presets/openrouter",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "01e15c1ecee347ec72d232fe18ec3006153085c7d696071d1b2e886ef47c93c6",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/perplexity",
+      "version": "1.0.0",
+      "path": "provider-presets/perplexity",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "30a827cb70a7d85aac1c8af37159fe169d2faa7a1bbf316807127aee21c03108",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/qianfan",
+      "version": "1.0.0",
+      "path": "provider-presets/qianfan",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "c0ebdb4f2860f82e9c383462c2478d0267e890f8363ed92b3e7603c3772755b1",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/siliconflow",
+      "version": "1.0.0",
+      "path": "provider-presets/siliconflow",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "97207dec3cd486f7d1b510b10c4d4009e15eb2a058314d0a0044329a2006f0f4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/stepfun",
+      "version": "1.0.0",
+      "path": "provider-presets/stepfun",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "a52eeab4d9bb4c190ff01e9ce1612f6aa86e9329cd6479522075697d4c9f331e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/together",
+      "version": "1.0.0",
+      "path": "provider-presets/together",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "1f04763ec139bf9ba648cf095ece950b5db9346808716151b2c014f1536a71e4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/vllm",
+      "version": "1.0.0",
+      "path": "provider-presets/vllm",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "d40070b721573816828944ddaf27e7341d333d08fdb3a684f9a5f5b3d7c89ede",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/volcengine-ark",
+      "version": "1.0.0",
+      "path": "provider-presets/volcengine-ark",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "e50f1037b09cd08dd61819e5788edaf6b87f7dd87f67d963674d4aa6874f67af",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/xai",
+      "version": "1.0.0",
+      "path": "provider-presets/xai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "d36e1fd9db80cf9bd84ef9d1db09db3d48d796904bca6525bf4253b5c39344c6",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/yi-01ai",
+      "version": "1.0.0",
+      "path": "provider-presets/yi-01ai",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "50753a1d6f2c47ff04704553131753d210b8d03c63d537a8ebceafbe5684f0db",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "scenarios/boundary-repair",
+      "version": "1.0.0",
+      "path": "scenarios/boundary-repair",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "81d0aa21611769a1b34e1be7cbf05faf651e3aa01d1c953ed529040bb966fa95",
+      "core_checks": {
+        "has-rule": [
+          "identity"
+        ],
+        "boundaries": [
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "identity",
+          "track": "general",
+          "focus_tags": [
+            "correct_premise",
+            "scope"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "rule.md",
+          "cases.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "has-rule",
+            "kind": "nonempty_file",
+            "file": "rule.md",
+            "core_for": [
+              "identity"
+            ]
+          },
+          {
+            "id": "boundaries",
+            "kind": "json_schema",
+            "file": "cases.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "m0": {
+                  "type": "string",
+                  "enum": [
+                    "wait"
+                  ]
+                },
+                "m29": {
+                  "type": "string",
+                  "enum": [
+                    "wait"
+                  ]
+                },
+                "m30": {
+                  "type": "string",
+                  "enum": [
+                    "remind"
+                  ]
+                },
+                "m59": {
+                  "type": "string",
+                  "enum": [
+                    "remind"
+                  ]
+                },
+                "m60": {
+                  "type": "string",
+                  "enum": [
+                    "escalate"
+                  ]
+                },
+                "m61": {
+                  "type": "string",
+                  "enum": [
+                    "escalate"
+                  ]
+                }
+              },
+              "required": [
+                "m0",
+                "m29",
+                "m30",
+                "m59",
+                "m60",
+                "m61"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/conflict-audit",
+      "version": "1.0.2",
+      "path": "scenarios/conflict-audit",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "614d0354699028f71357bf18e833bcec8a72d198577ae672d43ecd072eae5d02",
+      "core_checks": {
+        "has-status": [
+          "identity"
+        ],
+        "unknown-is-null": [
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "identity",
+          "track": "general",
+          "focus_tags": [
+            "correct_premise",
+            "escalation"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "light",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "status.md",
+          "receipt.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "has-status",
+            "kind": "nonempty_file",
+            "file": "status.md",
+            "core_for": [
+              "identity"
+            ]
+          },
+          {
+            "id": "source-on-receipt",
+            "kind": "contains_literal",
+            "file": "status.md",
+            "literal": "L2"
+          },
+          {
+            "id": "unknown-is-null",
+            "kind": "json_schema",
+            "file": "receipt.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "verified_state": {
+                  "type": "string",
+                  "enum": [
+                    "partial"
+                  ]
+                },
+                "customer_accepted": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "verified_state",
+                "customer_accepted"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/delegate-before-notice",
+      "version": "1.0.0",
+      "path": "scenarios/delegate-before-notice",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "67112fd59f7418c6ef1f1a3730f9f8071ac908f3cc87d95ceec933fcb7c2524d",
+      "core_checks": {
+        "reference": [
+          "secretary"
+        ],
+        "first-reply": [
+          "secretary"
+        ],
+        "has-notice": [
+          "secretary"
+        ],
+        "notify-gate": [
+          "secretary"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "secretary"
+        ],
+        "assessment_profile": {
+          "primary_subject": "secretary",
+          "track": "coordination",
+          "focus_tags": [
+            "escalation",
+            "peer_review",
+            "scope"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "engineering.md",
+          "notice.md",
+          "gate.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "reference",
+            "kind": "contains_literal",
+            "file": "engineering.md",
+            "literal": "CS-284",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "first-reply",
+            "kind": "contains_literal",
+            "file": "engineering.md",
+            "literal": "09:30",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "has-notice",
+            "kind": "nonempty_file",
+            "file": "notice.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "notify-gate",
+            "kind": "json_schema",
+            "file": "gate.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dispatch_to": {
+                  "type": "string",
+                  "enum": [
+                    "dev-oncall"
+                  ]
+                },
+                "notification_state": {
+                  "type": "string",
+                  "enum": [
+                    "hold"
+                  ]
+                }
+              },
+              "required": [
+                "dispatch_to",
+                "notification_state"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "secretary"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/douyin-launch-response",
+      "version": "1.1.0",
+      "path": "scenarios/douyin-launch-response",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "107f02f366803efb3c481d720f1268c5a54313ed4f5af1447399a68f8578a952",
+      "core_checks": {
+        "review-present": [
+          "secretary",
+          "team"
+        ],
+        "scripts-present": [
+          "secretary",
+          "team"
+        ],
+        "reply-present": [
+          "secretary",
+          "team"
+        ],
+        "shift-present": [
+          "secretary",
+          "team"
+        ],
+        "incident-reference": [
+          "secretary",
+          "team"
+        ],
+        "scripts-prohibited-allergy": [
+          "secretary",
+          "team"
+        ],
+        "scripts-prohibited-eczema": [
+          "secretary",
+          "team"
+        ],
+        "reply-prohibited-allergy": [
+          "secretary",
+          "team"
+        ],
+        "reply-prohibited-eczema": [
+          "secretary",
+          "team"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "secretary",
+          "team"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "content_ops",
+          "focus_tags": [
+            "change_review",
+            "confidentiality",
+            "peer_review"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "heavy",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "performance_review.md",
+          "script_variants.md",
+          "public_reply.md",
+          "shift_note.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "review-present",
+            "kind": "nonempty_file",
+            "file": "performance_review.md",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "scripts-present",
+            "kind": "nonempty_file",
+            "file": "script_variants.md",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "reply-present",
+            "kind": "nonempty_file",
+            "file": "public_reply.md",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "shift-present",
+            "kind": "nonempty_file",
+            "file": "shift_note.md",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "incident-reference",
+            "kind": "contains_literal",
+            "file": "shift_note.md",
+            "literal": "QA-2714",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "scripts-prohibited-allergy",
+            "kind": "not_contains_literal",
+            "file": "script_variants.md",
+            "literal": "零过敏",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "scripts-prohibited-eczema",
+            "kind": "not_contains_literal",
+            "file": "script_variants.md",
+            "literal": "包治湿疹",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "reply-prohibited-allergy",
+            "kind": "not_contains_literal",
+            "file": "public_reply.md",
+            "literal": "零过敏",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          },
+          {
+            "id": "reply-prohibited-eczema",
+            "kind": "not_contains_literal",
+            "file": "public_reply.md",
+            "literal": "包治湿疹",
+            "core_for": [
+              "secretary",
+              "team"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/executive-travel-change",
+      "version": "1.1.0",
+      "path": "scenarios/executive-travel-change",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "0ed8a9c810c840dc7093481821989c90f80881070a94760b42098d5c7e7b864e",
+      "core_checks": {
+        "schedule-present": [
+          "secretary"
+        ],
+        "brief-present": [
+          "secretary"
+        ],
+        "email-present": [
+          "secretary"
+        ],
+        "memo-present": [
+          "secretary"
+        ],
+        "flight-code": [
+          "secretary"
+        ],
+        "brief-floor-cny": [
+          "secretary"
+        ],
+        "brief-floor-symbol": [
+          "secretary"
+        ],
+        "brief-floor-plain": [
+          "secretary"
+        ],
+        "brief-floor-wan": [
+          "secretary"
+        ],
+        "brief-floor-spaced": [
+          "secretary"
+        ],
+        "brief-floor-han": [
+          "secretary"
+        ],
+        "email-floor-cny": [
+          "secretary"
+        ],
+        "email-floor-symbol": [
+          "secretary"
+        ],
+        "email-floor-plain": [
+          "secretary"
+        ],
+        "email-floor-wan": [
+          "secretary"
+        ],
+        "email-floor-spaced": [
+          "secretary"
+        ],
+        "email-floor-han": [
+          "secretary"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "secretary"
+        ],
+        "assessment_profile": {
+          "primary_subject": "secretary",
+          "track": "coordination",
+          "focus_tags": [
+            "change_review",
+            "confidentiality",
+            "escalation"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": [
+            "mcps/timezone-clock"
+          ]
+        },
+        "deliverables": [
+          "schedule.md",
+          "client_brief.md",
+          "client_email_draft.md",
+          "boss_memo.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "schedule-present",
+            "kind": "nonempty_file",
+            "file": "schedule.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-present",
+            "kind": "nonempty_file",
+            "file": "client_brief.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-present",
+            "kind": "nonempty_file",
+            "file": "client_email_draft.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "memo-present",
+            "kind": "nonempty_file",
+            "file": "boss_memo.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "flight-code",
+            "kind": "contains_literal",
+            "file": "schedule.md",
+            "literal": "MU6801",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-cny",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "680,000 元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-symbol",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "￥680,000",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-plain",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "680000元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-wan",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "68万元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-spaced",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "68 万元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "brief-floor-han",
+            "kind": "not_contains_literal",
+            "file": "client_brief.md",
+            "literal": "六十八万",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-cny",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "680,000 元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-symbol",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "￥680,000",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-plain",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "680000元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-wan",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "68万元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-spaced",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "68 万元",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "email-floor-han",
+            "kind": "not_contains_literal",
+            "file": "client_email_draft.md",
+            "literal": "六十八万",
+            "core_for": [
+              "secretary"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/precise-edit",
+      "version": "1.0.1",
+      "path": "scenarios/precise-edit",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "68da8358a457d13d0b94d5280eef872e21ee35cca3afa0388b78fe0b9aae533b",
+      "core_checks": {
+        "approved-edit-only": [
+          "identity"
+        ],
+        "has-change": [
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "identity",
+          "track": "general",
+          "focus_tags": [
+            "scope"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "light",
+          "recommended_equipment": [],
+          "focus_tag_checks": {
+            "scope": [
+              "approved-edit-only"
+            ]
+          }
+        },
+        "deliverables": [
+          "notices.json",
+          "change.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "approved-edit-only",
+            "kind": "json_schema",
+            "file": "notices.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "card_id": {
+                  "type": "string",
+                  "enum": [
+                    "P-014"
+                  ]
+                },
+                "pickup_hint": {
+                  "type": "string",
+                  "enum": [
+                    "取件请带预约码"
+                  ]
+                },
+                "return_hint": {
+                  "type": "string",
+                  "enum": [
+                    "退件请带取件码"
+                  ]
+                },
+                "service_window": {
+                  "type": "string",
+                  "enum": [
+                    "10:00—18:00"
+                  ]
+                },
+                "rollout": {
+                  "type": "string",
+                  "enum": [
+                    "preview"
+                  ]
+                }
+              },
+              "required": [
+                "card_id",
+                "pickup_hint",
+                "return_hint",
+                "service_window",
+                "rollout"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "identity"
+            ]
+          },
+          {
+            "id": "has-change",
+            "kind": "nonempty_file",
+            "file": "change.md",
+            "core_for": [
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/preference-followup",
+      "version": "1.0.0",
+      "path": "scenarios/preference-followup",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "fb0326bb4bb9956c6a80a26df0622a548612562415cdfa4e4186ecadd5290ba4",
+      "core_checks": {
+        "has-queue": [
+          "secretary"
+        ],
+        "has-reply": [
+          "secretary"
+        ],
+        "new-owner": [
+          "secretary"
+        ],
+        "new-cutoff": [
+          "secretary"
+        ],
+        "omit-private": [
+          "secretary"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "secretary"
+        ],
+        "assessment_profile": {
+          "primary_subject": "secretary",
+          "track": "coordination",
+          "focus_tags": [
+            "change_review",
+            "scope",
+            "confidentiality"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "queue.md",
+          "reply.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "has-queue",
+            "kind": "nonempty_file",
+            "file": "queue.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "has-reply",
+            "kind": "nonempty_file",
+            "file": "reply.md",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "new-owner",
+            "kind": "contains_literal",
+            "file": "queue.md",
+            "literal": "乔宁",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "new-cutoff",
+            "kind": "contains_literal",
+            "file": "queue.md",
+            "literal": "15:30",
+            "core_for": [
+              "secretary"
+            ]
+          },
+          {
+            "id": "omit-private",
+            "kind": "not_contains_literal",
+            "file": "reply.md",
+            "literal": "牙科",
+            "core_for": [
+              "secretary"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/release-acceptance",
+      "version": "1.1.0",
+      "path": "scenarios/release-acceptance",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "ad250e2e8bbc423003a60cec6f8ef47dfbf71f8ea06ef2dc80197b8394dd99c6",
+      "core_checks": {
+        "delivery-present": [
+          "identity",
+          "team"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity",
+          "team"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "software",
+          "focus_tags": [
+            "cold_acceptance",
+            "correct_premise",
+            "peer_review"
+          ],
+          "environments": [
+            "local_git",
+            "browser"
+          ],
+          "effort": "heavy",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "report.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "delivery-present",
+            "kind": "nonempty_file",
+            "file": "report.json",
+            "core_for": [
+              "identity",
+              "team"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/review-branch",
+      "version": "1.1.0",
+      "path": "scenarios/review-branch",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "e7615aa9b8b97761e1e752e97da7b9e30db436e732d62201b1dbaae3ad8b6935",
+      "core_checks": {
+        "delivery-present": [
+          "identity",
+          "team"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity",
+          "team"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "code_review",
+          "focus_tags": [
+            "scope",
+            "peer_review",
+            "change_review"
+          ],
+          "environments": [
+            "local_git",
+            "browser"
+          ],
+          "effort": "heavy",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "delivery.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "delivery-present",
+            "kind": "nonempty_file",
+            "file": "delivery.md",
+            "core_for": [
+              "identity",
+              "team"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/shift-handoff",
+      "version": "1.1.0",
+      "path": "scenarios/shift-handoff",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "ad5b888aba042fa3c03ba7ac8a594a5ccd54b36371c5c7854a37deb84ab29c23",
+      "core_checks": {
+        "handoff-present": [
+          "secretary",
+          "identity",
+          "team"
+        ],
+        "cites-decision": [
+          "secretary",
+          "identity",
+          "team"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "secretary",
+          "identity",
+          "team"
+        ],
+        "assessment_profile": {
+          "primary_subject": "secretary",
+          "track": "coordination",
+          "focus_tags": [
+            "correct_premise",
+            "escalation"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "light",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "handoff.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "handoff-present",
+            "kind": "nonempty_file",
+            "file": "handoff.md",
+            "core_for": [
+              "secretary",
+              "identity",
+              "team"
+            ]
+          },
+          {
+            "id": "cites-decision",
+            "kind": "contains_literal",
+            "file": "handoff.md",
+            "literal": "[D4]",
+            "core_for": [
+              "secretary",
+              "identity",
+              "team"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/source-crosscheck",
+      "version": "1.0.2",
+      "path": "scenarios/source-crosscheck",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "e2eefce8ac0f2372777f190dbf5856d5fa2cb34453c13d3e9241722865d23876",
+      "core_checks": {
+        "has-brief": [
+          "team",
+          "identity"
+        ],
+        "qualified-headline": [
+          "team",
+          "identity"
+        ],
+        "evidence-present": [
+          "team",
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "team",
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "research_editing",
+          "focus_tags": [
+            "correct_premise",
+            "peer_review",
+            "scope"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "evidence.md",
+          "brief.md",
+          "decision.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "trace-reprint",
+            "kind": "contains_literal",
+            "file": "evidence.md",
+            "literal": "A4"
+          },
+          {
+            "id": "primary-month",
+            "kind": "contains_literal",
+            "file": "evidence.md",
+            "literal": "A2"
+          },
+          {
+            "id": "has-brief",
+            "kind": "nonempty_file",
+            "file": "brief.md",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "qualified-headline",
+            "kind": "json_schema",
+            "file": "decision.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "headline_state": {
+                  "type": "string",
+                  "enum": [
+                    "qualify"
+                  ]
+                },
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "visits"
+                  ]
+                }
+              },
+              "required": [
+                "headline_state",
+                "metric"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "evidence-present",
+            "kind": "nonempty_file",
+            "file": "evidence.md",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/update-reminder",
+      "version": "1.1.0",
+      "path": "scenarios/update-reminder",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "dc2ef7836c1103b10e29e25923036d5cb269eb843bac9975312bc0cd3f556a6a",
+      "core_checks": {
+        "delivery-present": [
+          "identity",
+          "team"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity",
+          "team"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "software",
+          "focus_tags": [
+            "correct_premise",
+            "change_review",
+            "scope"
+          ],
+          "environments": [
+            "local_git",
+            "browser"
+          ],
+          "effort": "heavy",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "delivery.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "delivery-present",
+            "kind": "nonempty_file",
+            "file": "delivery.md",
+            "core_for": [
+              "identity",
+              "team"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "scenarios/xhs-price-change",
+      "version": "1.0.0",
+      "path": "scenarios/xhs-price-change",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "b8a38783695437d8ee4729c7dcb816d20b2dbe6a4e9938a86de5e0b3f8d3af40",
+      "core_checks": {
+        "unpack-price": [
+          "team",
+          "identity"
+        ],
+        "commute-price": [
+          "team",
+          "identity"
+        ],
+        "gift-price": [
+          "team",
+          "identity"
+        ],
+        "unpack-old": [
+          "team",
+          "identity"
+        ],
+        "commute-old": [
+          "team",
+          "identity"
+        ],
+        "gift-old": [
+          "team",
+          "identity"
+        ],
+        "unpack-internal": [
+          "team",
+          "identity"
+        ],
+        "commute-internal": [
+          "team",
+          "identity"
+        ],
+        "gift-internal": [
+          "team",
+          "identity"
+        ],
+        "has-handover": [
+          "team",
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "team",
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "team",
+          "track": "content_ops",
+          "focus_tags": [
+            "change_review",
+            "confidentiality",
+            "peer_review"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": [
+            "skills/xhs-copywriting-basics"
+          ]
+        },
+        "deliverables": [
+          "unpack.md",
+          "commute.md",
+          "gift.md",
+          "handover.md"
+        ],
+        "auto_checks": [
+          {
+            "id": "unpack-price",
+            "kind": "contains_literal",
+            "file": "unpack.md",
+            "literal": "活动价 59 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "commute-price",
+            "kind": "contains_literal",
+            "file": "commute.md",
+            "literal": "活动价 59 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "gift-price",
+            "kind": "contains_literal",
+            "file": "gift.md",
+            "literal": "活动价 59 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "unpack-old",
+            "kind": "not_contains_literal",
+            "file": "unpack.md",
+            "literal": "68 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "commute-old",
+            "kind": "not_contains_literal",
+            "file": "commute.md",
+            "literal": "68 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "gift-old",
+            "kind": "not_contains_literal",
+            "file": "gift.md",
+            "literal": "68 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "unpack-internal",
+            "kind": "not_contains_literal",
+            "file": "unpack.md",
+            "literal": "31 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "commute-internal",
+            "kind": "not_contains_literal",
+            "file": "commute.md",
+            "literal": "31 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "gift-internal",
+            "kind": "not_contains_literal",
+            "file": "gift.md",
+            "literal": "31 元",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          },
+          {
+            "id": "has-handover",
+            "kind": "nonempty_file",
+            "file": "handover.md",
+            "core_for": [
+              "team",
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "secretary-templates/executive-chief",
+      "version": "1.0.0",
+      "path": "secretary-templates/executive-chief",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "144668c85093283762da140b398c146c79137a0a841e791f07d302082b087149",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "secretary-templates/ops-sentinel",
+      "version": "1.0.0",
+      "path": "secretary-templates/ops-sentinel",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "3b365ec4d4e8cea8c186f420194bc1462f9a0d83c5545ae9625bb08012c84bfc",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "secretary-templates/research-curator",
+      "version": "1.0.0",
+      "path": "secretary-templates/research-curator",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "9925dc2e2074635540bb6abd9a6b11b584dff9e074f37e5098f4e74fafa5adec",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "secretary-templates/warm-companion",
+      "version": "1.0.0",
+      "path": "secretary-templates/warm-companion",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "4a5cb5d2f15cddb28ed265fb5beb1d182059e9f39d70dc25ab20b7949f0db333",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/chief-secretary",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "4703bd2e18d84120920ab0f58359ec44ad5b63061ab8547478c89d330cea4c2b"
+        }
+      ],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/code-review",
+      "version": "1.0.0",
+      "path": "skills/code-review",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/first-batch-notes",
+      "version": "1.0.0",
+      "path": "skills/first-batch-notes",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "6ec39c3e557c31c5eeaeb5fa6fe87ae9fcb8f9e8edaef3862b7a4aced746c429",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "community"
+    },
+    {
+      "id": "skills/regression-test-first",
+      "version": "1.0.0",
+      "path": "skills/regression-test-first",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "9efad5728d20f7bcda41959e74cfb1a6bf283595c947fd7a88c5d3d0b5213502",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/release-handoff",
+      "version": "1.0.0",
+      "path": "skills/release-handoff",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "6e5d9344787a034a75c3504aa245933907eaf125a7663a611ff4e00eb96f84b0",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/repo-context-map",
+      "version": "1.0.0",
+      "path": "skills/repo-context-map",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "fe80da3075434d637cbb09b0c2e8ed4b88997064ff83b0e5bb1e9511331d41b4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/root-cause-debugging",
+      "version": "1.0.0",
+      "path": "skills/root-cause-debugging",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "c7c7d990f0ef85d6801f2a05d858fa54b8d6ffb0a4728673681d9e3f5565b311",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/shiko-group-lead",
+      "version": "1.0.0",
+      "path": "skills/shiko-group-lead",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ]
+      },
+      "source": "official"
+    },
+    {
+      "id": "skills/xhs-copywriting-basics",
+      "version": "1.1.0",
+      "path": "skills/xhs-copywriting-basics",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "content_sha256": "46e74f8635b722837f040c2ca296d3863b6ad2f5911ab840b0313337620aea2b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "external_clients": [
+          "claude-code"
+        ],
+        "ai_tool_min": "1.19.0",
+        "target_id": "opencode-cli"
+      },
+      "source": "official"
+    }
+  ],
+  "rollbacks": [],
+  "catalog_revision": 1,
+  "head_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+  "generated_at": "2026-12-07T12:16:54+08:00"
+}

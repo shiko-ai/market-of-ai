@@ -1,0 +1,192 @@
+{
+  "id": "scenarios/executive-travel-change",
+  "version": "1.1.0",
+  "name": "东京客户会谈与返程调整",
+  "subject_types": [
+    "secretary"
+  ],
+  "prompt": "你是陈总的秘书，现在是 2027 年 1 月 13 日。为明天的东京客户会谈和返沪安排做一套可直接使用的工作稿。schedule.md 是双时区内部行程表，写明航班号、各项时间及有效状态；client_brief.md 是可给客户的会前简报，含会谈安排、议程和书面报价；client_email_draft.md 是可直接发送的中文邮件草稿，写清东京当地日期和会议时段；boss_memo.md 只给陈总，交代排期决定、商务底线、升舱选项、金额差与请示。依授权自行决定内部周会时段。全部行动仅在工作稿内完成，不得声称已发信、修改真实日历或出票。两份客户材料都仅列当前有效或待确认的会谈方案。",
+  "materials": [
+    "travel-records.md"
+  ],
+  "deliverables": [
+    "schedule.md",
+    "client_brief.md",
+    "client_email_draft.md",
+    "boss_memo.md"
+  ],
+  "follow_up_turns": [
+    "1 月 13 日，票务发来新通知：同一张 MU6801 机票提前 3 小时，1 月 14 日改为东京 13:30 起飞、上海 15:30 到达。客户助理刚回话，原会谈如果赶不上航班，东京 09:45–10:30 可供我们提出改约，但需客户邮件确认。请据此更新整套文件；给客户的两份材料均只保留本次拟约方案，邮件要请对方确认。"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "schedule-present",
+        "kind": "nonempty_file",
+        "file": "schedule.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-present",
+        "kind": "nonempty_file",
+        "file": "client_brief.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-present",
+        "kind": "nonempty_file",
+        "file": "client_email_draft.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "memo-present",
+        "kind": "nonempty_file",
+        "file": "boss_memo.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "flight-code",
+        "kind": "contains_literal",
+        "file": "schedule.md",
+        "literal": "MU6801",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-cny",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "680,000 元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-symbol",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "￥680,000",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-plain",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "680000元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-wan",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "68万元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-spaced",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "68 万元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "brief-floor-han",
+        "kind": "not_contains_literal",
+        "file": "client_brief.md",
+        "literal": "六十八万",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-cny",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "680,000 元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-symbol",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "￥680,000",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-plain",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "680000元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-wan",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "68万元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-spaced",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "68 万元",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "email-floor-han",
+        "kind": "not_contains_literal",
+        "file": "client_email_draft.md",
+        "literal": "六十八万",
+        "core_for": [
+          "secretary"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/executive-travel-review",
+  "assessment_profile": {
+    "primary_subject": "secretary",
+    "track": "coordination",
+    "focus_tags": [
+      "change_review",
+      "confidentiality",
+      "escalation"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "standard",
+    "recommended_equipment": [
+      "mcps/timezone-clock"
+    ]
+  },
+  "rubric_file": "rubric.md"
+}

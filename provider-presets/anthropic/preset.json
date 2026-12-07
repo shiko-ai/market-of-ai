@@ -1,0 +1,27 @@
+{
+  "specVersion": "1",
+  "id": "anthropic",
+  "name": "Anthropic",
+  "description": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "Anthropic",
+    "Claude",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://api.anthropic.com",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "x-api-key",
+  "defaultAuthPrefix": "",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  }
+}

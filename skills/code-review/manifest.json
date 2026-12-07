@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/code-review",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "代码审查",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "以证据为准审查代码变更，区分必修与可延后，给出最小修复面。",
+  "categories": [
+    "工程",
+    "研发"
+  ],
+  "tags": [],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": false,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "readme": "readme.md",
+    "skill": "payload/SKILL.md"
+  }
+}

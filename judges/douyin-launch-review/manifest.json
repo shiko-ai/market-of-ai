@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "judges/douyin-launch-review",
+  "type": "judge",
+  "market_group": "system",
+  "name": "新品运营与当班响应评审",
+  "summary": "复核投放归因、可拍脚本和突发反馈发生后的公开措辞及当班处置。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "审校"
+  ],
+  "tags": [
+    "投放复盘",
+    "内容审校"
+  ],
+  "entrypoints": {
+    "judge": "prompt.md",
+    "readme": "readme.md"
+  }
+}

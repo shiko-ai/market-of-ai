@@ -1,0 +1,17 @@
+name: Market review event
+run-name: "Market review for PR #${{ github.event.pull_request.number }}"
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+permissions: {}
+concurrency:
+  group: market-review-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Market PR or review event received'

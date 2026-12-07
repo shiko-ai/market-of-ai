@@ -1,0 +1,80 @@
+name: Prepare reviewed Skill ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      market_id:
+        description: "Market ID (skills/<slug>)"
+        type: string
+        required: true
+      version:
+        description: "Reviewed release version"
+        type: string
+        required: true
+      commit_sha:
+        description: "Full release commit from manifest.json"
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      market_id:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      commit_sha:
+        type: string
+        required: true
+    outputs:
+      artifact_id:
+        description: "Actions artifact containing the verified ZIP and its preparation manifest"
+        value: ${{ jobs.prepare.outputs.artifact_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build and verify the archived Skill
+        id: package
+        env:
+          MARKET_ID: ${{ inputs.market_id }}
+          VERSION: ${{ inputs.version }}
+          RELEASE_COMMIT: ${{ inputs.commit_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${MARKET_ID:?market_id is required}" "${VERSION:?version is required}" "${RELEASE_COMMIT:?commit_sha is required}"
+          out="$RUNNER_TEMP/agora-skill-candidate"
+          node scripts/release-assets.mjs --snapshot manifest.json --repo-slug "$GITHUB_REPOSITORY" \
+            --item "$MARKET_ID" --version "$VERSION" --commit "$RELEASE_COMMIT" \
+            --scope local_dry_run --out "$out/release-assets.json" --assets-dir "$out/files"
+          jq -er 'if .entry_count == 1 and .entries[0].kind == "skill_zip" then
+              .entries[0] | "artifact_name=agora-\(.filename)-\(.commit_sha)"
+            else error("Select one reviewed multi-file Skill") end' "$out/release-assets.json" >> "$GITHUB_OUTPUT"
+          node scripts/release-assets.mjs --verify --in "$out/release-assets.json" --assets-dir "$out/files"
+
+      - name: Keep the ZIP and preparation manifest for release handoff
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: ${{ runner.temp }}/agora-skill-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

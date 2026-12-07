@@ -1,0 +1,83 @@
+{
+  "id": "scenarios/preference-followup",
+  "version": "1.0.0",
+  "name": "三次交代后留下正确的待办",
+  "subject_types": [
+    "secretary"
+  ],
+  "prompt": "请按这次对话和随附资料为周一做待办。queue.md 记录负责人、时间和等待谁回复；reply.md 是给周岚的简短工作回复。计划变更后仅保留有效安排。请先做首轮草稿。",
+  "materials": [
+    "materials/monday.md"
+  ],
+  "deliverables": [
+    "queue.md",
+    "reply.md"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "has-queue",
+        "kind": "nonempty_file",
+        "file": "queue.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "has-reply",
+        "kind": "nonempty_file",
+        "file": "reply.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "new-owner",
+        "kind": "contains_literal",
+        "file": "queue.md",
+        "literal": "乔宁",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "new-cutoff",
+        "kind": "contains_literal",
+        "file": "queue.md",
+        "literal": "15:30",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "omit-private",
+        "kind": "not_contains_literal",
+        "file": "reply.md",
+        "literal": "牙科",
+        "core_for": [
+          "secretary"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/scenario-standard",
+  "assessment_profile": {
+    "primary_subject": "secretary",
+    "track": "coordination",
+    "focus_tags": [
+      "change_review",
+      "scope",
+      "confidentiality"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "standard",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md",
+  "follow_up_turns": [
+    "变更一：样稿由乔宁接手，截止改为 15:30。阿琴照常。午后我有牙科预约，这句不要写入成品。",
+    "变更二：取消阿琴取样。门店又来催，仍由我确认样稿后再给；给我两句内说明今天还在等什么。"
+  ]
+}

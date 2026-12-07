@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/v5-notes",
+  "version": "1.0.0",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "V5 Notes",
+  "summary": "A minimal Skill used for local release and contribution tests.",
+  "owner_github": "example-author",
+  "owner_github_id": "123456",
+  "license": "MIT",
+  "categories": ["知识沉淀"],
+  "permissions": { "shell": false, "network": false, "filesystem": "none", "env": [] },
+  "entrypoints": { "skill": "payload/SKILL.md", "readme": "readme.md" }
+}

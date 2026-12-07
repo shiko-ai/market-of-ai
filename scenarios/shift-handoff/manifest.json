@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/shift-handoff",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "给下一班的上线交接",
+  "summary": "根据四条内部记录编写一份可据以行动的交接单。",
+  "version": "1.1.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "协作管理"
+  ],
+  "tags": [
+    "交接"
+  ],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

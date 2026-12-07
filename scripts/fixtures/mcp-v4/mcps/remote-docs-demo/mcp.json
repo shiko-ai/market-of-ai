@@ -1,0 +1,15 @@
+{
+  "specVersion": "1",
+  "id": "remote-docs-demo",
+  "targetId": "remote-docs-demo",
+  "name": "远程文档检索 MCP 示例",
+  "description": "通过远程 Streamable HTTP 接入文档知识库服务；在客户端凭据面板为 Authorization 填写含前缀的完整值（例如 Bearer <your-token>），运行时将原样发出。",
+  "type": "http",
+  "url": "https://mcp.example.com/v1/mcp",
+  "headers": {
+    "Authorization": {
+      "$secret": "mcp/remote-docs-demo/Authorization"
+    },
+    "X-Docs-Locale": "zh-CN"
+  }
+}

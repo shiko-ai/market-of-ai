@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "judges/executive-travel-review",
+  "type": "judge",
+  "market_group": "system",
+  "name": "跨时区差旅与报价评审",
+  "summary": "逐轮检查时区换算、交通余量、客户报价及升舱授权。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "协作管理"
+  ],
+  "tags": [
+    "差旅",
+    "权限"
+  ],
+  "entrypoints": {
+    "judge": "prompt.md",
+    "readme": "readme.md"
+  }
+}

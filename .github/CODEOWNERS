@@ -1,0 +1,12 @@
+# Cloudstone Market (AI 云石市集) ownership boundaries.
+# Executable plugin source code, validation scripts, workflows, and trust metadata
+# require maintainer approval and are isolated from community catalog submissions.
+/plugins/ @shiko-ai/maintainers
+/scripts/ @shiko-ai/maintainers
+/.github/ @shiko-ai/maintainers
+/owners.json @shiko-ai/maintainers
+/taxonomy.json @shiko-ai/maintainers
+/package.json @shiko-ai/maintainers
+/pnpm-workspace.yaml @shiko-ai/maintainers
+/pnpm-lock.yaml @shiko-ai/maintainers
+/vortex.ref @shiko-ai/maintainers

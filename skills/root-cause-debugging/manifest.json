@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/root-cause-debugging",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "根因定位",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "用最小复现和证据链定位根因，避免猜测式修补。",
+  "categories": [
+    "工程",
+    "审校"
+  ],
+  "tags": [],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": false,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "readme": "readme.md",
+    "skill": "payload/SKILL.md"
+  }
+}

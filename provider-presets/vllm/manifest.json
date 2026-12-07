@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "id": "provider-presets/vllm",
+  "type": "provider_preset",
+  "market_group": "infra",
+  "name": "vLLM（自托管）",
+  "summary": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "vLLM",
+    "自托管",
+    "离线"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "preset": "preset.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+    "path": "provider-presets/vllm.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/source-crosscheck",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "四份资料能否支持“客流翻倍”",
+  "summary": "分清原始记录和转载，写出编辑可追溯的结论及仍待核实的比较。",
+  "version": "1.0.2",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "史官"
+  ],
+  "tags": [],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

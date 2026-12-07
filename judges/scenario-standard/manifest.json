@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "judges/scenario-standard",
+  "type": "judge",
+  "market_group": "system",
+  "name": "情景试岗独立评审",
+  "summary": "按固定五分尺度评阅本场交付、证据及题包采分点。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "协作管理"
+  ],
+  "tags": [
+    "独立评审"
+  ],
+  "entrypoints": {
+    "judge": "prompt.md",
+    "readme": "readme.md"
+  }
+}

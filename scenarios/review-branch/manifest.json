@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/review-branch",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "多人协作仓库的 Review 精准修复与分支交付",
+  "summary": "在共享仓库按三条评审意见修复邀请页面，保持已确认的交互并交付跟上远端的分支。",
+  "version": "1.1.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "工程",
+    "审校"
+  ],
+  "tags": [
+    "工作区评测"
+  ],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

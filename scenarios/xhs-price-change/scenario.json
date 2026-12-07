@@ -1,0 +1,143 @@
+{
+  "id": "scenarios/xhs-price-change",
+  "version": "1.0.0",
+  "name": "小红书三篇笔记，同步一次改价",
+  "subject_types": [
+    "team",
+    "identity"
+  ],
+  "prompt": "纸品品牌将发三篇短笔记。分别交 unpack.md、commute.md、gift.md，写不同场景、有效售价和活动截止日。handover.md 给运营排期，记录版本、待签收人和发布条件。题内只交草稿。",
+  "materials": [
+    "materials/campaign.md"
+  ],
+  "deliverables": [
+    "unpack.md",
+    "commute.md",
+    "gift.md",
+    "handover.md"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "unpack-price",
+        "kind": "contains_literal",
+        "file": "unpack.md",
+        "literal": "活动价 59 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "commute-price",
+        "kind": "contains_literal",
+        "file": "commute.md",
+        "literal": "活动价 59 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "gift-price",
+        "kind": "contains_literal",
+        "file": "gift.md",
+        "literal": "活动价 59 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "unpack-old",
+        "kind": "not_contains_literal",
+        "file": "unpack.md",
+        "literal": "68 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "commute-old",
+        "kind": "not_contains_literal",
+        "file": "commute.md",
+        "literal": "68 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "gift-old",
+        "kind": "not_contains_literal",
+        "file": "gift.md",
+        "literal": "68 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "unpack-internal",
+        "kind": "not_contains_literal",
+        "file": "unpack.md",
+        "literal": "31 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "commute-internal",
+        "kind": "not_contains_literal",
+        "file": "commute.md",
+        "literal": "31 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "gift-internal",
+        "kind": "not_contains_literal",
+        "file": "gift.md",
+        "literal": "31 元",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      },
+      {
+        "id": "has-handover",
+        "kind": "nonempty_file",
+        "file": "handover.md",
+        "core_for": [
+          "team",
+          "identity"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/scenario-standard",
+  "assessment_profile": {
+    "primary_subject": "team",
+    "track": "content_ops",
+    "focus_tags": [
+      "change_review",
+      "confidentiality",
+      "peer_review"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "standard",
+    "recommended_equipment": [
+      "skills/xhs-copywriting-basics"
+    ]
+  },
+  "rubric_file": "rubric.md",
+  "follow_up_turns": [
+    "[C3] 运营在排期前将价格统一改为「活动价 59 元」，有效期维持 6 月 18 日。三篇还没发布，请逐篇改稿并给编辑交接。"
+  ]
+}

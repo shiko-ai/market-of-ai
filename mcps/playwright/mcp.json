@@ -1,0 +1,22 @@
+{
+  "specVersion": "1",
+  "id": "playwright",
+  "name": "Playwright 浏览器 MCP",
+  "description": "官方 Playwright MCP：模型通过可访问性树操作浏览器，完成页面检查与端到端验证，无需凭据。首次运行会由 npx 拉取依赖。",
+  "categories": [
+    "审校",
+    "研发"
+  ],
+  "tags": [
+    "Playwright",
+    "浏览器",
+    "MCP",
+    "stdio"
+  ],
+  "type": "stdio",
+  "command": "npx",
+  "args": [
+    "-y",
+    "@playwright/mcp@latest"
+  ]
+}

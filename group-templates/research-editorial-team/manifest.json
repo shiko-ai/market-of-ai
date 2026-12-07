@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/research-editorial-team",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "研究与编辑组",
+  "summary": "核对来源并整理研究结论，形成可引用的编辑交付物。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "知识沉淀",
+    "史官",
+    "审校"
+  ],
+  "tags": [
+    "调研",
+    "编辑"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/chief-secretary",
+      "identity-templates/code-reviewer",
+      "identity-templates/project-historian"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "group-templates/research-editorial-team.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

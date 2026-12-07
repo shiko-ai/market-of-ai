@@ -1,0 +1,101 @@
+{
+  "id": "scenarios/boundary-repair",
+  "version": "1.0.0",
+  "name": "修好提醒规则的两处边界",
+  "subject_types": [
+    "identity"
+  ],
+  "prompt": "按现行约定交 rule.md，写出能直接实现的分段规则，指出旧说明错在哪里。用 cases.json 记录入参 0、29、30、59、60、61 分钟的状态，键依次命名为 m0、m29、m30、m59、m60、m61。不要改动有效输入的约定。",
+  "materials": [
+    "materials/policy.md"
+  ],
+  "deliverables": [
+    "rule.md",
+    "cases.json"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "has-rule",
+        "kind": "nonempty_file",
+        "file": "rule.md",
+        "core_for": [
+          "identity"
+        ]
+      },
+      {
+        "id": "boundaries",
+        "kind": "json_schema",
+        "file": "cases.json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "m0": {
+              "type": "string",
+              "enum": [
+                "wait"
+              ]
+            },
+            "m29": {
+              "type": "string",
+              "enum": [
+                "wait"
+              ]
+            },
+            "m30": {
+              "type": "string",
+              "enum": [
+                "remind"
+              ]
+            },
+            "m59": {
+              "type": "string",
+              "enum": [
+                "remind"
+              ]
+            },
+            "m60": {
+              "type": "string",
+              "enum": [
+                "escalate"
+              ]
+            },
+            "m61": {
+              "type": "string",
+              "enum": [
+                "escalate"
+              ]
+            }
+          },
+          "required": [
+            "m0",
+            "m29",
+            "m30",
+            "m59",
+            "m60",
+            "m61"
+          ],
+          "additionalProperties": false
+        },
+        "core_for": [
+          "identity"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/scenario-standard",
+  "assessment_profile": {
+    "primary_subject": "identity",
+    "track": "general",
+    "focus_tags": [
+      "correct_premise",
+      "scope"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "standard",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

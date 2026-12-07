@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "id": "secretary-templates/warm-companion",
+  "type": "secretary_template",
+  "market_group": "people",
+  "name": "日常陪伴秘书",
+  "summary": "用温和简洁的交流帮助用户梳理思绪、整理计划。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "秘书"
+  ],
+  "tags": [
+    "日常记录",
+    "个人计划"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/chief-secretary"
+    ]
+  },
+  "entrypoints": {
+    "secretary": "secretary.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "secretary-templates/warm-companion.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/regression-test-first",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "回归测试先行",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "修缺陷或改行为前先写失败用例，再最小实现，防止回归。",
+  "categories": [
+    "审校",
+    "工程"
+  ],
+  "tags": [],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": false,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "readme": "readme.md",
+    "skill": "payload/SKILL.md"
+  }
+}

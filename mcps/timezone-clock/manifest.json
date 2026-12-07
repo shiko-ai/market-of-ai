@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "id": "mcps/timezone-clock",
+  "type": "mcp",
+  "market_group": "gear",
+  "name": "时间与时区换算",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "通过官方 Time MCP Server 查询当前时间、计算相对时间并换算 IANA 时区，适用于跨时区排期。",
+  "categories": [
+    "秘书",
+    "协作管理"
+  ],
+  "tags": [
+    "时区",
+    "排期",
+    "MCP"
+  ],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": true,
+    "network": true,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "mcp": "mcp.json",
+    "readme": "readme.md"
+  }
+}

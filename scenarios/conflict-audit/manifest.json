@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/conflict-audit",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "从三份记录核实一笔交付",
+  "summary": "区分发出、签收和客户确认，指出哪一个数字现在还不能报。",
+  "version": "1.0.2",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "审校"
+  ],
+  "tags": [],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

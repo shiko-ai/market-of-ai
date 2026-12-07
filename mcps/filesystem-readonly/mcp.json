@@ -1,0 +1,20 @@
+{
+  "specVersion": "1",
+  "id": "filesystem-readonly",
+  "targetId": "filesystem-readonly",
+  "name": "工作区文件读写",
+  "description": "使用固定版本的 Filesystem MCP 在采用时选定的工作区内读取、写入、编辑和移动文件。",
+  "tags": [
+    "MCP",
+    "文件系统",
+    "标准声明"
+  ],
+  "type": "stdio",
+  "command": "npx",
+  "args": [
+    "-y",
+    "@modelcontextprotocol/server-filesystem@2025.11.25",
+    "${WORKSPACE_DIR}"
+  ],
+  "env": {}
+}

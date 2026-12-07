@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "baichuan",
+  "name": "百川智能",
+  "description": "百川智能 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "百川",
+    "Baichuan",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.baichuan-ai.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "baichuan",
+    "label": "百川智能",
+    "domains": [
+      "api.baichuan-ai.com"
+    ]
+  },
+  "adapter": "generic-openai"
+}

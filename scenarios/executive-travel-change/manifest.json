@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/executive-travel-change",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "东京客户会谈与返程调整",
+  "summary": "整理东京与上海两地排期，处理会谈冲突和升舱请示，并依收件人准备可用材料。",
+  "version": "1.1.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "秘书"
+  ],
+  "tags": [
+    "跨时区",
+    "差旅",
+    "报价保密"
+  ],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}
