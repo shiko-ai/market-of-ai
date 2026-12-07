@@ -1,7 +1,7 @@
 {
   "name": "@shiko-ai/channel-whatsapp",
-  "version": "0.3.9",
-  "description": "WhatsApp \u6e20\u9053 \u00b7 WhatsApp Channel",
+  "version": "0.3.10",
+  "description": "WhatsApp 渠道 · WhatsApp Channel",
   "type": "module",
   "exports": {
     ".": {

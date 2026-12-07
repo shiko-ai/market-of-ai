@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/adapter-traework",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -20,7 +20,12 @@
     "node": ">=20"
   },
   "shikoPack": {
-    "binaries": [{ "in": "dist/shiko-ax-helper", "out": "dist/shiko-ax-helper" }]
+    "binaries": [
+      {
+        "in": "dist/shiko-ax-helper",
+        "out": "dist/shiko-ax-helper"
+      }
+    ]
   },
   "dependencies": {
     "@shiko-ai/agent-desktop-core": "workspace:*",

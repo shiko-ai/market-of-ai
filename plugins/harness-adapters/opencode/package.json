@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-opencode",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "AI的密径 · AI Passage — OpenCode CLI harness adapter plugin (loopback HTTP session server).",
   "type": "module",
   "exports": {

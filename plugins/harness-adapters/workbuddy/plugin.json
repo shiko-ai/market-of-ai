@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.workbuddy",
   "name": "WorkBuddy Desktop Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Tencent WorkBuddy desktop via macOS Accessibility automation.",
   "kind": "harness-adapter",
   "capabilities": [
