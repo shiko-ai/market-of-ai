@@ -72,6 +72,23 @@ test("OpenCode distinguishes a recorded zero from missing usage or an unpaired t
   assert.equal(readOpenCodeTurnEvidence([], [input, errored], input.text)?.toolCalls?.[0].status, "error");
 });
 
+test("OpenCode reports only the new turn's complete native USD estimate, including an observed zero", () => {
+  const prior = [{...input, id: "prior"}, {...assistant("old-answer", {}), cost: 95}];
+  const first = {...assistant("step-a", {}), cost: 0.01};
+  const last = {...assistant("step-b", {}), cost: 0.02};
+  const estimate = (messages: unknown[]) =>
+    readOpenCodeTurnEvidence(prior, [...prior, input, ...messages], input.text)?.turnUsage?.estimatedCost;
+  assert.deepEqual(estimate([first, last, {id:"end",type:"idle"}]), {
+    amount: 0.03, currency: "USD", source: "opencode_assistant_message_cost", responseIds: ["step-a", "step-b"],
+  });
+  assert.equal(estimate([{...first, cost: 0}])?.amount, 0);
+  for (const cost of [undefined, null, -1, NaN, Infinity, "0.03"]) {
+    assert.equal(estimate([first, {...last, cost}]), undefined);
+  }
+  assert.equal(estimate([first, first]), undefined);
+  assert.equal(estimate([first, {id:"compact", type:"compaction"}, last]), undefined);
+});
+
 test("OpenCode v2 accepts its exported message envelope only for the requested native session", async (t) => {
   const root = await temporaryRoot(t);
   const entryPath = join(root, "opencode");

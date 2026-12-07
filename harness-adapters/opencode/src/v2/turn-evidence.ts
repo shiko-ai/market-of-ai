@@ -33,7 +33,10 @@ export function readOpenCodeTurnEvidence(before: unknown[], after: unknown[] | u
 
   const model = asRecord(assistants.at(-1)?.model);
   const observedModel = asString(model?.id) ?? asString(model?.modelID);
-  const turnUsage = readUsage(assistants);
+  const steps = turn.slice(userIndex + 1);
+  const onlyObservedSteps = userIndex === 0 &&
+    steps.every(row => row?.type === "assistant" || row?.type === "idle");
+  const turnUsage = readUsage(assistants, onlyObservedSteps);
   const toolCalls = readCalls(assistants);
   return {
     nativeTurnId,
@@ -43,7 +46,22 @@ export function readOpenCodeTurnEvidence(before: unknown[], after: unknown[] | u
   };
 }
 
-function readUsage(assistants: NativeMessage[]): HarnessTurnUsage | undefined {
+function readNativeEstimate(assistants: NativeMessage[]): HarnessTurnUsage["estimatedCost"] {
+  let amount = 0;
+  const responseIds: string[] = [];
+  for (const assistant of assistants) {
+    const id = asString(assistant.id);
+    const cost = assistant.cost;
+    if (!id || typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return;
+    amount += cost;
+    responseIds.push(id);
+  }
+  if (Number.isFinite(amount)) {
+    return { amount, currency: "USD", source: "opencode_assistant_message_cost", responseIds };
+  }
+}
+
+function readUsage(assistants: NativeMessage[], onlyObservedSteps: boolean): HarnessTurnUsage | undefined {
   const usage: HarnessTurnUsage = { source: "opencode_native_completed_assistant_messages" };
   for (const [field, key] of tokenFields) {
     let total = 0;
@@ -57,6 +75,10 @@ function readUsage(assistants: NativeMessage[]): HarnessTurnUsage | undefined {
       total += value;
     }
     if (Number.isSafeInteger(total)) usage[field] = total;
+  }
+  if (onlyObservedSteps) {
+    const estimate = readNativeEstimate(assistants);
+    if (estimate) usage.estimatedCost = estimate;
   }
   if (Object.keys(usage).length > 1) return usage;
 }

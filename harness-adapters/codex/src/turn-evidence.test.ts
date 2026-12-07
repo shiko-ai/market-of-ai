@@ -19,14 +19,20 @@ test("Codex proves one turn's token rollup and call pairs from its native thread
     row("session_meta", { id: "thread" }), event("task_started"), usage("one", 5, 5), usage("one", 5, 5),
     row("response_item", { type: "function_call", call_id: "call", name: "exec" }),
     row("response_item", { type: "function_call_output", call_id: "call" }),
+    ...[["commentary", "I will verify the result."], ["final_answer", '{"report.md":"done"}']].map(([phase, text]) =>
+      row("response_item", { type: "message", role: "assistant", phase, content: [{ type: "output_text", text }] })),
   ];
-  const store = (total: number) => writeFile(path,
-    [...log, usage("two", 15, total), event("task_complete")].map(value => JSON.stringify(value)).join("\n") + "\n");
+  const store = (total: number, last_agent_message = '{"report.md":"done"}') => writeFile(path,
+    [...log, usage("two", 15, total), row("event_msg", { type: "task_complete", turn_id: "turn", last_agent_message })]
+      .map(value => JSON.stringify(value)).join("\n") + "\n");
   await store(20);
-  assert.deepEqual(await codexTurnEvidence(home, path, "thread", "turn"), {
+  const metering = {
     turnUsage: { source: "codex_native_jsonl_dedup_response_id", responseIds: ["one", "two"], inputTokens: 20 },
     toolObservable: true, toolCalls: [{ callId: "call", name: "exec", status: "completed", sourceLine: 5, outputLine: 6 }],
-  });
+  };
+  assert.deepEqual(await codexTurnEvidence(home, path, "thread", "turn"), { ...metering, finalAnswer: '{"report.md":"done"}' });
+  await store(20, "Not the final message.");
+  assert.deepEqual(await codexTurnEvidence(home, path, "thread", "turn"), metering);
   await store(19);
   assert.deepEqual(await codexTurnEvidence(home, path, "thread", "turn"), {});
 });

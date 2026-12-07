@@ -139,6 +139,7 @@ export class CodexAppServerSession implements HarnessSession {
   private readonly rolloutPath?: string;
   private readonly threadSettings: Record<string, unknown>;
   private readonly configuredMcpServers: ReadonlySet<string>;
+  private readonly assessmentReply: boolean;
   private readonly timeoutMs?: number;
   private readonly model?: string;
   private readonly reasoningEffort?: string;
@@ -171,6 +172,7 @@ export class CodexAppServerSession implements HarnessSession {
     launch: HarnessLaunchPlan;
     threadSettings: Record<string, unknown>;
     configuredMcpServers: ReadonlySet<string>;
+    assessmentReply?: boolean;
     timeoutMs?: number;
     model?: string;
     threadModel?: string;
@@ -188,6 +190,7 @@ export class CodexAppServerSession implements HarnessSession {
     this.rolloutPath = params.rolloutPath;
     this.threadSettings = params.threadSettings;
     this.configuredMcpServers = params.configuredMcpServers;
+    this.assessmentReply = params.assessmentReply ?? false;
     this.timeoutMs = params.timeoutMs;
     this.model = params.model;
     this.servedModel = params.threadModel;
@@ -740,7 +743,7 @@ export class CodexAppServerSession implements HarnessSession {
     let evidence: Awaited<ReturnType<typeof codexTurnEvidence>> = {};
     if (complete && pending.turnId) {
       const home = codexHistoryHome({ env: this.launch.env });
-      evidence = await codexTurnEvidence(home, this.rolloutPath, this.nativeSessionId, pending.turnId);
+      evidence = await codexTurnEvidence(home, this.rolloutPath, this.nativeSessionId, pending.turnId, this.configuredMcpServers);
       if (pending.observation?.turnId === pending.turnId) {
         observedModel = pending.observation.model;
       } else {
@@ -759,17 +762,19 @@ export class CodexAppServerSession implements HarnessSession {
       this.clearMetricsThrottle();
     }
 
+    const { finalAnswer, ...turnEvidence } = evidence;
+    const text = this.assessmentReply && finalAnswer ? finalAnswer : pending.text;
     const result: HarnessTurnResult = {
       messageId: pending.messageId,
       nativeSessionId: this.nativeSessionId,
       ...(pending.turnId && { nativeTurnId: pending.turnId }),
       accepted: true,
       complete,
-      ...(pending.text ? { text: pending.text } : {}),
+      ...(text ? { text } : {}),
       ...(this.servedModel ? { servedModel: this.servedModel } : {}),
       ...(observedModel ? { observedModel } : {}),
       ...(errorMessage ? { error: errorMessage } : this.lastMetrics ? { metrics: this.lastMetrics } : {}),
-      ...evidence,
+      ...turnEvidence,
     };
     if (errorMessage) {
       this.emit({ type: "turn-failed", messageId: pending.messageId, error: errorMessage });

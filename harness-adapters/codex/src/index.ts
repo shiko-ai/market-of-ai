@@ -51,7 +51,7 @@ import {
   runProcess,
   stopOwned,
 } from "@vortex-of-ai/ai-tide-core";
-import { buildCodexEnv, buildCodexMcp, syncCodexSkills } from "./launch.js";
+import { buildCodexEnv, buildCodexMcp, codexMcpOverride, mountAssessmentSkills, syncCodexSkills } from "./launch.js";
 import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
 import { CodexAppServerSession } from "./session.js";
 import { readUsage } from "./usage.js";
@@ -284,11 +284,13 @@ export class CodexAdapter implements HarnessAdapter {
     const args = ["app-server"];
     const env = options.environment?.env;
     // Codex cannot apply its own Seatbelt inside the workspace Seatbelt launcher.
-    if (env?.SHIKO_SANDBOX_EXEC && env.SHIKO_SANDBOX_WRITE_BOUNDARY === "1" && !options.assessmentWorkspace)
+    if (env?.SHIKO_SANDBOX_EXEC && env.SHIKO_SANDBOX_WRITE_BOUNDARY === "1" && !options.assessmentWorkspace && !options.omitTools)
       args.push("-c", 'sandbox_mode="danger-full-access"');
-    if (options.assessmentWorkspace) {
+    if (options.assessmentWorkspace || options.omitTools) {
       const skillPaths = (options.skills ?? []).map(skill => JSON.stringify(resolve(skill.dirPath)) + '="read"');
-      const paths = ['":minimal"="read"', JSON.stringify(await realpath(options.cwd)) + '="write"', ...new Set(skillPaths)];
+      const paths = ['":minimal"="read"', ...(options.omitTools ? [] : [
+        JSON.stringify(await realpath(options.cwd)) + '="write"', ...new Set(skillPaths),
+      ])];
       args.push(
         "-c", 'default_permissions="shiko-assessment"',
         "-c", "permissions.shiko-assessment={filesystem={" + paths.join(",") + "},network={enabled=false}}",
@@ -298,7 +300,14 @@ export class CodexAdapter implements HarnessAdapter {
         "-c", "features.apps=false",
         "-c", "features.multi_agent=false",
         "-c", "features.multi_agent_v2=false",
-        "-c", "mcp_servers={}",
+        "-c", "agents.enabled=false",
+        "-c", "features.code_mode_host=" + Boolean(mcp && !options.omitTools),
+        "-c", "features.hooks=false",
+        "-c", "features.plugins=false",
+        "-c", codexMcpOverride(mcp),
+      );
+      if (options.omitTools) args.push(
+        "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
       );
     }
     if (options.environment?.tempDir) await ensureDir(options.environment.tempDir);
@@ -306,10 +315,10 @@ export class CodexAdapter implements HarnessAdapter {
     const effectiveHome = resolve(explicitHome ?? options.environment?.env?.CODEX_HOME ?? join(homedir(), ".codex"));
     if (explicitHome) {
       await ensureDir(effectiveHome);
-      await syncCodexSkills(effectiveHome, options.skills);
+      if (!options.assessmentWorkspace && !options.omitTools) await syncCodexSkills(effectiveHome, options.skills);
       args.push("-c", FILE_AUTH, "-c", `sqlite_home=${JSON.stringify(resolve(options.environment?.dataDir ?? effectiveHome))}`);
       args.push("-c", `log_dir=${JSON.stringify(join(effectiveHome, "log"))}`);
-    } else if (options.skills?.length) {
+    } else if (!options.assessmentWorkspace && !options.omitTools && options.skills?.length) {
       await syncCodexSkills(effectiveHome, options.skills);
     }
     if (options.modelEndpoint) {
@@ -375,11 +384,13 @@ export class CodexAdapter implements HarnessAdapter {
     const explicitHome = options.environment?.configDir ?? options.environment?.homeDir;
     const effectiveHome = resolve(explicitHome ?? options.environment?.env?.CODEX_HOME ?? join(homedir(), ".codex"));
     let cleanupLinks: string[] = [];
-    if (!explicitHome && options.skills?.length) {
+    if (options.assessmentWorkspace && options.skills?.length) {
+      cleanupLinks = await mountAssessmentSkills(await realpath(options.cwd), options.skills);
+    } else if (!explicitHome && !options.omitTools && options.skills?.length) {
       cleanupLinks = await syncCodexSkills(effectiveHome, options.skills);
     }
     const launch = await this.prepareLaunch(
-      explicitHome ? options : { ...options, skills: undefined },
+      explicitHome || options.assessmentWorkspace ? options : { ...options, skills: undefined },
       mcp,
     ).catch(async (error) => {
       for (const link of cleanupLinks) await rm(link, { force: true }).catch(() => undefined);
@@ -390,7 +401,7 @@ export class CodexAdapter implements HarnessAdapter {
       (options.mcpServers ?? []).map((server) => server.name.trim()).filter(Boolean),
     );
     const threadSettings: Record<string, unknown> = { cwd: launch.cwd };
-    if (options.assessmentWorkspace) threadSettings.approvalPolicy = "never";
+    if (options.assessmentWorkspace || options.omitTools) threadSettings.approvalPolicy = "never";
     if (options.model) threadSettings.model = options.model;
     if (options.systemPrompt) threadSettings.developerInstructions = options.systemPrompt;
     if (mcp || options.modelEndpoint) {
@@ -413,11 +424,14 @@ export class CodexAdapter implements HarnessAdapter {
     });
 
     try {
-      if (options.assessmentWorkspace) {
+      if (options.assessmentWorkspace || options.omitTools) {
         const current = asRecord(await peer.call("config/read", { cwd: launch.cwd }));
         const config = asRecord(current?.config);
         const features = asRecord(config?.features);
-        if (config?.default_permissions !== "shiko-assessment" || features?.multi_agent === true || features?.multi_agent_v2 === true) {
+        const agents = asRecord(config?.agents);
+        if (agents?.enabled === true || (!mcp && features?.code_mode_host === true) ||
+            config?.default_permissions !== "shiko-assessment" || features?.multi_agent === true || features?.multi_agent_v2 === true ||
+            (options.omitTools && (features?.shell_tool !== false || features.unified_exec !== false))) {
           throw failedPrecondition("Codex did not apply the restricted assessment profile.");
         }
         const inherited = Object.keys(asRecord(config.mcp_servers) ?? {}).filter(name => !configuredMcpServers.has(name));
@@ -484,6 +498,7 @@ export class CodexAdapter implements HarnessAdapter {
         launch,
         threadSettings,
         configuredMcpServers,
+        assessmentReply: options.assessmentWorkspace || options.omitTools,
         timeoutMs: options.timeoutMs,
         model: options.model,
         threadModel,
