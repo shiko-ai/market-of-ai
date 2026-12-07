@@ -13,6 +13,8 @@ import {
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -22,7 +24,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
+  mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
@@ -46,13 +48,13 @@ const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: true,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
 });
 
 export function parseTraeVersion(output: string): string | null {
@@ -167,6 +169,22 @@ export class TraeAdapter implements HarnessAdapter {
     };
   }
 
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = traeEnv(environment);
+    const result = await runProcess(resolve(entryPath), ["models", "--json"], { cwd: env.HOME, env, timeoutMs });
+    if (result.code !== 0 || result.timedOut || result.stdoutTruncated) return { models: [], source: "cli" };
+    let data: unknown;
+    try { data = JSON.parse(result.stdout); } catch { return { models: [], source: "cli" }; }
+    const models = new Map<string, { id: string; label?: string }>();
+    if (Array.isArray(data)) for (const row of data) {
+      const id = typeof row === "string" ? row : typeof row?.id === "string" ? row.id : undefined;
+      if (!id?.trim()) continue;
+      const label = typeof row?.name === "string" && row.name.trim() ? row.name : undefined;
+      models.set(id, { id, ...(label && { label }) });
+    }
+    return { models: [...models.values()], source: "cli" };
+  }
+
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
     const environment = options.environment;
     for (const dir of new Set([
@@ -211,7 +229,7 @@ export class TraeAdapter implements HarnessAdapter {
       args.push(
         ...buildGatewayConfigArgs({
           model: modelId,
-          baseUrl: endpoint.baseUrl,
+          baseUrl: endpoint.baseUrl.replace(/\/+$/, "").replace(/(?:\/v1)?$/, "/v1"),
           wireApi,
           envKey: TRAE_MODEL_KEY_ENV,
         }),
@@ -263,10 +281,12 @@ export class TraeAdapter implements HarnessAdapter {
       this.resumeRollouts.delete(options.nativeSessionId);
     }
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
+    const cleanup = await mountHarnessSkills(join(plan.env.TRAE_HOME ?? nativeTraeHome(), "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
+      onStop: cleanup,
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
-    });
+    }).catch(async error => { await cleanup(); throw error; });
     return openAcpSession(connection, {
       label: this.displayName,
       targetId: this.targetId,

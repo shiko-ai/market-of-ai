@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -22,6 +22,24 @@ test("agent desktop probes an installed app and declares tier-2 desktop capabili
   assert.deepEqual([probe.available, probe.kind], [true, "desktop"]);
   const missing = await adapter.probe(join(root, "Missing.app"));
   assert.deepEqual([missing.available, missing.reason], [false, "ENTRY_NOT_FOUND"]);
+});
+
+test("a desktop profile accepts only its own app bundle", { skip: process.platform !== "darwin" }, async t => {
+  const root = await mkdtemp(join(tmpdir(), "agent-desktop-bundles-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  async function app(name: string, id: string) {
+    const path = join(root, name + ".app"), contents = join(path, "Contents");
+    await mkdir(contents, { recursive: true });
+    await writeFile(join(contents, "Info.plist"),
+      '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>' + id + '</string></dict></plist>');
+    return path;
+  }
+  const [cn, international] = await Promise.all([app("Domestic", "cn.fixture.app"), app("International", "com.fixture.app")]);
+  const adapter = createAgentDesktopAdapter({ targetId: "intl", displayName: "Fixture", appPaths: [international],
+    bundleIds: ["com.fixture.app"], processNames: ["Electron"], appNames: ["International"], nativeDir: root });
+  assert.equal((await adapter.probe(cn)).reason, "DESKTOP_BUNDLE_ID_MISMATCH");
+  const plan = await adapter.prepareLaunch({ action: "new", cwd: root, entryPath: cn });
+  assert.deepEqual(plan.args, ["-a", international]);
 });
 
 test("desktop window matching never replaces a missing requested title without opt-in", () => {

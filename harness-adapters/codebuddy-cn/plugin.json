@@ -59,7 +59,8 @@
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "externalKeyConfig": "codebuddy-models-json"
     },
     "cliVersionRange": ">=2.188.0",
     "loginSharing": "link"

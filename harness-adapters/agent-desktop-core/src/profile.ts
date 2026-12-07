@@ -7,6 +7,7 @@ import type { DesktopAppProfile } from "./index.js";
 export interface DesktopProfileOverride {
   appPaths?: string[];
   processNames?: string[];
+  bundleIds?: string[];
   appNames?: string[];
   nativeDir?: string;
   submitKey?: "return" | "cmd-enter";
@@ -29,7 +30,7 @@ function validate(raw: unknown): DesktopProfileOverride {
     throw failedPrecondition("agent-desktop profile must be a JSON object.");
   const row = raw as Record<string, unknown>;
   const override: DesktopProfileOverride = {};
-  for (const key of ["appPaths", "processNames", "appNames"] as const) {
+  for (const key of ["appPaths", "processNames", "bundleIds", "appNames"] as const) {
     const value = strings(row[key]);
     if (value) override[key] = value;
     else if (row[key] !== undefined) throw failedPrecondition(`Invalid agent-desktop ${key}.`);

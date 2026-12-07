@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,6 +17,29 @@ test("Grok reads the native model roster with scoped CLI credentials", async t =
   assert.deepEqual(await createGrokAdapter().listModels({
     entryPath, environment: { homeDir, env: { XAI_API_KEY: "scoped-fixture-key" } },
   }), { source: "cli", models: [{ id: "default-fixture" }, { id: "alternate-fixture" }] });
+});
+
+test("Grok ignores the uncredentialed placeholder without hiding configured models", async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), "grok-placeholder-")), entryPath = join(homeDir, "grok");
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const output = "You are not authenticated.\n\nAvailable models:\n  * default (default)\n  - custom\n";
+  await writeFile(entryPath, "#!" + process.execPath + "\nconsole.log(" + JSON.stringify(output) + ")\n", { mode: 0o755 });
+  assert.deepEqual(await createGrokAdapter().listModels({ entryPath, environment: { homeDir } }),
+    { source: "cli", models: [{ id: "custom" }] });
+});
+
+test("Grok gateway puts its Messages route in a separate home without saving its key", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "grok-gateway-")), adapter = createGrokAdapter();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const entryPath = process.execPath, baseUrl = "http://127.0.0.1:18321/g/fixture", apiKey = "scoped-grok-fixture";
+  const plan = await adapter.prepareLaunch({ cwd, entryPath, action: "new", environment: { homeDir: cwd },
+    modelEndpoint: { protocol: "anthropic-messages", baseUrl, defaultModelId: "provider/fixture", apiKey } });
+  const config = await readFile(join(plan.env.GROK_HOME, "config.toml"), "utf8");
+  assert.ok(config.includes(JSON.stringify(baseUrl + "/v1")));
+  assert.match(config, /api_backend = "messages"/);
+  assert.equal(config.includes(apiKey), false);
+  assert.deepEqual(plan.args, ["agent", "--model", "shiko_gateway", "stdio"]);
+  assert.equal(Object.values(plan.env).includes(apiKey), true);
 });
 
 test("grok-cli parses its version and rejects another CLI", () => {

@@ -163,13 +163,21 @@ test("antigravity-cli maps a combo model id to the ACP base model before the tho
     });
     try {
       const state = JSON.parse(await readFile(fixture.stateFile, "utf8"));
-      assert.deepEqual(state.modelAttempts, ["gemini-4-hydrogen-xhigh", "gemini-4-hydrogen"]);
+      assert.deepEqual(state.modelAttempts, ["gemini-4-hydrogen"]);
       assert.deepEqual(state.calls, ["model=gemini-4-hydrogen", "thought_level=" + expected]);
       assert.deepEqual([state.model, state.thoughtLevel], ["gemini-4-hydrogen", expected]);
     } finally {
       await session.close();
     }
   }
+});
+
+test("antigravity-cli declines an effort excluded by the attached model", async t => {
+  const { script: entryPath, root: cwd, stateFile } = await fakeAgy(t);
+  await assert.rejects(createAntigravityCliAdapter().openSession({
+    entryPath, cwd, action: "new", model: "gemini-3-flash", reasoningEffort: "max",
+  }), /does not offer the requested reasoning effort/);
+  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")).calls, []);
 });
 
 test("antigravity-cli runs an ACP turn and only approves configured MCP", async (t) => {

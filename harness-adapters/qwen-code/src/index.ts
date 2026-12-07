@@ -19,7 +19,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
+  mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
@@ -38,14 +38,14 @@ const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
 });
 
 export function parseQwenCodeVersion(output: string): string | null {
@@ -276,10 +276,10 @@ export class QwenCodeAdapter implements HarnessAdapter {
       if (endpoint.protocol === "anthropic-messages") {
         args.push("--auth-type", "anthropic");
         env.ANTHROPIC_API_KEY = endpoint.apiKey;
-        if (endpoint.baseUrl) env.ANTHROPIC_BASE_URL = endpoint.baseUrl;
+        if (endpoint.baseUrl) env.ANTHROPIC_BASE_URL = endpoint.baseUrl.replace(/\/v1\/?$/, "");
         if (targetModel?.model) env.ANTHROPIC_MODEL = targetModel.model;
       } else {
-        args.push("--auth-type", "openai");
+        args.push("--auth-type", endpoint.protocol === "openai-responses" ? "openai-responses" : "openai");
         env.OPENAI_API_KEY = endpoint.apiKey;
         if (endpoint.baseUrl) env.OPENAI_BASE_URL = endpoint.baseUrl;
         if (targetModel?.model) env.OPENAI_MODEL = targetModel.model;
@@ -331,10 +331,12 @@ export class QwenCodeAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = buildConfiguredMcpServerNames(options.mcpServers);
     const mode = await readEffectiveQwenApprovalMode(plan);
+    const cleanup = await mountHarnessSkills(join(plan.env.QWEN_HOME ?? join(plan.env.HOME, ".qwen"), "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
+      onStop: cleanup,
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
-    });
+    }).catch(async error => { await cleanup(); throw error; });
     return openAcpSession(connection, {
       label: this.displayName,
       targetId: this.targetId,

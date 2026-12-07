@@ -21,11 +21,13 @@ function setNativeHome(t: TestContext, root: string, cli?: string) {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
-test("Trae discovery requires a supported Trae CLI and ACP serve", async () => {
+test("International Trae does not accept an unverified CLI distribution", async () => {
   assert.deepEqual([versionOutput, "1.2.0", "git version 2.54.0", "v23.11.0"].map(parseTraeVersion), [version, null, null, null]);
   assert.deepEqual(["0.217.9", version, "1.0.0"].map(isSupportedTraeVersion), [false, true, true]);
   assert.deepEqual([help, "Usage: node [options] script.js"].map(isSupportedTraeHelp), [true, false]);
-  assert.equal((await createTraeAdapter().probe(process.execPath)).available, false);
+  const adapter = createTraeAdapter();
+  assert.deepEqual(await adapter.discover(), []);
+  assert.equal((await adapter.probe(process.execPath)).reason, "TRAE_INTERNATIONAL_DISTRIBUTION_UNVERIFIED");
 });
 
 test("Trae isolates login and refreshes managed config for modern and legacy members", async (t) => {
@@ -120,7 +122,7 @@ prompt(() => JSON.stringify(opened));
 `, { mode: 0o755 });
   const extraDirs = [join(cwd, "extra")], folders = [...extraDirs, archive, legacy, dirname(rollout)];
   const [probed] = await Promise.all([adapter.probe(entryPath), ...folders.map(dir => mkdir(dir, { recursive: true }))]);
-  assert.deepEqual([probed.available, probed.version], [true, version]);
+  assert.deepEqual([probed.available, probed.version], [false, null]);
   const session = await adapter.openSession({ ...base, action: "new", model: "doubao-seed-1.6", systemPrompt: "identity", extraDirs });
   t.after(() => session.close());
   await writeFile(join(archive, "rollout-fixture-trae-s1.jsonl"), "日志");

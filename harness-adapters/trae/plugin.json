@@ -39,8 +39,8 @@
     "kind": "cli",
     "capabilities": {
       "workspaceSandboxLaunch": true,
-      "detect": true,
-      "launch": true,
+      "detect": false,
+      "launch": false,
       "resume": true,
       "interrupt": true,
       "history": true,
@@ -51,10 +51,7 @@
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": true,
-      "supportedModelProtocols": [
-        "openai-chat",
-        "anthropic-messages"
-      ]
+      "supportedModelProtocols": []
     },
     "cliVersionRange": ">=0.218.0",
     "loginSharing": "link"

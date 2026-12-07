@@ -1,16 +1,21 @@
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
   unavailable,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessLocationOptions,
+  type GatewayProtocol,
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
@@ -22,7 +27,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -30,6 +35,8 @@ export const GROK_TARGET_ID = "grok-cli" as const;
 
 const DISPLAY_NAME = "Grok Build (CLI)";
 const NATIVE_DIR = join(homedir(), ".grok");
+const SHIKO_PROFILE = "shiko-profile";
+const PROFILE_ENV = "GROK_HOME";
 const BINARIES = ["grok"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 const ACP_ARGS = ["agent", "stdio"];
@@ -43,14 +50,14 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-  isolatedProfile: false,
+  isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: [],
+  supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
 });
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -87,6 +94,62 @@ async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdi
   }
 }
 
+const MODEL_KEY = "SHIKO_GROK_GATEWAY_KEY";
+const MODEL_ALIAS = "shiko_gateway";
+const SHIKO_CONFIG = "# Managed by Shiko for gateway sessions";
+const wireApi: Record<GatewayProtocol, string> = {
+  "openai-chat": "chat_completions", "openai-responses": "responses", "anthropic-messages": "messages",
+};
+
+async function configureGateway(dir: string, endpoint: NonNullable<HarnessSessionOptions["modelEndpoint"]>, model: string) {
+  const config = join(dir, "config.toml");
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const info = await lstat(dir);
+  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()) || (info.mode & 0o077))
+    throw failedPrecondition("Grok gateway requires a private profile directory (0700).");
+  const current = await lstat(config).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+  if (current && (!current.isFile() || !(await readFile(config, "utf8")).startsWith(SHIKO_CONFIG + "\n")))
+    throw failedPrecondition("Grok gateway profile already contains a user configuration.");
+  const url = endpoint.baseUrl.replace(/\/+$/, "").replace(/(?:\/v1)?$/, "/v1");
+  const tomlString = (value: string) => JSON.stringify(value).replace(/\u007f/g, "\\u007f");
+  const body = [
+    SHIKO_CONFIG, "[models]", 'default = "shiko_gateway"', "", "[model.shiko_gateway]",
+    `model = ${tomlString(model)}`, `base_url = ${tomlString(url)}`,
+    `env_key = "${MODEL_KEY}"`, `api_backend = "${wireApi[endpoint.protocol ?? "openai-chat"]}"`, "",
+  ].join("\n");
+  const tmp = join(dir, `.shiko-grok-${randomUUID()}.tmp`);
+  try {
+    await writeFile(tmp, body, { flag: "wx", mode: 0o600 });
+    await rename(tmp, config);
+  } finally {
+    await rm(tmp, { force: true }).catch(() => undefined);
+  }
+}
+
+function nativeProfileDir() {
+  return resolve(process.env[PROFILE_ENV]?.trim() || NATIVE_DIR);
+}
+
+function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?: boolean) {
+  const home = environment?.env?.HOME ?? environment?.homeDir ?? homedir();
+  const nativeDir = nativeProfileDir();
+  let profileDir = resolve(environment?.env?.[PROFILE_ENV] || environment?.configDir || environment?.dataDir ||
+    (home === homedir() ? nativeDir : join(home, ".grok")));
+  if (gateway && basename(profileDir) !== SHIKO_PROFILE) profileDir = join(profileDir, SHIKO_PROFILE);
+  return buildIsolatedEnv(process.env, {
+    ...environment?.env, HOME: home, [PROFILE_ENV]: profileDir,
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
+  });
+}
+
+async function useShortGrokSocket(plan: HarnessLaunchPlan) {
+  if (process.platform === "win32") return async () => {};
+  // macOS Unix sockets allow shorter paths than nested Shiko member profiles.
+  const dir = await mkdtemp(join(tmpdir(), "shiko-grok-"));
+  plan.env.GROK_AGENT_HOST_SOCKET = join(dir, "grok.sock");
+  return () => rm(dir, { recursive: true, force: true });
+}
+
 export class GrokAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = GROK_TARGET_ID;
@@ -95,8 +158,11 @@ export class GrokAdapter implements HarnessAdapter {
   readonly capabilities = CAPABILITIES;
   readonly loginSharing = "relogin" as const;
 
-  async resolveLocation() {
-    return { nativeDir: NATIVE_DIR, environment: { homeDir: homedir(), env: { HOME: homedir() } } };
+  async resolveLocation({ harnessDir, identityProfileDir, isolatedConfig }: HarnessLocationOptions) {
+    const nativeDir = nativeProfileDir();
+    const base = identityProfileDir ?? harnessDir ?? nativeDir;
+    const configDir = isolatedConfig ? join(base, SHIKO_PROFILE) : base;
+    return { nativeDir, environment: { homeDir: homedir(), configDir, env: { HOME: homedir(), [PROFILE_ENV]: configDir } } };
   }
 
   async shareLogin(): Promise<void> {}
@@ -120,7 +186,7 @@ export class GrokAdapter implements HarnessAdapter {
       return { ...base, version: null, available: false,
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
     }
-    return { ...base, version, available: isSupportedGrokVersion(version),
+    return { ...base, configDir: nativeProfileDir(), version, available: isSupportedGrokVersion(version),
       ...(!isSupportedGrokVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
   }
 
@@ -130,28 +196,43 @@ export class GrokAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const args = [...ACP_ARGS];
-    if (options.model && args.includes("stdio")) args.splice(args.indexOf("stdio"), 0, "--model", options.model);
-    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
+    const endpoint = options.modelEndpoint;
+    const env = profileEnv(options.environment, Boolean(endpoint));
+    let model = options.model?.trim();
+    if (endpoint) {
+      model ||= endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
+      if (!model) throw failedPrecondition("Select a Grok gateway model.");
+      await configureGateway(env[PROFILE_ENV], endpoint, model);
+      env[MODEL_KEY] = endpoint.apiKey;
+      model = MODEL_ALIAS;
+    }
+    if (model) args.splice(args.indexOf("stdio"), 0, "--model", model);
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
-    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
+    const env = profileEnv(environment);
     const result = await runProcess(resolve(entryPath), ["models"], { cwd: env.HOME, env, timeoutMs });
     if (result.code !== 0 || result.timedOut) throw unavailable("Grok could not list models.");
+    const unauthenticated = /\bnot authenticated\b/i.test(result.stdout + "\n" + result.stderr);
     const catalog = result.stdout.split(/^Available models:\s*$/m)[1] ?? "";
     const models = catalog.split(/\r?\n/).flatMap(line => {
       const entry = /^\s+[-*]\s+(\S+)(?:\s+\(default\))?\s*$/.exec(line);
-      return entry ? [{ id: entry[1] }] : [];
+      return entry && !(unauthenticated && entry[1] === "default") ? [{ id: entry[1] }] : [];
     });
     return { models, source: "cli" };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+    const removeSkills = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
+    const removeSocket = await useShortGrokSocket(plan).catch(async error => { await removeSkills(); throw error; });
+    const cleanup = async () => { await Promise.allSettled([removeSkills(), removeSocket()]); };
+    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
+      .catch(async error => { await cleanup(); throw error; });
     try {
-      await authenticate(connection, plan.env[AUTH_ENV]);
+      if (!options.modelEndpoint) await authenticate(connection, plan.env[AUTH_ENV]);
+      const { [MODEL_KEY]: _gatewayKey, ...mcpEnv } = plan.env;
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {
         label: this.displayName,
@@ -160,13 +241,13 @@ export class GrokAdapter implements HarnessAdapter {
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
         rawMcpServers: options.mcpServers,
-        mcpEnv: plan.env,
+        mcpEnv,
         mcpExtraDirs: commonCliExtraDirs(),
         systemPrompt: options.systemPrompt,
         extraDirs: options.extraDirs,
-        model: options.model ? { model: options.model } : undefined,
+        model: options.model && !options.modelEndpoint ? { model: options.model } : undefined,
         reasoningEffort: options.reasoningEffort,
-        usingGateway: false,
+        usingGateway: Boolean(options.modelEndpoint),
         approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
       });
     } catch (error) {
@@ -178,13 +259,18 @@ export class GrokAdapter implements HarnessAdapter {
   async readHistory(options: HarnessReadHistoryOptions): Promise<HarnessHistoryResult> {
     const plan = await this.prepareLaunch({ entryPath: options.entryPath, cwd: options.cwd ?? homedir(),
       action: "resume", environment: options.environment });
-    return readAcpHistory(plan, { ...options, label: this.displayName });
+    const cleanup = await useShortGrokSocket(plan);
+    try { return await readAcpHistory(plan, { ...options, label: this.displayName }); }
+    finally { await cleanup(); }
   }
 
   async listNativeSessions(options: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
     const plan = await this.prepareLaunch({ entryPath: options.entryPath, cwd: options.cwd ?? homedir(),
       action: "new", environment: options.environment });
-    return listAcpNativeSessions(plan, { ...options, label: this.displayName, targetId: this.targetId, filterCwdLocally: true });
+    const cleanup = await useShortGrokSocket(plan);
+    try {
+      return await listAcpNativeSessions(plan, { ...options, label: this.displayName, targetId: this.targetId, filterCwdLocally: true });
+    } finally { await cleanup(); }
   }
 }
 

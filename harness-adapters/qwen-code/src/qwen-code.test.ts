@@ -187,14 +187,19 @@ test("Qwen discovers a long first record and resolves current, custom and prior 
 
 test("Qwen projects gateway flags, authorizes MCP once, and replays with the effective resume mode", async (t) => {
   const cwd = await temporary(t), entryPath = await fakeCli(cwd), adapter = createQwenCodeAdapter(), base = { entryPath, cwd };
-  const model = "example-org/shiko-test-model", extra = join(cwd, "extra"), baseUrl = "http://127.0.0.1:4000", apiKey = "fixture";
+  const model = "example-org/shiko-test-model", extra = join(cwd, "extra"), baseUrl = "http://127.0.0.1:4000/g/fixture/v1", apiKey = "fixture";
   await mkdir(extra);
   const { args, env } = await adapter.prepareLaunch({ ...base, action: "new", model, systemPrompt: "identity", extraDirs: [extra],
     modelEndpoint: { protocol: "anthropic-messages", baseUrl, apiKey, defaultModelId: model } });
   assert.ok(args.includes("--acp"));
   for (const [flag, value] of [["--auth-type", "anthropic"], ["--model", model], ["--append-system-prompt", "identity"], ["--include-directories", extra]])
     assert.equal(args[args.indexOf(flag) + 1], value);
-  assert.deepEqual([env.ANTHROPIC_API_KEY, env.ANTHROPIC_BASE_URL, env.ANTHROPIC_MODEL], [apiKey, baseUrl, model]);
+  assert.equal(new URL(env.ANTHROPIC_BASE_URL + "/v1/messages").pathname, "/g/fixture/v1/messages");
+  assert.deepEqual([env.ANTHROPIC_API_KEY, env.ANTHROPIC_MODEL], [apiKey, model]);
+  const responses = await adapter.prepareLaunch({ ...base, action: "new", model,
+    modelEndpoint: { protocol: "openai-responses", baseUrl, apiKey } });
+  assert.equal(responses.args[responses.args.indexOf("--auth-type") + 1], "openai-responses");
+  assert.equal(new URL(responses.env.OPENAI_BASE_URL + "/responses").pathname, "/g/fixture/v1/responses");
   const probe = await adapter.probe(entryPath);
   assert.deepEqual([probe.available, probe.version], [true, version]);
   const session = await adapter.openSession({ ...base, action: "new", model: "qwen3-coder-plus",

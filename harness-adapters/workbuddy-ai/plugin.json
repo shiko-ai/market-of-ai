@@ -59,7 +59,9 @@
       ],
       "supportedModelProtocols": [],
       "toolFreeSessions": false,
-      "assessmentWorkspace": false
+      "assessmentWorkspace": false,
+      "skillInjection": "prompt",
+      "externalKeyConfig": "workbuddy-models-json"
     },
     "cliVersionRange": ">=1.0.0",
     "loginSharing": "relogin"

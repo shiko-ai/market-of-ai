@@ -60,6 +60,7 @@ const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapab
   history: true,
   mcp: false,
   skills: true,
+  skillInjection: "prompt",
   modelOverride: true,
   isolatedProfile: false,
   identityLogin: false,

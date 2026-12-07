@@ -46,7 +46,7 @@
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
       "modelOverride": true,
       "reasoningEfforts": [
         "low",
@@ -61,6 +61,7 @@
       "steer": false,
       "supportedModelProtocols": [
         "openai-chat",
+        "openai-responses",
         "anthropic-messages"
       ]
     },

@@ -10,6 +10,8 @@ export const profile: DesktopAppProfile = {
   targetId: "workbuddy-desktop",
   displayName: "WorkBuddy",
   appPaths: ["/Applications/WorkBuddy.app", "~/Applications/WorkBuddy.app"],
+  bundleIds: ["com.tencent.workbuddy.mac"],
+  externalKeyConfig: "workbuddy-models-json",
   processNames: ["WorkBuddy"],
   appNames: ["WorkBuddy"],
   nativeDir: "~/.workbuddy",

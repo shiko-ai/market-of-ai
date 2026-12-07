@@ -11,6 +11,7 @@ import {
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessLocationOptions,
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
@@ -22,7 +23,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -33,6 +34,7 @@ const NATIVE_DIR = join(homedir(), ".qoder");
 const BINARIES = ["qoder", "qodercli"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 const ACP_ARGS = ["--acp"];
+const CONFIG_DIR_ENV = "QODER_CONFIG_DIR";
 const AUTH_ENV = "QODER_PERSONAL_ACCESS_TOKEN";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
@@ -42,10 +44,11 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
-  isolatedProfile: false,
+  isolatedProfile: true,
+  externalKeyConfig: "manual-in-app",
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
@@ -63,6 +66,15 @@ export function isSupportedQoderVersion(version: string): boolean {
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 1);
 }
 
+function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
+  const configDir = environment?.env?.[CONFIG_DIR_ENV] ?? environment?.configDir ?? environment?.dataDir ??
+    (environment?.homeDir && environment.homeDir !== homedir() ? join(environment.homeDir, ".qoder") : undefined) ??
+    process.env[CONFIG_DIR_ENV]?.trim() ?? NATIVE_DIR;
+  return buildIsolatedEnv(process.env, {
+    HOME: environment?.homeDir ?? homedir(), ...environment?.env, [CONFIG_DIR_ENV]: resolve(configDir), NO_COLOR: "1",
+  });
+}
+
 export class QoderAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = QODER_TARGET_ID;
@@ -71,8 +83,11 @@ export class QoderAdapter implements HarnessAdapter {
   readonly capabilities = CAPABILITIES;
   readonly loginSharing = "relogin" as const;
 
-  async resolveLocation() {
-    return { nativeDir: NATIVE_DIR, environment: { homeDir: homedir(), env: { HOME: homedir() } } };
+  async resolveLocation({ harnessDir, identityProfileDir }: HarnessLocationOptions) {
+    const configDir = identityProfileDir ?? harnessDir;
+    const nativeDir = qoderEnv()[CONFIG_DIR_ENV];
+    return { nativeDir, environment: { homeDir: homedir(), configDir: configDir ?? nativeDir,
+      env: qoderEnv(configDir ? { configDir } : undefined) } };
   }
 
   async shareLogin(): Promise<void> {}
@@ -101,9 +116,8 @@ export class QoderAdapter implements HarnessAdapter {
   }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
-    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env, NO_COLOR: "1" });
-    const args = ["--list-models"];
-    if (environment?.configDir) args.push("--config-dir", environment.configDir);
+    const env = qoderEnv(environment);
+    const args = ["--list-models", "--config-dir", env[CONFIG_DIR_ENV]];
     const result = await runProcess(resolve(entryPath), args, { cwd: env.HOME, env, timeoutMs });
     if (result.code !== 0 || result.timedOut) throw unavailable("Qoder could not list models.");
     const ids = result.stdout.split(/\r?\n/).flatMap(line => {
@@ -119,16 +133,18 @@ export class QoderAdapter implements HarnessAdapter {
       options.environment?.dataDir, options.environment?.tempDir])) {
       if (dir) await ensureDir(dir);
     }
-    const args = [...ACP_ARGS];
+    const env = qoderEnv(options.environment);
+    const args = [...ACP_ARGS, "--config-dir", env[CONFIG_DIR_ENV]];
     if (options.model) args.push("--model", options.model);
     if (options.reasoningEffort && options.reasoningEffort !== "default") args.push("--reasoning-effort", options.reasoningEffort);
-    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+    const cleanup = await mountHarnessSkills(join(plan.env[CONFIG_DIR_ENV], "skills"), options.skills);
+    const connection = await connectAcpStdio(plan, {
+      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
     try {
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {
@@ -146,7 +162,7 @@ export class QoderAdapter implements HarnessAdapter {
         reasoningEffort: options.reasoningEffort,
         usingGateway: false,
         approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
-      });
+      }).catch(async error => { await cleanup(); throw error; });
     } catch (error) {
       await connection.stop();
       throw error;

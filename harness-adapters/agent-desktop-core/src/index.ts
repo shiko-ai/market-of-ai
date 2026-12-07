@@ -12,7 +12,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  dispatchDesktopPrompt, focusDesktopWindow, listDesktopWindows, listProcesses, openDesktopApp, quitDesktopApp,
+  dispatchDesktopPrompt, focusDesktopWindow, findDesktopProcess, listDesktopWindows, openDesktopApp, quitDesktopApp,
 } from "./macos.js";
 import { prepareDesktopMcpConfig } from "./mcp-config.js";
 import { loadDesktopProfile } from "./profile.js";
@@ -22,7 +22,9 @@ export interface DesktopAppProfile {
   displayName: string;
   /** Absolute or ~-relative .app candidates, most specific first. */
   appPaths: string[];
-  /** Process names exposed by System Events. */
+  bundleIds?: string[];
+  externalKeyConfig?: HarnessCapabilities["externalKeyConfig"];
+  /** Process names for apps without a bundle identifier. */
   processNames: string[];
   /** Application names accepted by `tell application` for quit/open. */
   appNames: string[];
@@ -99,7 +101,7 @@ class DesktopSession implements HarnessSession {
 
   constructor(
     private readonly profile: DesktopAppProfile,
-    private readonly processName: string,
+    private readonly processId: number,
     private readonly windowTitle: string,
     readonly nativeSessionId: string,
     options: HarnessSessionOptions,
@@ -121,7 +123,7 @@ class DesktopSession implements HarnessSession {
     const messageId = options.messageId ?? randomUUID();
     this.emit({ type: "turn-started", messageId });
     const payload = [this.profile.promptPreamble, this.promptPrefix, trimmed].filter(Boolean).join("\n\n");
-    await dispatchDesktopPrompt(this.processName, this.windowTitle, payload, this.profile.submitKey ?? "return", {
+    await dispatchDesktopPrompt(this.processId, this.windowTitle, payload, this.profile.submitKey ?? "return", {
       restoreFocus: this.profile.restoreFocus !== false,
       submitDelayMs: this.profile.submitDelayMs,
     });
@@ -186,6 +188,8 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       history: false,
       mcp: Boolean(defaults.mcpConfigPaths?.length),
       skills: true,
+      skillInjection: "prompt",
+      ...(defaults.externalKeyConfig && { externalKeyConfig: defaults.externalKeyConfig }),
       modelOverride: false,
       dispatchOnly: true,
       isolatedProfile: false,
@@ -240,6 +244,8 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     const target = expand(entryPath);
     const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
     if (!(await exists(target))) return { ...base, version: null, available: false, reason: "ENTRY_NOT_FOUND" };
+    if (!await this.matchesBundle(target))
+      return { ...base, version: null, available: false, reason: "DESKTOP_BUNDLE_ID_MISMATCH" };
     return { ...base, version: await appVersion(target), available: true, configDir: expand(this.profile.nativeDir) };
   }
 
@@ -266,16 +272,15 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   }
 
   private async openPreparedSession(options: HarnessSessionOptions, cleanup: () => Promise<void>) {
-    await this.appPath(options.entryPath);
-    await this.ensureRunning();
+    const path = await this.appPath(options.entryPath);
+    const processId = await this.ensureRunning(path);
     const requested = options.action === "resume" ? options.nativeSessionId?.trim()
       : this.profile.windowPattern ? undefined : options.title?.trim();
-    const desktop = await listDesktopWindows(this.profile.processNames);
-    const selected = selectDesktopWindow(desktop?.windows ?? [], this.profile, requested);
-    if (!desktop || !await focusDesktopWindow(desktop.processName, selected)) {
+    const selected = selectDesktopWindow(await listDesktopWindows(processId), this.profile, requested);
+    if (!await focusDesktopWindow(processId, selected)) {
       throw failedPrecondition(`Could not focus the ${this.displayName} window "${selected}".`, { code: "DESKTOP_WINDOW_NOT_FOCUSED" });
     }
-    return new DesktopSession(this.profile, desktop.processName, selected, selected, options, cleanup);
+    return new DesktopSession(this.profile, processId, selected, selected, options, cleanup);
   }
 
   async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
@@ -289,9 +294,10 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (!this.capabilities.recoveryActions?.includes(action))
       throw notSupported("Host recovery unavailable.");
     if (action === "reopen-desktop") {
-      await quitDesktopApp(this.profile.appNames[0] ?? this.displayName);
+      const path = await this.appPath(installation.entryPath);
+      await quitDesktopApp(this.profile.bundleIds?.length ? path : this.profile.appNames[0] ?? this.displayName);
       await delay(500);
-      await openDesktopApp(await this.appPath(installation.entryPath));
+      await openDesktopApp(path);
       return { recovered: true, action };
     }
     return { recovered: false, action };
@@ -299,25 +305,41 @@ export class AgentDesktopAdapter implements HarnessAdapter {
 
   async listNativeSessions({ limit = 50 }: { limit?: number } = {}) {
     await this.ensureProfile();
-    const windows = (await listDesktopWindows(this.profile.processNames))?.windows ?? [];
+    const processId = await this.findProcess();
+    const windows = processId ? await listDesktopWindows(processId) : [];
     return windows.slice(0, limit).map((title) => ({ targetId: this.targetId, nativeSessionId: title,
       title, cwd: undefined as string | undefined }));
   }
 
   private async appPath(entryPath: string) {
-    if (entryPath.endsWith(".app") && await exists(expand(entryPath))) return expand(entryPath);
     const candidates = [entryPath, ...this.profile.appPaths].map(expand);
-    for (const candidate of candidates) if (await exists(candidate)) return candidate;
+    for (const candidate of candidates) if (await exists(candidate) && await this.matchesBundle(candidate)) return candidate;
     throw failedPrecondition(`${this.displayName} is not installed.`, { code: "DESKTOP_APP_NOT_INSTALLED" });
   }
 
-  private async ensureRunning() {
-    if ((await listProcesses()).some((name) => this.profile.processNames.includes(name))) return;
-    await openDesktopApp(await this.appPath(this.profile.appPaths[0]));
+  private async readBundleId(path: string) {
+    const result = await runProcess("/usr/bin/defaults", ["read", join(path, "Contents", "Info.plist"), "CFBundleIdentifier"], { timeoutMs: 3_000 });
+    return result.code === 0 ? result.stdout.trim() : "";
+  }
+
+  private async matchesBundle(path: string) {
+    return !this.profile.bundleIds?.length || this.profile.bundleIds.includes(await this.readBundleId(path));
+  }
+
+  private findProcess(bundleId?: string) {
+    return findDesktopProcess(bundleId ? [bundleId] : this.profile.bundleIds ?? [], this.profile.processNames);
+  }
+
+  private async ensureRunning(path: string) {
+    const bundleId = this.profile.bundleIds?.length ? await this.readBundleId(path) : undefined;
+    const running = await this.findProcess(bundleId);
+    if (running) return running;
+    await openDesktopApp(path);
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
       await delay(300);
-      if ((await listProcesses()).some((name) => this.profile.processNames.includes(name))) return;
+      const processId = await this.findProcess(bundleId);
+      if (processId) return processId;
     }
     throw unavailable(`${this.displayName} did not start.`);
   }

@@ -62,7 +62,8 @@ export function buildDshPatchEntries(
           [providerId]: {
             displayName: providerId,
             api: DSH_PROTOCOLS[endpoint.protocol ?? "openai-chat"],
-            baseURL: endpoint.baseUrl,
+            baseURL: endpoint.protocol === "anthropic-messages"
+              ? endpoint.baseUrl.replace(/\/v1\/?$/, "") : endpoint.baseUrl,
             apiKeyEnv: MODEL_KEY_ENV,
             models: [...modelIds].map((id) => ({ id, name: id })),
           },

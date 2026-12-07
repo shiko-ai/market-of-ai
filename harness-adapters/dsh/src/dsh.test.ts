@@ -96,10 +96,13 @@ test("dsh launch keeps the gateway key out of patches and adds prompt and skill 
   const env: Record<string, string> = {};
   const entries = buildDshPatchEntries({ entryPath: "dsh", cwd: tmpdir(), action: "new", systemPrompt: "identity",
     skills: [{ name: "review", dirPath: join(tmpdir(), "review") }],
-    modelEndpoint: { providerId: "custom-gw", protocol: "anthropic-messages", baseUrl: "https://example.invalid/v1", apiKey: "fixture-key",
+    modelEndpoint: { providerId: "custom-gw", protocol: "anthropic-messages", baseUrl: "http://127.0.0.1:18321/g/fixture/v1/", apiKey: "fixture-key",
       defaultModelId: "claude-sonnet", models: [{ id: "claude-sonnet" }] } }, env);
   assert.equal(env.VORTEX_DSH_MODEL_KEY, "fixture-key");
   assert.doesNotMatch(JSON.stringify(entries), /fixture-key/);
+  const patch = entries.find(entry => entry.id === "llm-pi-ai")?.config as
+    { providers: { "custom-gw": { baseURL: string } } };
+  assert.equal(new URL(patch.providers["custom-gw"].baseURL + "/v1/messages").pathname, "/g/fixture/v1/messages");
   for (const id of ["llm-pi-ai", "agent-default-model", "system-prompt", "skill-filesystem"]) assert.ok(entries.some(entry => entry.id === id), id);
 });
 

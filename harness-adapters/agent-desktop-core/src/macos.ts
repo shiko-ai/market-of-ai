@@ -9,10 +9,10 @@ const LOCK = join(homedir(), ".shiko", "runtime", "desktop-dispatch.lock");
 const LOCK_STALE_MS = 60_000;
 
 const raiseExactWindow = `
-on raiseExactWindow(appName, wanted)
+on raiseExactWindow(processId, wanted)
   tell application "System Events"
-    if not (exists process appName) then return false
-    tell process appName
+    if not (exists (first application process whose unix id is processId)) then return false
+    tell (first application process whose unix id is processId)
       considering case
         set matchingWindows to every window whose name is wanted
       end considering
@@ -30,7 +30,7 @@ end raiseExactWindow`;
 function applyScript() {
   return `${raiseExactWindow}
 on run argv
-  if my raiseExactWindow(item 1 of argv, item 2 of argv) then return "FOCUSED"
+  if my raiseExactWindow((item 1 of argv as integer), item 2 of argv) then return "FOCUSED"
   return "NOT_FOCUSED"
 end run`;
 }
@@ -67,10 +67,10 @@ on clipboardText()
   end try
 end clipboardText
 
-on focusedInput(appName, wanted)
+on focusedInput(processId, wanted)
   tell application "System Events"
     try
-      tell process appName
+      tell (first application process whose unix id is processId)
         if frontmost is false then return missing value
         set activeWindow to value of attribute "AXFocusedWindow"
         considering case
@@ -89,7 +89,7 @@ on focusedInput(appName, wanted)
 end focusedInput
 
 on run argv
-  set appName to item 1 of argv
+  set processId to item 1 of argv as integer
   set wanted to item 2 of argv
   set submit to item 3 of argv
   set waitSeconds to 0.25
@@ -97,22 +97,22 @@ on run argv
   set reader to current application's NSFileHandle's fileHandleWithStandardInput()
   set payload to reader's readDataToEndOfFile()
   set expectedText to (current application's NSString's alloc()'s initWithData:payload encoding:(current application's NSUTF8StringEncoding)) as text
-  if not (my raiseExactWindow(appName, wanted)) then return "NOT_FOCUSED"
+  if not (my raiseExactWindow(processId, wanted)) then return "NOT_FOCUSED"
   delay 0.15
-  set inputField to my focusedInput(appName, wanted)
+  set inputField to my focusedInput(processId, wanted)
   if inputField is missing value then return "NO_FOCUSED_INPUT"
   tell application "System Events"
-    tell process appName
+    tell (first application process whose unix id is processId)
       set readiness to my beforePaste(value of inputField, my clipboardText(), expectedText)
       if readiness is not "READY" then return readiness
       keystroke "v" using command down
     end tell
   end tell
   delay waitSeconds
-  set currentField to my focusedInput(appName, wanted)
+  set currentField to my focusedInput(processId, wanted)
   if currentField is missing value or currentField is not inputField then return "INPUT_FOCUS_CHANGED"
   tell application "System Events"
-    tell process appName
+    tell (first application process whose unix id is processId)
       set readiness to my beforeSubmit(value of currentField, expectedText)
       if readiness is not "READY" then return readiness
       if submit is "cmd-enter" then
@@ -144,34 +144,40 @@ export async function runScript(script: string, args: string[], stdin?: string) 
   return result.stdout.trim();
 }
 
-export async function frontmostProcess(): Promise<string | null> {
+async function frontmostProcess(): Promise<number> {
   const result = await runProcess("/usr/bin/osascript", ["-e",
-    'tell application "System Events" to get name of first application process whose frontmost is true'], { timeoutMs: 8_000 });
-  return result.code === 0 ? result.stdout.trim() || null : null;
+    'tell application "System Events" to get unix id of first application process whose frontmost is true'], { timeoutMs: 8_000 });
+  return result.code === 0 ? Number(result.stdout.trim()) : 0;
 }
 
-export async function activateProcess(name: string): Promise<void> {
-  await runProcess("/usr/bin/osascript", ["-e",
-    `tell application "System Events" to set frontmost of process ${JSON.stringify(name)} to true`], { timeoutMs: 8_000 });
+async function activateProcess(processId: number): Promise<void> {
+  await runScript(`on run argv
+  set processId to item 1 of argv as integer
+  tell application "System Events" to set frontmost of first application process whose unix id is processId to true
+end run`, [String(processId)]);
 }
 
-export async function listProcesses(): Promise<string[]> {
-  const result = await runProcess("/usr/bin/osascript", ["-e", 'tell application "System Events" to get name of every process'], { timeoutMs: 8_000 });
-  if (result.code !== 0) {
-    checkDesktopPermission(result.stderr);
-    return [];
-  }
-  return result.stdout.split(",").map((name) => name.trim()).filter(Boolean);
-}
-
-
-function windowsScript() {
-  return `
-on run argv
-  set appName to item 1 of argv
+export async function findDesktopProcess(bundleIds: string[], processNames: string[]): Promise<number> {
+  const byBundle = bundleIds.length > 0;
+  const property = byBundle ? "bundle identifier" : "name";
+  return Number(await runScript(`on run argv
   tell application "System Events"
-    if not (exists process appName) then return ""
-    tell process appName
+    repeat with entry in argv
+      set identifier to contents of entry
+      set processesFound to every application process whose ${property} is identifier
+      if (count of processesFound) > 0 then return unix id of item 1 of processesFound
+    end repeat
+  end tell
+  return 0
+end run`, byBundle ? bundleIds : processNames));
+}
+
+export async function listDesktopWindows(processId: number): Promise<string[]> {
+  const result = await runScript(`on run argv
+  set processId to item 1 of argv as integer
+  tell application "System Events"
+    if not (exists (first application process whose unix id is processId)) then return ""
+    tell (first application process whose unix id is processId)
       set out to ""
       repeat with w in windows
         set out to out & (name of w) & linefeed
@@ -179,22 +185,15 @@ on run argv
       return out
     end tell
   end tell
-end run`;
+end run`, [String(processId)]).catch((error: unknown) => {
+    if (isVortexError(error) && error.details?.code === "MACOS_PERMISSION_DENIED") throw error;
+    return "";
+  });
+  return result.split("\n").map(value => value.trim()).filter(Boolean);
 }
 
-export async function listDesktopWindows(processNames: string[]) {
-  for (const name of processNames) {
-    const result = await runScript(windowsScript(), [name]).catch((error: unknown) => {
-      if (isVortexError(error) && error.details?.code === "MACOS_PERMISSION_DENIED") throw error;
-      return "";
-    });
-    if (!result) continue;
-    return { processName: name, windows: result.split("\n").map((value) => value.trim()).filter(Boolean) };
-  }
-}
-
-export async function focusDesktopWindow(processName: string, title: string): Promise<boolean> {
-  return await runScript(applyScript(), [processName, title]) === "FOCUSED";
+export async function focusDesktopWindow(processId: number, title: string): Promise<boolean> {
+  return await runScript(applyScript(), [String(processId), title]) === "FOCUSED";
 }
 
 async function readClipboard() {
@@ -213,7 +212,7 @@ export interface DesktopDispatchOptions {
 }
 
 export async function dispatchDesktopPrompt(
-  processName: string,
+  processId: number,
   title: string,
   text: string,
   submitKey: "return" | "cmd-enter",
@@ -225,7 +224,7 @@ export async function dispatchDesktopPrompt(
   const previous = options.restoreFocus ? await frontmostProcess() : null;
   try {
     await writeClipboard(text);
-    const result = await runScript(pasteScript(), [processName, title, submitKey, String((options.submitDelayMs ?? 250) / 1000)], text);
+    const result = await runScript(pasteScript(), [String(processId), title, submitKey, String((options.submitDelayMs ?? 250) / 1000)], text);
     if (result !== "SENT") {
       throw failedPrecondition("The desktop chat input could not be submitted safely.", {
         code: "DESKTOP_DISPATCH_BLOCKED", reason: result,
@@ -235,7 +234,7 @@ export async function dispatchDesktopPrompt(
     await delay(350);
     const current = await readClipboard();
     if (current === text) await writeClipboard(clipboard).catch(() => undefined);
-    if (options.restoreFocus && previous && previous !== processName)
+    if (options.restoreFocus && previous && previous !== processId)
       await activateProcess(previous).catch(() => undefined);
     await releaseDispatchLock();
   }

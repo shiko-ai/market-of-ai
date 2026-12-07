@@ -44,7 +44,7 @@
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
       "modelOverride": true,
       "reasoningEfforts": [
         "none",
@@ -55,11 +55,15 @@
         "xhigh",
         "max"
       ],
-      "isolatedProfile": false,
+      "isolatedProfile": true,
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses",
+        "anthropic-messages"
+      ]
     },
     "cliVersionRange": ">=0.1.0",
     "loginSharing": "relogin"

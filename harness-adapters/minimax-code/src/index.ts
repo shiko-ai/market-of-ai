@@ -1,6 +1,8 @@
+import { lstat, mkdir, open } from "node:fs/promises";
+import { constants } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
@@ -13,6 +15,8 @@ import {
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessLocationOptions,
+  type GatewayProtocol,
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
@@ -22,7 +26,7 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import {
   AcpReplayCollector, AcpStdioSession, adapterMethods, buildAcpMcpServers, captureAcpCommands,
   classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
@@ -32,7 +36,9 @@ import {
 export const MINIMAX_CODE_TARGET_ID = "minimax-code-cli" as const;
 
 const DISPLAY_NAME = "MiniMax Code";
-const NATIVE_DIR = join(homedir(), ".minimax-code");
+const NATIVE_DIR = join(homedir(), ".minimax");
+const SHIKO_PROFILE = "shiko-profile";
+const PROFILE_ENV = "MINIMAX_DATA_DIR";
 const BINARIES = ["mcode"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 const ACP_ARGS = ["acp"];
@@ -47,11 +53,11 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   mcp: true,
   skills: false,
   modelOverride: true,
-  isolatedProfile: false,
+  isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: [],
+  supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
 });
 
 export function parseMiniMaxCodeVersion(output: string): string | null {
@@ -81,6 +87,67 @@ function selectMiniMaxModel(target: string, option?: MiniMaxConfigOption): strin
     ?? variants.find(({ value }) => value.endsWith(":u"))?.value ?? variants[0].value;
 }
 
+const GATEWAY_PROVIDER = "shiko";
+const gatewayApi: Record<GatewayProtocol, string> = {
+  "openai-chat": "openai-completions", "openai-responses": "openai-responses", "anthropic-messages": "anthropic-messages",
+};
+
+async function secureConfig(config: string) {
+  const info = await lstat(config).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+  if (!info) return;
+  if (!info.isFile() || info.nlink !== 1 || (process.getuid && info.uid !== process.getuid()))
+    throw failedPrecondition("MiniMax gateway config must be an owned local file.");
+  const file = await open(config, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const opened = await file.stat();
+    if (opened.dev !== info.dev || opened.ino !== info.ino) throw failedPrecondition("MiniMax gateway config changed.");
+    await file.chmod(0o600);
+  } finally {
+    await file.close();
+  }
+}
+
+async function configureGateway(dir: string, endpoint: NonNullable<HarnessSessionOptions["modelEndpoint"]>, model: string) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const info = await lstat(dir);
+  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()) || (info.mode & 0o077))
+    throw failedPrecondition("MiniMax gateway requires a private profile directory (0700).");
+  const config = join(dir, "config.yaml");
+  await secureConfig(config);
+  const protocol = endpoint.protocol ?? "openai-chat";
+  const base = endpoint.baseUrl.replace(/\/+$/, "");
+  const baseURL = protocol === "anthropic-messages" ? base.replace(/\/v1$/, "") : base.replace(/(?:\/v1)?$/, "/v1");
+  const target = `custom_provider:${GATEWAY_PROVIDER}/${model}`;
+  // JSON is valid YAML. Seed the native provider before mcode starts so the credential is never in argv.
+  await writeJsonAtomic(config, {
+    defaultModel: target,
+    dataContribution: { enabled: false },
+    custom_provider: {
+      [GATEWAY_PROVIDER]: {
+        name: "Shiko Gateway", kind: "custom", enabled: true, api: gatewayApi[protocol],
+        options: { baseURL, authMode: "api-key", apiKey: endpoint.apiKey },
+        models: { [model]: { name: model, reasoning: true } },
+      },
+    },
+  }, { mode: 0o600 });
+}
+
+function nativeProfileDir() {
+  return resolve(process.env[PROFILE_ENV]?.trim() || NATIVE_DIR);
+}
+
+function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?: boolean) {
+  const home = environment?.env?.HOME ?? environment?.homeDir ?? homedir();
+  const nativeDir = nativeProfileDir();
+  let profileDir = resolve(environment?.env?.[PROFILE_ENV] || environment?.configDir || environment?.dataDir ||
+    (home === homedir() ? nativeDir : join(home, ".minimax")));
+  if (gateway && basename(profileDir) !== SHIKO_PROFILE) profileDir = join(profileDir, SHIKO_PROFILE);
+  return buildIsolatedEnv(process.env, {
+    ...environment?.env, HOME: home, [PROFILE_ENV]: profileDir,
+    TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
+  });
+}
+
 export class MiniMaxCodeAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = MINIMAX_CODE_TARGET_ID;
@@ -89,8 +156,11 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
   readonly capabilities = CAPABILITIES;
   readonly loginSharing = "relogin" as const;
 
-  async resolveLocation() {
-    return { nativeDir: NATIVE_DIR, environment: { homeDir: homedir(), env: { HOME: homedir() } } };
+  async resolveLocation({ harnessDir, identityProfileDir, isolatedConfig }: HarnessLocationOptions) {
+    const nativeDir = nativeProfileDir();
+    const base = identityProfileDir ?? harnessDir ?? nativeDir;
+    const configDir = isolatedConfig ? join(base, SHIKO_PROFILE) : base;
+    return { nativeDir, environment: { homeDir: homedir(), configDir, env: { HOME: homedir(), [PROFILE_ENV]: configDir } } };
   }
 
   async shareLogin(): Promise<void> {}
@@ -114,12 +184,12 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       return { ...base, version: null, available: false,
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
     }
-    return { ...base, version, available: isSupportedMiniMaxCodeVersion(version),
+    return { ...base, configDir: nativeProfileDir(), version, available: isSupportedMiniMaxCodeVersion(version),
       ...(!isSupportedMiniMaxCodeVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
   }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
-    const env = buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
+    const env = profileEnv(environment);
     const result = await runProcess(resolve(entryPath), ["provider", "list", "--json"], { cwd: env.HOME, env, timeoutMs });
     if (result.code !== 0 || result.timedOut) throw unavailable("MiniMax Code could not list models.");
     let providers: Array<{ providerId?: unknown; enabled?: unknown;
@@ -145,13 +215,23 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const args = [...ACP_ARGS];
-    const env = buildIsolatedEnv(process.env, { HOME: options.environment?.homeDir ?? homedir(), ...options.environment?.env });
+    const endpoint = options.modelEndpoint;
+    const env = profileEnv(options.environment, Boolean(endpoint));
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
+      if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
+      await configureGateway(env[PROFILE_ENV], endpoint, model);
+    }
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+    const config = join(plan.env[PROFILE_ENV], "config.yaml");
+    const connection = await connectAcpStdio(plan, {
+      label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000,
+      ...(options.modelEndpoint && { onStop: () => secureConfig(config) }),
+    });
     const { peer, agentCapabilities } = connection;
     const commands = captureAcpCommands(peer);
     try {
@@ -193,7 +273,8 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       const nativeSessionId = requestedId ?? attached?.sessionId;
       if (!attached || !nativeSessionId) throw unavailable("MiniMax Code did not return an ACP session ID.");
 
-      const model = options.model?.trim();
+      if (options.modelEndpoint) await secureConfig(config);
+      const model = options.modelEndpoint ? undefined : options.model?.trim();
       let configOptions = attached.configOptions ?? [];
       const findOption = (configId: string) => configOptions.find(option => option.id === configId);
       const setOption = async (configId: string, value: string) => {
@@ -209,12 +290,13 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       if (effort && effort !== "default") await setOption("thinkingEffort", effort);
       return new AcpStdioSession({
         label: this.displayName, targetId: this.targetId, connection, nativeSessionId, configOptions,
+        usingGateway: Boolean(options.modelEndpoint),
         initialTranscript: replay.finish(), initialUsage, initialCommands: commands.read(nativeSessionId, attached),
         approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configured),
       });
     } catch (error) {
       await connection.stop();
-      throw classifyAcpError(error, { label: this.displayName, usingGateway: false });
+      throw classifyAcpError(error, { label: this.displayName, usingGateway: Boolean(options.modelEndpoint) });
     } finally {
       commands.dispose();
     }

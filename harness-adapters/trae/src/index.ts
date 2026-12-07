@@ -20,14 +20,14 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir } from "@vortex-of-ai/ai-tide-core";
 import {
   adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
-import { nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
+import { TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
 
 export { TRAE_TARGET_ID };
 
@@ -40,8 +40,8 @@ const TRAE_WIRE_APIS: Record<GatewayProtocol, string> = {
 };
 
 const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
-  detect: true,
-  launch: true,
+  detect: false,
+  launch: false,
   resume: true,
   interrupt: true,
   history: true,
@@ -52,7 +52,7 @@ const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   identityLogin: false,
   subscriptionOAuth: false,
   steer: true,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: [],
 });
 
 export function parseTraeVersion(output: string): string | null {
@@ -117,54 +117,12 @@ export class TraeAdapter implements HarnessAdapter {
   loginStatus = traeLoginStatus;
 
   async discover(): Promise<HarnessInstallation[]> {
-    const executables = await findPathExecutables(["traecli", "trae-cli"], {
-      extraDirs: traeExtraDirs(),
-    });
-    return Promise.all(executables.map((entryPath) => this.probe(entryPath)));
+    return [];
   }
 
   async probe(entryPath: string): Promise<HarnessInstallation> {
-    const target = resolve(entryPath);
-    const base = { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: target };
-    if (!(await isExecutableFile(target))) {
-      return { ...base, version: null, available: false, reason: "ENTRY_NOT_EXECUTABLE" };
-    }
-    const result = await runProcess(target, ["--version"], { timeoutMs: 4_000 });
-    const version = result.code === 0 ? parseTraeVersion(`${result.stdout}\n${result.stderr}`) : null;
-    if (!version) {
-      return {
-        ...base,
-        version: null,
-        available: false,
-        reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
-      };
-    }
-    if (!isSupportedTraeVersion(version)) {
-      return {
-        ...base,
-        version,
-        available: false,
-        reason: "Supported CLI versions: " + this.cliVersionRange,
-      };
-    }
-    const help = await runProcess(target, ["acp", "serve", "--help"], { timeoutMs: 5_000 });
-    const helpText = `${help.stdout}\n${help.stderr}`;
-    if (help.code !== 0 || !isSupportedTraeHelp(helpText)) {
-      return {
-        ...base,
-        version,
-        available: false,
-        reason: help.timedOut
-          ? "HELP_PROBE_TIMEOUT"
-          : "Executable is not a supported Trae CLI with `acp serve` support.",
-      };
-    }
-    return {
-      ...base,
-      version,
-      available: true,
-      configDir: nativeTraeHome(),
-    };
+    return { targetId: this.targetId, displayName: this.displayName, kind: this.kind, entryPath: resolve(entryPath),
+      version: null, available: false, reason: "TRAE_INTERNATIONAL_DISTRIBUTION_UNVERIFIED" };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {

@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -63,6 +63,35 @@ test("MiniMax Code lists enabled provider models from its CLI snapshot", async t
   assert.deepEqual(await createMiniMaxCodeAdapter().listModels({ entryPath, environment: { homeDir } }), {
     source: "cli", models: [{ id: "byok/fixture", providerId: "byok", label: "Fixture" }],
   });
+});
+
+test("MiniMax gateway generates three wire configs in its private profile", async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), "mcode-gateway-")), adapter = createMiniMaxCodeAdapter();
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const environment = { homeDir, configDir: join(homeDir, "member") };
+  const origin = "http://127.0.0.1:18321/g/fixture", apiKey = "ephemeral-fixture";
+  const launch = (protocol: "openai-chat" | "openai-responses" | "anthropic-messages") => adapter.prepareLaunch({
+    entryPath: process.execPath, cwd: homeDir, action: "new", environment,
+    modelEndpoint: { protocol, baseUrl: origin + "/v1/", defaultModelId: "fixture", apiKey },
+  });
+  let dir = "";
+  for (const [protocol, api, suffix] of [
+    ["openai-chat", "openai-completions", "/v1"], ["openai-responses", "openai-responses", "/v1"],
+    ["anthropic-messages", "anthropic-messages", ""],
+  ] as const) {
+    const plan = await launch(protocol);
+    dir = plan.env.MINIMAX_DATA_DIR;
+    const file = join(dir, "config.yaml"), config = JSON.parse(await readFile(file, "utf8"));
+    assert.equal(config.defaultModel, "custom_provider:shiko/fixture");
+    assert.equal(config.custom_provider.shiko.api, api);
+    assert.deepEqual(config.custom_provider.shiko.options, { baseURL: origin + suffix, authMode: "api-key", apiKey });
+    assert.equal(JSON.stringify(plan).includes(apiKey), false);
+    if (process.platform !== "win32") assert.equal((await lstat(file)).mode & 0o777, 0o600);
+  }
+  if (process.platform !== "win32") {
+    await chmod(dir, 0o755);
+    await assert.rejects(launch("openai-chat"), { code: "FAILED_PRECONDITION" });
+  }
 });
 
 test("minimax-code parses its version and rejects another CLI", () => {

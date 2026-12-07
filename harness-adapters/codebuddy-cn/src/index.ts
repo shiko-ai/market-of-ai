@@ -46,6 +46,7 @@ const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabil
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
+  externalKeyConfig: "codebuddy-models-json",
   supportedModelProtocols: [],
 });
 

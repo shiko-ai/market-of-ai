@@ -44,7 +44,7 @@
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
       "modelOverride": true,
       "reasoningEfforts": [
         "low",
@@ -53,11 +53,12 @@
         "xhigh",
         "max"
       ],
-      "isolatedProfile": false,
+      "isolatedProfile": true,
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "externalKeyConfig": "manual-in-app"
     },
     "cliVersionRange": ">=0.1.0",
     "loginSharing": "relogin"

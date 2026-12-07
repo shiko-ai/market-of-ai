@@ -5,12 +5,12 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
-  failedPrecondition,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessLocationOptions,
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
@@ -22,7 +22,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -45,9 +45,9 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
-  isolatedProfile: false,
+  isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
@@ -62,7 +62,16 @@ function asString(value: unknown): string | null {
 }
 
 function agyEnv(environment?: HarnessListModelsOptions["environment"]) {
-  return buildIsolatedEnv(process.env, { HOME: environment?.homeDir ?? homedir(), ...environment?.env });
+  const configDir = environment?.configDir ?? environment?.dataDir;
+  const home = environment?.homeDir ?? environment?.env?.HOME ?? configDir ?? homedir();
+  return buildIsolatedEnv(process.env, { ...environment?.env, HOME: home });
+}
+
+function agyProfileArgs(environment?: HarnessListModelsOptions["environment"]) {
+  const geminiDir = environment?.configDir ?? (environment?.homeDir && environment.homeDir !== homedir()
+    ? join(environment.homeDir, ".gemini") : undefined);
+  const appDataDir = environment?.dataDir ?? (geminiDir ? join(geminiDir, "antigravity-cli") : undefined);
+  return [...(geminiDir ? ["--gemini-dir", geminiDir] : []), ...(appDataDir ? ["--app-data-dir", appDataDir] : [])];
 }
 
 export function parseAntigravityCliVersion(output: string): string | null {
@@ -107,38 +116,6 @@ export function splitAntigravityModelEffort(model: string): { model: string; eff
   return { model };
 }
 
-function configOptionValue(response: unknown, id: string): string | undefined {
-  const options = asRecord(response)?.configOptions;
-  if (!Array.isArray(options)) return undefined;
-  const option = options.map(asRecord).find((row) => row?.id === id);
-  return asString(option?.currentValue) ?? undefined;
-}
-
-async function applyModelOption(
-  connection: Awaited<ReturnType<typeof connectAcpStdio>>,
-  sessionId: string,
-  selected: string,
-): Promise<{ model: string; effort?: string }> {
-  const split = splitAntigravityModelEffort(selected);
-  const attempts = split.model === selected ? [selected] : [selected, split.model];
-  let lastError: unknown;
-  for (const [index, value] of attempts.entries()) {
-    try {
-      const response = await connection.peer.call("session/set_config_option", {
-        sessionId, configId: "model", value,
-      });
-      const applied = configOptionValue(response, "model");
-      if (applied !== value) {
-        throw failedPrecondition(`agy ACP did not confirm model "${value}".`);
-      }
-      return { model: value, ...(index > 0 && split.effort ? { effort: split.effort } : {}) };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError instanceof Error ? lastError : failedPrecondition(`agy ACP does not accept model "${selected}".`);
-}
-
 export class AntigravityCliAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = ANTIGRAVITY_CLI_TARGET_ID;
@@ -147,8 +124,9 @@ export class AntigravityCliAdapter implements HarnessAdapter {
   readonly capabilities = CAPABILITIES;
   readonly loginSharing = "relogin" as const;
 
-  async resolveLocation() {
-    return { nativeDir: NATIVE_DIR, environment: { homeDir: homedir(), env: { HOME: homedir() } } };
+  async resolveLocation({ harnessDir, identityProfileDir }: HarnessLocationOptions) {
+    const homeDir = identityProfileDir ?? harnessDir ?? homedir();
+    return { nativeDir: NATIVE_DIR, environment: { homeDir, env: { HOME: homeDir } } };
   }
 
   async shareLogin(): Promise<void> {}
@@ -195,15 +173,20 @@ export class AntigravityCliAdapter implements HarnessAdapter {
       options.environment?.dataDir, options.environment?.tempDir])) {
       if (dir) await ensureDir(dir);
     }
-    const args = [...ACP_ARGS];
+    const args = [...ACP_ARGS, ...agyProfileArgs(options.environment)];
     const env = agyEnv(options.environment);
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+    const cleanup = await mountHarnessSkills(join(plan.env.HOME, ".agents", "skills"), options.skills);
+    const connection = await connectAcpStdio(plan, {
+      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
     try {
+      const selection = options.model ? splitAntigravityModelEffort(options.model) : undefined;
+      const effort = options.reasoningEffort && options.reasoningEffort !== "default"
+        ? options.reasoningEffort : selection?.effort;
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       const session = await openAcpSession(connection, {
         label: this.displayName,
@@ -216,34 +199,12 @@ export class AntigravityCliAdapter implements HarnessAdapter {
         mcpExtraDirs: commonCliExtraDirs(),
         systemPrompt: options.systemPrompt,
         extraDirs: options.extraDirs,
+        model: selection && { model: selection.model },
+        reasoningEffort: effort,
+        reasoningEffortConfigId: "thought_level",
         usingGateway: false,
         approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
-      });
-      // 共享 ACP 客户端只按基础 ID 匹配 model，且只认 reasoning_effort；
-      // agy 的档位键是 thought_level，公开目录还可能返回带档位后缀的组合 ID。
-      const sessionId = session.nativeSessionId;
-      if (sessionId) {
-        let effort = options.reasoningEffort && options.reasoningEffort !== "default" ? options.reasoningEffort : undefined;
-        let appliedModel: string | undefined;
-        if (options.model) {
-          const applied = await applyModelOption(connection, sessionId, options.model);
-          appliedModel = applied.model;
-          effort ??= applied.effort;
-        }
-        if (effort) {
-          const response = await connection.peer.call("session/set_config_option", {
-            sessionId, configId: "thought_level", value: effort,
-          });
-          const appliedEffort = configOptionValue(response, "thought_level");
-          if (appliedEffort !== effort) {
-            throw failedPrecondition(`agy ACP did not confirm thought level "${effort}".`);
-          }
-          const modelAfter = configOptionValue(response, "model");
-          if (appliedModel && modelAfter !== appliedModel) {
-            throw failedPrecondition(`agy ACP did not confirm model "${appliedModel}" after applying the thought level.`);
-          }
-        }
-      }
+      }).catch(async error => { await cleanup(); throw error; });
       return session;
     } catch (error) {
       await connection.stop();
