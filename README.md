@@ -29,9 +29,22 @@ pnpm run test:catalog
 # 重建 manifest.json 与 owners.json
 pnpm run build:manifest
 
+# 扫描 / 生成 / 校验公开分发映射 release-assets.json
+pnpm run release:assets
+pnpm run release:publish   # 仅为缺失回执的多文件 Skill 创建不可变 GitHub Release 并更新 release-assets.json
+pnpm run release:verify
+
 # 构建、边界检查并验证全部可执行插件
 pnpm install --frozen-lockfile && pnpm verify
 ```
+
+## 公开分发与发布流程（Release Assets）
+
+公开站点（`docker-compose.public.yml`）通过 `MARKET_PUBLIC_CATALOG_BASE_URL` 与 `MARKET_PUBLIC_DELIVERY_SOURCE` 读取同一次已审快照中的 `manifest.json`、`taxonomy.json` 与 `release-assets.json`。
+
+- **声明式资源、评测题库、单文件 Skill**：合并至 `main` 后，先由 [build-manifest.yml](.github/workflows/build-manifest.yml) 重建 `manifest.json` / `owners.json`，再由 [market-release.yml](.github/workflows/market-release.yml) 自动复用已有回执重建并校验 `release-assets.json`，快进 `catalog-live` 指针并触发服务端同步。
+- **多文件 Skill（`skill_zip`）**：须在开启 Immutable Releases 的 `shiko-ai/market-of-ai` 上发布不可变 GitHub Release（Tag：`agora-asset-<id>-v<version>-<commit12>`），将回执写入 `release-receipts.json` 后重建 `release-assets.json`；`market-release.yml`（或本地 `pnpm run release:publish`）会自动完成打包、草稿上传、不可变发布、回执登记与全量 `--verify`。
+- **官方可执行插件（`plugins/`）**：随桌面端（`vortex-of-ai`）发版内置分发，不占用市场 `release-assets.json`；社区可执行插件当前走受控审阅流程，合并后不会自动进入公开直链下载。
 
 ## 许可、投稿与下架
 

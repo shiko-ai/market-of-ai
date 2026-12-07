@@ -5,6 +5,8 @@
 /scripts/ @shiko-ai/maintainers
 /.github/ @shiko-ai/maintainers
 /owners.json @shiko-ai/maintainers
+/release-assets.json @shiko-ai/maintainers
+/release-receipts.json @shiko-ai/maintainers
 /taxonomy.json @shiko-ai/maintainers
 /package.json @shiko-ai/maintainers
 /pnpm-workspace.yaml @shiko-ai/maintainers

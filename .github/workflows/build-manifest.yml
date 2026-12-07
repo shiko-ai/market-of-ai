@@ -8,7 +8,10 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "vortex.ref"
+      - "release-assets.json"
+      - "release-receipts.json"
       - ".github/workflows/verify.yml"
+      - ".github/workflows/market-release.yml"
   workflow_dispatch:
 
 permissions:

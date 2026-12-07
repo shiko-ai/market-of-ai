@@ -1,0 +1,106 @@
+name: Publish Market Release Assets & Sync
+
+on:
+  workflow_run:
+    workflows: ["Build Market Manifest & Notify Downstream"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Audit and report missing skill_zip releases without publishing or pushing"
+        type: boolean
+        default: false
+      publish_missing:
+        description: "Publish immutable GitHub Releases for any unreceipted multi-file skill_zip"
+        type: boolean
+        default: true
+      advance_catalog_live:
+        description: "Fast-forward refs/heads/catalog-live to the verified commit"
+        type: boolean
+        default: true
+      verify_origin:
+        description: "Optional platform origin for post-sync readback check (e.g. https://hikoohq.com)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-market-release
+  cancel-in-progress: false
+
+jobs:
+  release-assets:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (full history for per-item commit_sha)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build, publish missing immutable Skill ZIPs, and verify release-assets.json
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUBLISH_MISSING: ${{ inputs.publish_missing }}
+        run: |
+          set -euo pipefail
+          ARGS=(scripts/market-release.mjs --repo-slug "$GITHUB_REPOSITORY")
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            ARGS+=(--dry-run)
+          elif [ "${PUBLISH_MISSING:-true}" = "true" ]; then
+            ARGS+=(--publish-missing)
+          fi
+          node "${ARGS[@]}"
+
+      - name: Commit updated release-assets.json & release-receipts.json
+        if: inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          git config user.name "agora-bot"
+          git config user.email "agora-bot@users.noreply.github.com"
+          git add release-assets.json release-receipts.json
+          if git diff --cached --quiet; then
+            echo "No changes to release-assets.json or release-receipts.json."
+          else
+            git commit -m "chore(market): publish verified release-assets.json [skip ci]"
+            git push origin HEAD:refs/heads/main
+          fi
+
+      - name: Advance catalog-live pointer to verified release commit
+        if: inputs.dry_run != true && (github.event_name == 'workflow_run' || inputs.advance_catalog_live == true)
+        run: |
+          set -euo pipefail
+          git push origin HEAD:refs/heads/catalog-live
+
+      - name: Notify downstream sync webhook and verify public readback
+        if: inputs.dry_run != true
+        env:
+          WEBHOOK_URL: ${{ secrets.BACKEND_SYNC_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.BACKEND_SYNC_WEBHOOK_SECRET }}
+          VERIFY_ORIGIN: ${{ inputs.verify_origin || vars.MARKET_VERIFY_ORIGIN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK_URL" ] && [ -z "$WEBHOOK_SECRET" ] && [ -z "$VERIFY_ORIGIN" ]; then
+            echo "No downstream sync webhook or verify origin configured; skipping."
+            exit 0
+          fi
+          ARGS=(scripts/market-release.mjs --repo-slug "$GITHUB_REPOSITORY")
+          if [ -n "$WEBHOOK_URL" ] || [ -n "$WEBHOOK_SECRET" ]; then
+            test -n "$WEBHOOK_URL" && test -n "$WEBHOOK_SECRET"
+            ARGS+=(--notify-sync --webhook-url "$WEBHOOK_URL" --webhook-secret "$WEBHOOK_SECRET")
+          fi
+          if [ -n "$VERIFY_ORIGIN" ]; then
+            ARGS+=(--verify-origin "$VERIFY_ORIGIN")
+          fi
+          node "${ARGS[@]}"

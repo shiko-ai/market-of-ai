@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "repo": "shiko-ai/market-of-ai",
+  "receipts": [
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "skills/first-batch-notes",
+      "version": "1.0.0",
+      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+      "release_id": 472126592,
+      "release_tag": "agora-asset-skills-first-batch-notes-v1.0.0-59c1361e6ed0",
+      "release_immutable": true,
+      "asset_id": 845031973,
+      "asset_name": "first-batch-notes-1.0.0.zip",
+      "size": 481,
+      "sha256": "5fb0bdf97a4eff8079d402168cfdb65c09c648df59c3dd5b7df19c924aa4990c",
+      "api_url": "https://api.github.com/repos/shiko-ai/market-of-ai/releases/assets/845031973",
+      "download_url": "https://github.com/shiko-ai/market-of-ai/releases/download/agora-asset-skills-first-batch-notes-v1.0.0-59c1361e6ed0/first-batch-notes-1.0.0.zip"
+    }
+  ]
+}

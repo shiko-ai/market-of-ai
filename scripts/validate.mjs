@@ -32,7 +32,7 @@ export const CATEGORY_MAP = {
   mcps: { type: "mcp", group: "gear", executable: true },
 };
 
-const GENERATED_ROOT_FILES = new Set(["manifest.json", "owners.json"]);
+const GENERATED_ROOT_FILES = new Set(["manifest.json", "owners.json", "release-assets.json"]);
 const TEMPLATE_ENTRIES = { identity_template: "identity", group_template: "group", secretary_template: "secretary", provider_preset: "preset" };
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -424,7 +424,7 @@ function checkPrGovernance(parsed, items, released, activeItems) {
     return;
   }
 
-  const protectedChange = (f) => f.startsWith(".github/") || f.startsWith("scripts/") || f.startsWith("labs/") || f.startsWith("plugins/");
+  const protectedChange = (f) => f.startsWith(".github/") || f.startsWith("scripts/") || f.startsWith("labs/") || f.startsWith("plugins/") || f === "release-receipts.json";
   const isSubmission = (f) => Object.hasOwn(CATEGORY_MAP, f.split("/")[0]) || f === "rollbacks.json" ||
     f.startsWith("publishers/") || f === "revocations.json" || f === "revocations.json.sig";
   if (changed.some(protectedChange) && changed.some(isSubmission)) {
@@ -615,7 +615,7 @@ if (opts.prFiles) {
       if (item.isSymbolicLink()) fail(`${cat}/${item.name} 必须是普通资源目录`);
     }
   }
-  for (const name of ["taxonomy.json", "manifest.json", "owners.json", "rollbacks.json"]) {
+  for (const name of ["taxonomy.json", "manifest.json", "owners.json", "rollbacks.json", "release-assets.json", "release-receipts.json"]) {
     if (fs.lstatSync(path.join(ROOT, name), { throwIfNoEntry: false })?.isSymbolicLink()) {
       fail(`${name} 必须是普通文件`);
     }
