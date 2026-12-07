@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "bigmodel",
   "name": "智谱 · BigModel",
-  "description": "智谱 BigModel OpenAI 兼容接口预设。",
+  "description": "智谱 · BigModel 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,12 +13,41 @@
     "BigModel"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://open.bigmodel.cn/api/paas/v4",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://open.bigmodel.cn/api/paas/v4",
+    "anthropic-messages": "https://open.bigmodel.cn/api/anthropic"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "cn",
+      "label": "国内智谱 (.cn)",
+      "upstreamUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://open.bigmodel.cn/api/paas/v4",
+        "anthropic-messages": "https://open.bigmodel.cn/api/anthropic"
+      }
+    },
+    {
+      "id": "global",
+      "label": "国际 Z.ai",
+      "upstreamUrl": "https://api.z.ai/api/paas/v4",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.z.ai/api/paas/v4",
+        "anthropic-messages": "https://api.z.ai/api/anthropic"
+      }
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://open.bigmodel.cn/finance-center",
   "capabilities": {
-    "listModels": false,
+    "listModels": true,
     "queryQuota": false,
     "classifyError": true
   },
@@ -26,7 +55,8 @@
     "categoryId": "bigmodel",
     "label": "智谱 BigModel",
     "domains": [
-      "open.bigmodel.cn"
+      "open.bigmodel.cn",
+      "api.z.ai"
     ]
   },
   "adapter": "bigmodel"

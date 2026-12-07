@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "fireworks",
   "name": "Fireworks AI",
-  "description": "Fireworks AI OpenAI 兼容接口预设。",
+  "description": "Fireworks AI 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -12,10 +12,21 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.fireworks.ai/inference/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.fireworks.ai/inference/v1",
+    "openai-responses": "https://api.fireworks.ai/inference/v1",
+    "anthropic-messages": "https://api.fireworks.ai/inference"
+  },
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://fireworks.ai/account/billing",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -25,8 +36,9 @@
     "categoryId": "fireworks",
     "label": "Fireworks AI",
     "domains": [
-      "api.fireworks.ai"
+      "api.fireworks.ai",
+      "fireworks.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "fireworks"
 }

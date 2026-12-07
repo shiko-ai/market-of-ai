@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "vllm",
-  "name": "vLLM（自托管）",
-  "description": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
+  "name": "vLLM（本地）",
+  "description": "vLLM（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "工程"
@@ -13,10 +13,13 @@
     "离线"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "http://127.0.0.1:8000/v1",
   "defaultAuthMode": "none",
+  "quotaMode": "manual-only",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -24,12 +27,12 @@
   },
   "egress": {
     "categoryId": "vllm",
-    "label": "vLLM（自托管）",
+    "label": "vLLM（本地）",
     "domains": [
       "127.0.0.1",
       "localhost"
     ],
     "defaultRoute": "direct"
   },
-  "adapter": "generic-openai"
+  "adapter": "vllm"
 }

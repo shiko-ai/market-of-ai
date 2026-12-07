@@ -196,6 +196,41 @@ function mcp(doc, slug) {
   }
 }
 
+const quotaModes = new Set(["balance-api", "rate-limit-headers", "manual-only"]);
+const adapterIdRe = /^[a-z0-9][a-z0-9._/-]{0,127}$/;
+const headerTokenRe = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function checkProtocolUrls(value, label, strictPublic = false) {
+  if (value === undefined) return;
+  check(record(value), `${label} 必须是对象`);
+  for (const [proto, url] of Object.entries(value)) {
+    check(protocols.has(proto), `${label}.${proto} 不是受支持的协议`);
+    check(strictPublic ? publicPresetUrl(url) : httpUrl(url), `${label}.${proto} 必须是无凭据、查询或片段的公开 HTTP(S) 地址`);
+  }
+}
+
+function checkRegionalEndpoints(value, strictPublic = false) {
+  if (value === undefined) return;
+  check(Array.isArray(value) && value.length > 0 && value.length <= 12, "preset.regionalEndpoints 必须为 1-12 项数组");
+  const seen = new Set();
+  for (const item of value) {
+    check(record(item) && nonEmpty(item.id) && nonEmpty(item.label) && !seen.has(item.id),
+      "preset.regionalEndpoints 各项需要唯一 id 和 label");
+    seen.add(item.id);
+    check(strictPublic ? publicPresetUrl(item.upstreamUrl) : httpUrl(item.upstreamUrl),
+      "preset.regionalEndpoints[].upstreamUrl 必须是无凭据、查询或片段的公开 HTTP(S) 地址");
+    checkProtocolUrls(item.protocolUpstreamUrls, "preset.regionalEndpoints[].protocolUpstreamUrls", strictPublic);
+  }
+}
+
+function checkPresetEgress(value) {
+  if (value === undefined) return;
+  check(record(value) && nonEmpty(value.categoryId) && nonEmpty(value.label)
+    && Array.isArray(value.domains) && value.domains.every(d => nonEmpty(d))
+    && (value.defaultRoute === undefined || value.defaultRoute === "direct" || value.defaultRoute === "system"),
+  "preset.egress 结构无效");
+}
+
 function preset(doc) {
   if (doc.tiers === undefined) {
     const { supportedProtocols, defaultUpstreamUrl, defaultAuthMode, capabilities } = doc;
@@ -205,6 +240,20 @@ function preset(doc) {
       && ["api-key", "none", "subscription"].includes(defaultAuthMode)
       && record(capabilities) && Object.values(capabilities).every(v => typeof v === "boolean"),
     "preset 需要有效的供应商协议、认证方式和能力");
+    checkProtocolUrls(doc.protocolUpstreamUrls, "preset.protocolUpstreamUrls");
+    checkRegionalEndpoints(doc.regionalEndpoints);
+    if (doc.quotaMode !== undefined) check(quotaModes.has(doc.quotaMode), "preset.quotaMode 无效");
+    if (doc.consoleUrl !== undefined) {
+      check(httpUrl(doc.consoleUrl) && doc.consoleUrl.startsWith("https://"), "preset.consoleUrl 必须是 HTTPS 地址");
+    }
+    if (doc.adapter !== undefined) check(typeof doc.adapter === "string" && adapterIdRe.test(doc.adapter), "preset.adapter 无效");
+    if (doc.defaultAuthHeader !== undefined) {
+      check(typeof doc.defaultAuthHeader === "string" && headerTokenRe.test(doc.defaultAuthHeader), "preset.defaultAuthHeader 无效");
+    }
+    if (doc.defaultAuthPrefix !== undefined) {
+      check(typeof doc.defaultAuthPrefix === "string" && !/[\x00\r\n]/.test(doc.defaultAuthPrefix), "preset.defaultAuthPrefix 无效");
+    }
+    checkPresetEgress(doc.egress);
     return;
   }
   check(Array.isArray(doc.tiers) && doc.tiers.length > 0, "preset.tiers 必须为非空数组");
@@ -287,7 +336,11 @@ const templateFields = {
   identity: ["harness", "systemPrompt"],
   group: ["updatedAt", "leadMemberId", "rules", "members"],
   secretary: ["identity", "bio", "soul", "memory"],
-  preset: ["supportedProtocols", "defaultUpstreamUrl", "defaultAuthMode", "capabilities"],
+  preset: [
+    "supportedProtocols", "defaultUpstreamUrl", "protocolUpstreamUrls", "regionalEndpoints",
+    "defaultAuthMode", "defaultAuthHeader", "defaultAuthPrefix", "defaultHeaders",
+    "quotaMode", "consoleUrl", "capabilities", "egress", "adapter",
+  ],
 };
 const providerCapabilities = ["listModels", "queryQuota", "classifyError"];
 
@@ -345,6 +398,16 @@ function publicTemplate(entry, doc, priorDoc) {
     }
     if (doc.defaultUpstreamUrl !== undefined && !legacyPreserved(doc, priorDoc, "defaultUpstreamUrl")) {
       check(publicPresetUrl(doc.defaultUpstreamUrl), "preset.defaultUpstreamUrl 必须是无凭据、查询或片段的公开 HTTP(S) 地址");
+    }
+    if (doc.protocolUpstreamUrls !== undefined && !legacyPreserved(doc, priorDoc, "protocolUpstreamUrls")) {
+      checkProtocolUrls(doc.protocolUpstreamUrls, "preset.protocolUpstreamUrls", true);
+    }
+    if (doc.regionalEndpoints !== undefined && !legacyPreserved(doc, priorDoc, "regionalEndpoints")) {
+      checkRegionalEndpoints(doc.regionalEndpoints, true);
+    }
+    if (doc.consoleUrl !== undefined && !legacyPreserved(doc, priorDoc, "consoleUrl")) {
+      check(publicPresetUrl(doc.consoleUrl) && doc.consoleUrl.startsWith("https://"),
+        "preset.consoleUrl 必须是无凭据、查询或片段的公开 HTTPS 地址");
     }
   }
 }

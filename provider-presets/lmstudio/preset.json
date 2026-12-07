@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "lmstudio",
   "name": "LM Studio（本地）",
-  "description": "本机 LM Studio OpenAI 兼容服务，默认 http://127.0.0.1:1234/v1。",
+  "description": "LM Studio（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "工程"
@@ -13,10 +13,13 @@
     "离线"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "http://127.0.0.1:1234/v1",
   "defaultAuthMode": "none",
+  "quotaMode": "manual-only",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -31,5 +34,5 @@
     ],
     "defaultRoute": "direct"
   },
-  "adapter": "generic-openai"
+  "adapter": "lmstudio"
 }

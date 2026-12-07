@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "hunyuan",
-  "name": "腾讯混元",
-  "description": "腾讯混元 OpenAI 兼容接口预设。",
+  "name": "腾讯混元 · Hunyuan",
+  "description": "腾讯混元 · Hunyuan 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 4 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,21 +13,51 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.hunyuan.cloud.tencent.com/v1",
+  "regionalEndpoints": [
+    {
+      "id": "classic",
+      "label": "混元直连",
+      "upstreamUrl": "https://api.hunyuan.cloud.tencent.com/v1"
+    },
+    {
+      "id": "tokenhub-cn",
+      "label": "TokenHub 国内",
+      "upstreamUrl": "https://tokenhub.tencentmaas.com/v1"
+    },
+    {
+      "id": "tokenhub-sg",
+      "label": "TokenHub 新加坡",
+      "upstreamUrl": "https://tokenhub-intl.tencentmaas.com/v1"
+    },
+    {
+      "id": "tokenhub-us",
+      "label": "TokenHub 美区",
+      "upstreamUrl": "https://tokenhub-us.tencentcloudmaas.tech/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://console.cloud.tencent.com/hunyuan",
   "capabilities": {
-    "listModels": false,
+    "listModels": true,
     "queryQuota": false,
     "classifyError": true
   },
   "egress": {
     "categoryId": "hunyuan",
-    "label": "腾讯混元",
+    "label": "腾讯混元 · Hunyuan",
     "domains": [
-      "api.hunyuan.cloud.tencent.com"
+      "api.hunyuan.cloud.tencent.com",
+      "tokenhub.tencentmaas.com",
+      "tokenhub-intl.tencentmaas.com",
+      "tokenhub-us.tencentcloudmaas.tech"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "hunyuan"
 }

@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "together",
   "name": "Together AI",
-  "description": "Together AI OpenAI 兼容接口预设。",
+  "description": "Together AI 官方适配器预设，支持 OpenAI Chat 协议，内置 2 个官方区域端点，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -15,7 +15,23 @@
     "openai-chat"
   ],
   "defaultUpstreamUrl": "https://api.together.xyz/v1",
+  "regionalEndpoints": [
+    {
+      "id": "xyz",
+      "label": "主站 (.xyz)",
+      "upstreamUrl": "https://api.together.xyz/v1"
+    },
+    {
+      "id": "ai",
+      "label": "备用域 (.ai)",
+      "upstreamUrl": "https://api.together.ai/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://api.together.xyz/settings/billing",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -25,8 +41,9 @@
     "categoryId": "together",
     "label": "Together AI",
     "domains": [
-      "api.together.xyz"
+      "api.together.xyz",
+      "api.together.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "together"
 }

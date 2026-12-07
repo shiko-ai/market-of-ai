@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "qianfan",
-  "name": "百度千帆",
-  "description": "百度智能云千帆 OpenAI 兼容接口预设。",
+  "name": "百度千帆 · Qianfan",
+  "description": "百度千帆 · Qianfan 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,21 +13,33 @@
     "文心"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://qianfan.baidubce.com/v2",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://qianfan.baidubce.com/v2",
+    "openai-responses": "https://qianfan.baidubce.com/v2",
+    "anthropic-messages": "https://qianfan.baidubce.com/anthropic"
+  },
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://console.bce.baidu.com/qianfan",
   "capabilities": {
-    "listModels": false,
+    "listModels": true,
     "queryQuota": false,
     "classifyError": true
   },
   "egress": {
     "categoryId": "qianfan",
-    "label": "百度千帆",
+    "label": "百度千帆 · Qianfan",
     "domains": [
-      "qianfan.baidubce.com"
+      "qianfan.baidubce.com",
+      "console.bce.baidu.com"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "qianfan"
 }

@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "moonshot",
   "name": "Moonshot（Kimi）",
-  "description": "Moonshot / Kimi 官方 OpenAI 兼容接口预设，支持模型列表与账户余额查询。",
+  "description": "Moonshot（Kimi） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
   "categories": [
     "模型网关",
     "研发"
@@ -14,10 +14,43 @@
     "余额查询"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.moonshot.cn/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.moonshot.cn/v1",
+    "openai-responses": "https://api.moonshot.cn/v1",
+    "anthropic-messages": "https://api.moonshot.cn/anthropic"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "cn",
+      "label": "国内区 (.cn)",
+      "upstreamUrl": "https://api.moonshot.cn/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.moonshot.cn/v1",
+        "openai-responses": "https://api.moonshot.cn/v1",
+        "anthropic-messages": "https://api.moonshot.cn/anthropic"
+      }
+    },
+    {
+      "id": "global",
+      "label": "国际区 (.ai)",
+      "upstreamUrl": "https://api.moonshot.ai/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.moonshot.ai/v1",
+        "openai-responses": "https://api.moonshot.ai/v1",
+        "anthropic-messages": "https://api.moonshot.ai/anthropic"
+      }
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://platform.moonshot.cn/console/account",
   "capabilities": {
     "listModels": true,
     "queryQuota": true,
@@ -29,7 +62,8 @@
     "domains": [
       "api.moonshot.cn",
       "api.moonshot.ai",
-      "platform.moonshot.cn"
+      "platform.moonshot.cn",
+      "platform.moonshot.ai"
     ]
   },
   "adapter": "moonshot"

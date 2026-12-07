@@ -4,8 +4,8 @@
   "type": "provider_preset",
   "market_group": "infra",
   "name": "Perplexity",
-  "summary": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
-  "version": "1.0.0",
+  "summary": "Perplexity 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

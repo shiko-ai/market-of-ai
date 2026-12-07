@@ -4,8 +4,8 @@
   "type": "provider_preset",
   "market_group": "infra",
   "name": "Groq",
-  "summary": "Groq Cloud OpenAI 兼容接口预设，支持模型列表刷新。",
-  "version": "1.0.0",
+  "summary": "Groq 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支持自动拉取模型列表与响应头实时限流监测。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

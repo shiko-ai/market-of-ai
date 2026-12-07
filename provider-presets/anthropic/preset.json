@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "anthropic",
   "name": "Anthropic",
-  "description": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
+  "description": "Anthropic 官方适配器预设，支持 Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -19,9 +19,22 @@
   "defaultAuthMode": "api-key",
   "defaultAuthHeader": "x-api-key",
   "defaultAuthPrefix": "",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://console.anthropic.com/settings/billing",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
-  }
+  },
+  "egress": {
+    "categoryId": "anthropic",
+    "label": "Anthropic / Claude",
+    "domains": [
+      "api.anthropic.com",
+      "claude.ai",
+      "console.anthropic.com",
+      "statsig.anthropic.com"
+    ]
+  },
+  "adapter": "anthropic"
 }

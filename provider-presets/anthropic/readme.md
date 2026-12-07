@@ -1,6 +1,14 @@
 # Anthropic
 
-Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。
+Anthropic 官方适配器预设，支持 Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。
 
-在网关创建表单中选定支持的协议后保存。凭据在 Shiko 中配置。
-维护方 Shiko。来源为 [官方市场模板](https://github.com/shiko-ai/market-of-ai/blob/1c429b20240656ec7b8b2a008897f953c8fc3b13/provider-presets/anthropic.json)。来源未声明许可，候选包按 Agora 仓库许可准备，发布前需核实。
+## 官方能力说明
+
+- **支持协议**：`anthropic-messages`（Anthropic Messages）
+- **默认官方端点**：`https://api.anthropic.com`
+- **鉴权方式**：API Key（`x-api-key`）
+- **模型列表拉取**：支持自动调用官方 `/models` 接口拉取
+- **额度与限流**：响应头实时限流监测
+- **官方控制台**：https://console.anthropic.com/settings/billing
+
+在网关创建表单中选定协议与区域端点后保存，API Key 与代理凭据在 Shiko 本机 Vault 中安全配置。

@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "volcengine-ark",
   "name": "火山方舟",
-  "description": "火山引擎方舟 OpenAI 兼容接口预设。",
+  "description": "火山方舟 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 3 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,10 +13,53 @@
     "豆包"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://ark.cn-beijing.volces.com/api/v3",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://ark.cn-beijing.volces.com/api/v3",
+    "openai-responses": "https://ark.cn-beijing.volces.com/api/v3",
+    "anthropic-messages": "https://ark.cn-beijing.volces.com/api/coding"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "cn-beijing",
+      "label": "国内北京",
+      "upstreamUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://ark.cn-beijing.volces.com/api/v3",
+        "openai-responses": "https://ark.cn-beijing.volces.com/api/v3",
+        "anthropic-messages": "https://ark.cn-beijing.volces.com/api/coding"
+      }
+    },
+    {
+      "id": "ap-southeast",
+      "label": "BytePlus 亚太",
+      "upstreamUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://ark.ap-southeast.bytepluses.com/api/v3",
+        "openai-responses": "https://ark.ap-southeast.bytepluses.com/api/v3",
+        "anthropic-messages": "https://ark.ap-southeast.bytepluses.com/api/coding"
+      }
+    },
+    {
+      "id": "eu-west",
+      "label": "BytePlus 欧洲",
+      "upstreamUrl": "https://ark.eu-west.bytepluses.com/api/v3",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://ark.eu-west.bytepluses.com/api/v3",
+        "openai-responses": "https://ark.eu-west.bytepluses.com/api/v3",
+        "anthropic-messages": "https://ark.eu-west.bytepluses.com/api/coding"
+      }
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://console.volcengine.com/ark",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -26,7 +69,9 @@
     "categoryId": "volcengine-ark",
     "label": "火山方舟",
     "domains": [
-      "ark.cn-beijing.volces.com"
+      "ark.cn-beijing.volces.com",
+      "ark.ap-southeast.bytepluses.com",
+      "ark.eu-west.bytepluses.com"
     ]
   },
   "adapter": "volcengine-ark"

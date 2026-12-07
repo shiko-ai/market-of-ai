@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "deepseek",
   "name": "DeepSeek",
-  "description": "DeepSeek 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
+  "description": "DeepSeek 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，支持自动拉取模型列表与官方 API 余额查询。",
   "categories": [
     "模型网关",
     "研发"
@@ -12,10 +12,19 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.deepseek.com/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.deepseek.com/v1",
+    "anthropic-messages": "https://api.deepseek.com/anthropic"
+  },
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://platform.deepseek.com/usage",
   "capabilities": {
     "listModels": true,
     "queryQuota": true,

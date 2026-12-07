@@ -3,9 +3,9 @@
   "id": "provider-presets/vllm",
   "type": "provider_preset",
   "market_group": "infra",
-  "name": "vLLM（自托管）",
-  "summary": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
-  "version": "1.0.0",
+  "name": "vLLM（本地）",
+  "summary": "vLLM（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

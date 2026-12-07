@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "stepfun",
-  "name": "阶跃星辰 StepFun",
-  "description": "阶跃星辰 OpenAI 兼容接口预设。",
+  "name": "阶跃星辰 · StepFun",
+  "description": "阶跃星辰 · StepFun 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,21 +13,40 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.stepfun.com/v1",
+  "regionalEndpoints": [
+    {
+      "id": "cn",
+      "label": "国内区 (.com)",
+      "upstreamUrl": "https://api.stepfun.com/v1"
+    },
+    {
+      "id": "global",
+      "label": "国际区 (.ai)",
+      "upstreamUrl": "https://api.stepfun.ai/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://platform.stepfun.com/interface-key",
   "capabilities": {
-    "listModels": false,
-    "queryQuota": false,
+    "listModels": true,
+    "queryQuota": true,
     "classifyError": true
   },
   "egress": {
     "categoryId": "stepfun",
-    "label": "阶跃星辰 StepFun",
+    "label": "阶跃星辰 · StepFun",
     "domains": [
-      "api.stepfun.com"
+      "api.stepfun.com",
+      "api.stepfun.ai",
+      "platform.stepfun.com"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "stepfun"
 }

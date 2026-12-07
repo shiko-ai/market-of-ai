@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "siliconflow",
   "name": "SiliconFlow（硅基流动）",
-  "description": "SiliconFlow 官方 OpenAI 兼容接口预设，支持模型列表刷新。",
+  "description": "SiliconFlow（硅基流动） 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,10 +13,27 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.siliconflow.cn/v1",
+  "regionalEndpoints": [
+    {
+      "id": "cn",
+      "label": "国内区 (.cn)",
+      "upstreamUrl": "https://api.siliconflow.cn/v1"
+    },
+    {
+      "id": "global",
+      "label": "国际区 (.com)",
+      "upstreamUrl": "https://api.siliconflow.com/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://cloud.siliconflow.cn",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -28,7 +45,8 @@
     "domains": [
       "api.siliconflow.cn",
       "api.siliconflow.com",
-      "cloud.siliconflow.cn"
+      "cloud.siliconflow.cn",
+      "cloud.siliconflow.com"
     ]
   },
   "adapter": "siliconflow"

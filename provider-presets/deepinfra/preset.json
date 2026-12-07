@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "deepinfra",
   "name": "DeepInfra",
-  "description": "DeepInfra OpenAI 兼容接口预设。",
+  "description": "DeepInfra 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -12,10 +12,19 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.deepinfra.com/v1/openai",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.deepinfra.com/v1/openai",
+    "anthropic-messages": "https://api.deepinfra.com/anthropic"
+  },
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://deepinfra.com/dash/usage",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -25,8 +34,9 @@
     "categoryId": "deepinfra",
     "label": "DeepInfra",
     "domains": [
-      "api.deepinfra.com"
+      "api.deepinfra.com",
+      "deepinfra.com"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "deepinfra"
 }

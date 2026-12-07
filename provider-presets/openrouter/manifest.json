@@ -4,8 +4,8 @@
   "type": "provider_preset",
   "market_group": "infra",
   "name": "OpenRouter",
-  "summary": "OpenRouter 聚合路由预设（支持拉取模型列表与 Key 额度查询）。",
-  "version": "1.0.0",
+  "summary": "OpenRouter 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与官方 API 余额查询。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

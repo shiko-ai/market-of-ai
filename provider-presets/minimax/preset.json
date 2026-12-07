@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "minimax",
   "name": "MiniMax",
-  "description": "MiniMax OpenAI 兼容接口预设。",
+  "description": "MiniMax 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
   "categories": [
     "模型网关",
     "研发"
@@ -12,13 +12,42 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://api.minimax.io/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.minimax.io/v1",
+    "anthropic-messages": "https://api.minimax.io/anthropic"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "global",
+      "label": "国际区 (.io)",
+      "upstreamUrl": "https://api.minimax.io/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.minimax.io/v1",
+        "anthropic-messages": "https://api.minimax.io/anthropic"
+      }
+    },
+    {
+      "id": "cn",
+      "label": "国内区 (.com)",
+      "upstreamUrl": "https://api.minimaxi.com/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.minimaxi.com/v1",
+        "anthropic-messages": "https://api.minimaxi.com/anthropic"
+      }
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://platform.minimax.io/user-center/payment/balance",
   "capabilities": {
-    "listModels": false,
-    "queryQuota": false,
+    "listModels": true,
+    "queryQuota": true,
     "classifyError": true
   },
   "egress": {
@@ -26,7 +55,9 @@
     "label": "MiniMax",
     "domains": [
       "api.minimax.io",
-      "api.minimaxi.com"
+      "www.minimax.io",
+      "api.minimaxi.com",
+      "www.minimaxi.com"
     ]
   },
   "adapter": "minimax"

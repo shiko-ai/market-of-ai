@@ -4,8 +4,8 @@
   "type": "provider_preset",
   "market_group": "infra",
   "name": "Google Gemini",
-  "summary": "Google Gemini 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
-  "version": "1.0.0",
+  "summary": "Google Gemini 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

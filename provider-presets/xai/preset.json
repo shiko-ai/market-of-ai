@@ -1,8 +1,8 @@
 {
   "specVersion": "1",
   "id": "xai",
-  "name": "xAI（Grok）",
-  "description": "xAI 官方 OpenAI 兼容接口预设。",
+  "name": "xAI (Grok)",
+  "description": "xAI (Grok) 官方适配器预设，支持 OpenAI Responses / OpenAI Chat 协议，内置 2 个官方区域端点，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,10 +13,27 @@
     "官方API"
   ],
   "supportedProtocols": [
+    "openai-responses",
     "openai-chat"
   ],
   "defaultUpstreamUrl": "https://api.x.ai/v1",
+  "regionalEndpoints": [
+    {
+      "id": "global",
+      "label": "国际区",
+      "upstreamUrl": "https://api.x.ai/v1"
+    },
+    {
+      "id": "us",
+      "label": "美国区域 (US)",
+      "upstreamUrl": "https://us.api.x.ai/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://console.x.ai",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -24,10 +41,12 @@
   },
   "egress": {
     "categoryId": "xai",
-    "label": "xAI（Grok）",
+    "label": "xAI (Grok)",
     "domains": [
-      "api.x.ai"
+      "api.x.ai",
+      "us.api.x.ai",
+      "console.x.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "xai"
 }

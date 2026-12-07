@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "dashscope",
   "name": "阿里云百炼 · DashScope",
-  "description": "阿里云百炼 OpenAI 兼容模式预设。",
+  "description": "阿里云百炼 · DashScope 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 4 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -14,12 +14,60 @@
     "Qwen"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "openai-responses": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "anthropic-messages": "https://dashscope.aliyuncs.com/apps/anthropic"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "cn-beijing",
+      "label": "国内北京",
+      "upstreamUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "openai-responses": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "anthropic-messages": "https://dashscope.aliyuncs.com/apps/anthropic"
+      }
+    },
+    {
+      "id": "sg",
+      "label": "国际新加坡",
+      "upstreamUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "openai-responses": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "anthropic-messages": "https://dashscope-intl.aliyuncs.com/apps/anthropic"
+      }
+    },
+    {
+      "id": "us",
+      "label": "美区弗吉尼亚",
+      "upstreamUrl": "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+        "openai-responses": "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+        "anthropic-messages": "https://dashscope-us.aliyuncs.com/apps/anthropic"
+      }
+    },
+    {
+      "id": "hk",
+      "label": "中国香港",
+      "upstreamUrl": "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://bailian.console.aliyun.com",
   "capabilities": {
-    "listModels": false,
+    "listModels": true,
     "queryQuota": false,
     "classifyError": true
   },
@@ -27,7 +75,10 @@
     "categoryId": "dashscope",
     "label": "阿里云百炼",
     "domains": [
-      "dashscope.aliyuncs.com"
+      "dashscope.aliyuncs.com",
+      "dashscope-intl.aliyuncs.com",
+      "dashscope-us.aliyuncs.com",
+      "cn-hongkong.dashscope.aliyuncs.com"
     ]
   },
   "adapter": "dashscope"

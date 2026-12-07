@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "mistral",
   "name": "Mistral AI",
-  "description": "Mistral AI 官方 OpenAI 兼容接口预设。",
+  "description": "Mistral AI 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -16,6 +16,10 @@
   ],
   "defaultUpstreamUrl": "https://api.mistral.ai/v1",
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://console.mistral.ai/billing",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -25,8 +29,9 @@
     "categoryId": "mistral",
     "label": "Mistral AI",
     "domains": [
-      "api.mistral.ai"
+      "api.mistral.ai",
+      "console.mistral.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "mistral"
 }

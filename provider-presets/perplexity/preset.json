@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "perplexity",
   "name": "Perplexity",
-  "description": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
+  "description": "Perplexity 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "研发"
@@ -13,12 +13,37 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses"
   ],
   "defaultUpstreamUrl": "https://api.perplexity.ai",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.perplexity.ai",
+    "openai-responses": "https://api.perplexity.ai/v1"
+  },
+  "regionalEndpoints": [
+    {
+      "id": "standard",
+      "label": "标准接口",
+      "upstreamUrl": "https://api.perplexity.ai",
+      "protocolUpstreamUrls": {
+        "openai-chat": "https://api.perplexity.ai",
+        "openai-responses": "https://api.perplexity.ai/v1"
+      }
+    },
+    {
+      "id": "orchestrator",
+      "label": "Orchestrator",
+      "upstreamUrl": "https://api.perplexity.ai/orchestrator/v1"
+    }
+  ],
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://www.perplexity.ai/settings/api",
   "capabilities": {
-    "listModels": false,
+    "listModels": true,
     "queryQuota": false,
     "classifyError": true
   },
@@ -26,8 +51,9 @@
     "categoryId": "perplexity",
     "label": "Perplexity",
     "domains": [
-      "api.perplexity.ai"
+      "api.perplexity.ai",
+      "www.perplexity.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "perplexity"
 }

@@ -1,6 +1,18 @@
 # Ollama（本地）
 
-本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。
+Ollama（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。
 
-在网关创建表单中选定支持的协议后保存。凭据在 Shiko 中配置。
-维护方 Shiko。来源为 [官方市场模板](https://github.com/shiko-ai/market-of-ai/blob/1c429b20240656ec7b8b2a008897f953c8fc3b13/provider-presets/ollama.json)。来源未声明许可，候选包按 Agora 仓库许可准备，发布前需核实。
+## 官方能力说明
+
+- **支持协议**：`openai-chat`（OpenAI Chat）、`openai-responses`（OpenAI Responses）、`anthropic-messages`（Anthropic Messages）
+- **默认官方端点**：`http://127.0.0.1:11434/v1`
+- **鉴权方式**：本地免鉴权（可选填写 API Key）
+- **模型列表拉取**：支持自动调用官方 `/models` 接口拉取
+- **额度与限流**：供应商控制台查看额度
+
+## 官方区域端点
+
+- **本地服务**：`http://127.0.0.1:11434/v1`
+- **Ollama Cloud**：`https://ollama.com/v1`
+
+在网关创建表单中选定协议与区域端点后保存，API Key 与代理凭据在 Shiko 本机 Vault 中安全配置。

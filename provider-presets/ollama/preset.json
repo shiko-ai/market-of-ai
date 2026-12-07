@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "ollama",
   "name": "Ollama（本地）",
-  "description": "本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。",
+  "description": "Ollama（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
   "categories": [
     "模型网关",
     "工程"
@@ -14,13 +14,38 @@
   ],
   "supportedProtocols": [
     "openai-chat",
-    "openai-responses"
+    "openai-responses",
+    "anthropic-messages"
   ],
   "defaultUpstreamUrl": "http://127.0.0.1:11434/v1",
+  "regionalEndpoints": [
+    {
+      "id": "local",
+      "label": "本地服务",
+      "upstreamUrl": "http://127.0.0.1:11434/v1"
+    },
+    {
+      "id": "cloud",
+      "label": "Ollama Cloud",
+      "upstreamUrl": "https://ollama.com/v1"
+    }
+  ],
   "defaultAuthMode": "none",
+  "quotaMode": "manual-only",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
-  }
+  },
+  "egress": {
+    "categoryId": "ollama",
+    "label": "Ollama（本地）",
+    "domains": [
+      "127.0.0.1",
+      "localhost",
+      "ollama.com"
+    ],
+    "defaultRoute": "direct"
+  },
+  "adapter": "ollama"
 }

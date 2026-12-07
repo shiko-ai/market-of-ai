@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "openai",
   "name": "OpenAI",
-  "description": "OpenAI 官方 API 预设（支持 Responses 与 Chat Completions 协议）。",
+  "description": "OpenAI 官方适配器预设，支持 OpenAI Responses / OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -17,9 +17,21 @@
   ],
   "defaultUpstreamUrl": "https://api.openai.com/v1",
   "defaultAuthMode": "api-key",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://platform.openai.com/settings/organization/billing/overview",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
     "classifyError": true
-  }
+  },
+  "egress": {
+    "categoryId": "openai",
+    "label": "OpenAI",
+    "domains": [
+      "api.openai.com",
+      "auth.openai.com",
+      "chatgpt.com"
+    ]
+  },
+  "adapter": "openai"
 }

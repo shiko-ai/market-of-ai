@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "cerebras",
   "name": "Cerebras",
-  "description": "Cerebras Inference OpenAI 兼容接口预设。",
+  "description": "Cerebras 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -16,6 +16,10 @@
   ],
   "defaultUpstreamUrl": "https://api.cerebras.ai/v1",
   "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "quotaMode": "rate-limit-headers",
+  "consoleUrl": "https://cloud.cerebras.ai",
   "capabilities": {
     "listModels": true,
     "queryQuota": false,
@@ -25,8 +29,9 @@
     "categoryId": "cerebras",
     "label": "Cerebras",
     "domains": [
-      "api.cerebras.ai"
+      "api.cerebras.ai",
+      "cloud.cerebras.ai"
     ]
   },
-  "adapter": "generic-openai"
+  "adapter": "cerebras"
 }

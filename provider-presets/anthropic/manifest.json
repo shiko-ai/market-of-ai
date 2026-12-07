@@ -4,8 +4,8 @@
   "type": "provider_preset",
   "market_group": "infra",
   "name": "Anthropic",
-  "summary": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
-  "version": "1.0.0",
+  "summary": "Anthropic 官方适配器预设，支持 Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。",
+  "version": "1.1.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [
