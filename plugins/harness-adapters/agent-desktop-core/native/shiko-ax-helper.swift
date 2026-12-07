@@ -46,6 +46,58 @@ func readCredential() -> Data? {
     let data = FileHandle.standardInput.readDataToEndOfFile()
     return !data.isEmpty && data.count <= 4096 && data.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e }) ? data : nil
 }
+func wizardPayload() -> [String: String]? {
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    guard data.count <= 8192 else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: String]
+}
+func wizardWindow() -> AXUIElement? {
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &raw) == .success,
+          let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+    return (raw as! AXUIElement)
+}
+func wizardControl(_ root: AXUIElement, _ labels: Set<String>, roles: Set<String>) -> AXUIElement? {
+    let hits = controls(root, named: labels).filter { roles.contains(attribute($0, kAXRoleAttribute) ?? "") }
+    return hits.count == 1 ? hits[0] : nil
+}
+func wizardFields(_ root: AXUIElement) -> (base: AXUIElement, model: AXUIElement, key: AXUIElement)? {
+    let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole]
+    guard let base = wizardControl(root, ["Base URL", "API Base URL", "接口地址", "基础地址"], roles: textRoles),
+          let model = wizardControl(root, ["Model ID", "Model Identifier", "模型 ID", "模型标识"], roles: textRoles),
+          let key = wizardControl(root, ["API Key", "API 密钥", "密钥"], roles: textRoles),
+          attribute(key, kAXSubroleAttribute) == kAXSecureTextFieldSubrole else { return nil }
+    return (base, model, key)
+}
+func openWizardFields() -> (base: AXUIElement, model: AXUIElement, key: AXUIElement)? {
+    guard let window = wizardWindow() else { return nil }
+    if let fields = wizardFields(window) { return fields }
+    guard let add = wizardControl(window, ["Add Model", "Add Custom Model", "添加自定义模型", "添加模型"], roles: [kAXButtonRole]),
+          AXUIElementPerformAction(add, kAXPressAction as CFString) == .success else { return nil }
+    for _ in 0..<8 {
+        Thread.sleep(forTimeInterval: 0.1)
+        if let current = wizardWindow(), let fields = wizardFields(current) { return fields }
+    }
+    return nil
+}
+func validMetadata(_ payload: [String: String]?) -> (String, String)? {
+    guard let base = payload?["baseUrl"], let model = payload?["model"], !model.isEmpty, model.count <= 512,
+          model.rangeOfCharacter(from: .controlCharacters) == nil,
+          base.range(of: #"^http://127\.0\.0\.1:[0-9]+/v1$"#, options: .regularExpression) != nil,
+          let port = URLComponents(string: base)?.port, (1...65535).contains(port) else { return nil }
+    return (base, model)
+}
+func setWizardValue(_ field: AXUIElement, _ value: String) -> Bool {
+    AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, value as CFString) == .success
+}
+func setMetadata(_ fields: (base: AXUIElement, model: AXUIElement, key: AXUIElement), _ values: (String, String)) -> Bool {
+    setWizardValue(fields.base, values.0) && setWizardValue(fields.model, values.1)
+        && attribute(fields.base, kAXValueAttribute) == values.0 && attribute(fields.model, kAXValueAttribute) == values.1
+}
+func hasWizardModel(_ window: AXUIElement, _ model: String) -> Bool {
+    wizardControl(window, [model], roles: [kAXRowRole, kAXCellRole, kAXStaticTextRole]) != nil
+}
 switch CommandLine.arguments[1] {
 case "enable":
     guard AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success else { exit(2) }
@@ -86,6 +138,63 @@ case "select-models":
     let matches = elements(app, kAXWindowsAttribute).flatMap { controls($0, named: ["Models", "模型"]) }
         .filter { [kAXButtonRole, kAXRadioButtonRole, "AXLink", kAXRowRole].contains(attribute($0, kAXRoleAttribute) ?? "") }
     guard matches.count == 1, AXUIElementPerformAction(matches[0], kAXPressAction as CFString) == .success else { exit(2) }
+case "inspect":
+    let payload = wizardPayload()
+    guard let values = validMetadata(payload), let window = wizardWindow() else { print("unknown"); exit(0) }
+    if wizardFields(window) == nil && hasWizardModel(window, values.1) { print("exists"); exit(0) }
+    guard let fields = openWizardFields() else { print("unknown"); exit(0) }
+    guard let token = payload?["probeToken"] else { print("direct"); exit(0) }
+    guard token.range(of: #"^shiko-loopback-probe-[a-f0-9]{24}$"#, options: .regularExpression) != nil,
+          setMetadata(fields, values), let current = wizardWindow(),
+          let test = wizardControl(current, ["Test Connection", "测试连接", "验证连接"], roles: [kAXButtonRole]),
+          setWizardValue(fields.key, token) else { print("unknown"); exit(0) }
+    var outcome = "unknown"
+    if AXUIElementPerformAction(test, kAXPressAction as CFString) == .success {
+        for _ in 0..<16 {
+            Thread.sleep(forTimeInterval: 0.15)
+            guard let active = wizardWindow() else { break }
+            if !controls(active, named: ["拒绝回环", "Cloud Proxy", "云端中转", "Loopback is blocked"]).isEmpty {
+                outcome = "rejected"
+                break
+            }
+            if !controls(active, named: ["401", "HTTP 401", "Invalid API Key", "Unauthorized", "鉴权失败", "密钥无效"]).isEmpty {
+                outcome = "direct"
+                break
+            }
+        }
+    }
+    _ = setWizardValue(fields.key, "")
+    print(outcome)
+    exit(0)
+case "fill-meta":
+    guard let values = validMetadata(wizardPayload()), let window = wizardWindow(), let fields = wizardFields(window),
+          setMetadata(fields, values), wizardWindow().map({ CFEqual(window, $0) }) == true,
+          AXUIElementSetAttributeValue(fields.key, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { exit(2) }
+case "submit":
+    guard let values = validMetadata(wizardPayload()), let window = wizardWindow(), let fields = wizardFields(window),
+          attribute(fields.base, kAXValueAttribute) == values.0, attribute(fields.model, kAXValueAttribute) == values.1,
+          let save = wizardControl(window, ["Save", "保存", "Confirm", "确认"], roles: [kAXButtonRole]),
+          AXUIElementPerformAction(save, kAXPressAction as CFString) == .success else { exit(2) }
+case "readback":
+    guard let model = wizardPayload()?["model"], !model.isEmpty else { print("unknown"); exit(0) }
+    var outcome = "unknown"
+    for _ in 0..<14 {
+        guard let window = wizardWindow() else { break }
+        if wizardFields(window) == nil {
+            if hasWizardModel(window, model) { outcome = "saved"; break }
+            if wizardControl(window, ["Add Model", "Add Custom Model", "添加自定义模型", "添加模型"], roles: [kAXButtonRole]) != nil {
+                outcome = "absent"
+            }
+        }
+        Thread.sleep(forTimeInterval: 0.15)
+    }
+    print(outcome)
+    exit(0)
+case "clear-draft":
+    if let values = validMetadata(wizardPayload()), let window = wizardWindow(), let fields = wizardFields(window),
+       attribute(fields.base, kAXValueAttribute) == values.0, attribute(fields.model, kAXValueAttribute) == values.1 {
+        _ = setWizardValue(fields.key, "")
+    }
 case "set":
     guard let field = activeSecureField(), let data = readCredential(),
           let value = String(data: data, encoding: .ascii), let active = activeSecureField(), CFEqual(field, active),

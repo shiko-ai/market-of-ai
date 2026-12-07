@@ -5,7 +5,7 @@ export type TraeWizardStep = "preflight" | "window" | "login" | "models" | "dest
 type FallbackReason = "unavailable" | "login-required" | "unsafe-destination" | "ambiguous-window" | "cancelled" | "unknown-save";
 export type TraeWizardResult =
   | { state: "manual"; experimental: true; copyFallback: true; reason: FallbackReason; step: TraeWizardStep }
-  | { state: "saved" | "connected"; experimental: true; step: TraeWizardStep };
+  | { state: "saved" | "connected" | "probed"; experimental: true; step: TraeWizardStep };
 export interface TraeWizardWindow {
   id: string;
   title: string;
@@ -52,6 +52,7 @@ export interface TraeWizardInput {
   baseUrl: string;
   keyId: string;
   testConnection?: boolean;
+  phase?: "probe" | "commit";
   signal?: AbortSignal;
 }
 export interface TraeWizardDriver {
@@ -112,12 +113,13 @@ export async function runTraeWizard(bundleIds: readonly string[], input: TraeWiz
       const previous = await driver.readback(window, input, budget("readback", 5000));
       if (previous === "unknown") return fail("unknown-save");
       uncertain.delete(item);
-      if (previous === "saved") return await saved();
+      if (previous === "saved") return input.phase === "probe" ? fail("unknown-save") : await saved();
     }
     const safety = budget("destination", 5000);
     const destination = await driver.inspect(window, input, safety);
     if (destination === "exists") return fail("unknown-save");
     if (destination !== "direct") return fail("unsafe-destination");
+    if (input.phase === "probe") return { state: "probed", experimental: true, step };
     const fill = budget("fill", 5000);
     if (!await driver.focused(window, fill)) return fail("ambiguous-window");
     fill.throwIfAborted();
