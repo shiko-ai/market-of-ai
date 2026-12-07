@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "mistral",
   "name": "Mistral AI",
-  "description": "Mistral AI 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
+  "description": "Mistral AI 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支持自动拉取模型列表与响应头实时限流监测。",
   "categories": [
     "模型网关",
     "研发"
@@ -12,7 +12,8 @@
     "官方API"
   ],
   "supportedProtocols": [
-    "openai-chat"
+    "openai-chat",
+    "openai-responses"
   ],
   "defaultUpstreamUrl": "https://api.mistral.ai/v1",
   "defaultAuthMode": "api-key",

@@ -6,7 +6,7 @@ Google Gemini 官方适配器预设，支持 OpenAI Chat 协议，支持自动�
 
 - **支持协议**：`openai-chat`（OpenAI Chat）
 - **默认官方端点**：`https://generativelanguage.googleapis.com/v1beta/openai`
-- **鉴权方式**：API Key（`Authorization: Bearer`；Anthropic 协议默认 `x-api-key`）
+- **鉴权方式**：API Key（`Authorization: Bearer`）
 - **模型列表拉取**：支持自动调用官方 `/models` 接口拉取
 - **额度与限流**：供应商控制台查看额度
 - **官方控制台**：https://aistudio.google.com/apikey

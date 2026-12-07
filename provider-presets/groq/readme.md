@@ -6,7 +6,7 @@ Groq 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支�
 
 - **支持协议**：`openai-chat`（OpenAI Chat）、`openai-responses`（OpenAI Responses）
 - **默认官方端点**：`https://api.groq.com/openai/v1`
-- **鉴权方式**：API Key（`Authorization: Bearer`；Anthropic 协议默认 `x-api-key`）
+- **鉴权方式**：API Key（`Authorization: Bearer`）
 - **模型列表拉取**：支持自动调用官方 `/models` 接口拉取
 - **额度与限流**：响应头实时限流监测
 - **官方控制台**：https://console.groq.com/settings/limits
