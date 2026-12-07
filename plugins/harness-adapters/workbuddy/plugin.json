@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.workbuddy",
   "name": "WorkBuddy Desktop Adapter",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Harness adapter plugin for Tencent WorkBuddy desktop (macOS AX, MCP, native skills, models.json, bundled CLI & local usage).",
   "kind": "harness-adapter",
   "capabilities": [

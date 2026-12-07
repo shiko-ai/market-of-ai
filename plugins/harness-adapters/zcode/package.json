@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-zcode",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "AI的密径 · AI Passage — ZCode (Desktop / CLI) harness adapter plugin (ZCode Protocol app-server).",
   "type": "module",
   "exports": {
