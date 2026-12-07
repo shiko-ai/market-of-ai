@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -27,7 +27,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  gatewayBaseUrl, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -103,14 +103,10 @@ const wireApi: Record<GatewayProtocol, string> = {
 
 async function configureGateway(dir: string, endpoint: NonNullable<HarnessSessionOptions["modelEndpoint"]>, model: string) {
   const config = join(dir, "config.toml");
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const info = await lstat(dir);
-  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()) || (info.mode & 0o077))
-    throw failedPrecondition("Grok gateway requires a private profile directory (0700).");
   const current = await lstat(config).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
   if (current && (!current.isFile() || !(await readFile(config, "utf8")).startsWith(SHIKO_CONFIG + "\n")))
     throw failedPrecondition("Grok gateway profile already contains a user configuration.");
-  const url = endpoint.baseUrl.replace(/\/+$/, "").replace(/(?:\/v1)?$/, "/v1");
+  const url = gatewayBaseUrl(endpoint.baseUrl, true);
   const tomlString = (value: string) => JSON.stringify(value).replace(/\u007f/g, "\\u007f");
   const body = [
     SHIKO_CONFIG, "[models]", 'default = "shiko_gateway"', "", "[model.shiko_gateway]",
@@ -198,14 +194,7 @@ export class GrokAdapter implements HarnessAdapter {
     const args = [...ACP_ARGS];
     const endpoint = options.modelEndpoint;
     const env = profileEnv(options.environment, Boolean(endpoint));
-    let model = options.model?.trim();
-    if (endpoint) {
-      model ||= endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-      if (!model) throw failedPrecondition("Select a Grok gateway model.");
-      await configureGateway(env[PROFILE_ENV], endpoint, model);
-      env[MODEL_KEY] = endpoint.apiKey;
-      model = MODEL_ALIAS;
-    }
+    const model = endpoint ? MODEL_ALIAS : options.model?.trim();
     if (model) args.splice(args.indexOf("stdio"), 0, "--model", model);
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
@@ -225,11 +214,24 @@ export class GrokAdapter implements HarnessAdapter {
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const removeSkills = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
-    const removeSocket = await useShortGrokSocket(plan).catch(async error => { await removeSkills(); throw error; });
-    const cleanup = async () => { await Promise.allSettled([removeSkills(), removeSocket()]); };
-    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
-      .catch(async error => { await cleanup(); throw error; });
+    const endpoint = options.modelEndpoint, profile = plan.env[PROFILE_ENV];
+    const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+    const cleanups: Array<() => Promise<void>> = [];
+    const cleanup = async () => {
+      await Promise.allSettled(cleanups.splice(0).map(fn => fn()));
+      release?.();
+    };
+    const connection = await (async () => {
+      if (endpoint) {
+        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
+        if (!model) throw failedPrecondition("Select a Grok gateway model.");
+        await configureGateway(profile, endpoint, model);
+        plan.env[MODEL_KEY] = endpoint.apiKey;
+      }
+      cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
+      cleanups.push(await useShortGrokSocket(plan));
+      return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
+    })().catch(async error => { await cleanup(); throw error; });
     try {
       if (!options.modelEndpoint) await authenticate(connection, plan.env[AUTH_ENV]);
       const { [MODEL_KEY]: _gatewayKey, ...mcpEnv } = plan.env;

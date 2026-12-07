@@ -30,7 +30,7 @@ import {
 export const QODER_CN_TARGET_ID = "qoder-cn-cli" as const;
 
 const DISPLAY_NAME = "Qoder CLI CN";
-const NATIVE_DIR = join(homedir(), ".qoder");
+const NATIVE_DIR = join(homedir(), ".qoder-cn");
 const BINARIES = ["qoderclicn", "qodercn"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 const ACP_ARGS = ["--acp"];
@@ -67,7 +67,7 @@ export function isSupportedQoderCnVersion(version: string): boolean {
 
 function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
   const configDir = environment?.env?.[CONFIG_DIR_ENV] ?? environment?.configDir ?? environment?.dataDir ??
-    (environment?.homeDir && environment.homeDir !== homedir() ? join(environment.homeDir, ".qoder") : undefined) ??
+    (environment?.homeDir && environment.homeDir !== homedir() ? join(environment.homeDir, ".qoder-cn") : undefined) ??
     process.env[CONFIG_DIR_ENV]?.trim() ?? NATIVE_DIR;
   return buildIsolatedEnv(process.env, {
     HOME: environment?.homeDir ?? homedir(), ...environment?.env, [CONFIG_DIR_ENV]: resolve(configDir), NO_COLOR: "1",

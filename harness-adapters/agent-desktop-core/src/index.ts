@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   failedPrecondition, notSupported, unavailable,
   type HarnessAdapter, type HarnessCapabilities, type HarnessInstallation, type HarnessLaunchPlan,
-  type HarnessOpenDesktopOptions, type HarnessOpenDesktopResult, type HarnessRecoverOptions,
+  type HarnessLocationOptions, type HarnessOpenDesktopOptions, type HarnessOpenDesktopResult, type HarnessRecoverOptions,
   type HarnessRecoverResult, type HarnessSession, type HarnessSessionOptions, type HarnessSessionStatus,
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
@@ -23,6 +23,7 @@ export interface DesktopAppProfile {
   /** Absolute or ~-relative .app candidates, most specific first. */
   appPaths: string[];
   bundleIds?: string[];
+  legacyConfig?: { bundleId: string; nativeDir: string; mcpConfigPaths: string[] };
   externalKeyConfig?: HarnessCapabilities["externalKeyConfig"];
   /** Process names for apps without a bundle identifier. */
   processNames: string[];
@@ -213,9 +214,10 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     });
   }
 
-  async resolveLocation() {
+  async resolveLocation(options?: HarnessLocationOptions) {
     await this.ensureProfile();
-    return { nativeDir: expand(this.profile.nativeDir),
+    const bundleId = await this.bundleIdFor(options?.installation.entryPath);
+    return { nativeDir: expand(this.configFor(bundleId).nativeDir),
       environment: { homeDir: homedir(), env: { HOME: homedir() } } };
   }
 
@@ -246,7 +248,8 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (!(await exists(target))) return { ...base, version: null, available: false, reason: "ENTRY_NOT_FOUND" };
     if (!await this.matchesBundle(target))
       return { ...base, version: null, available: false, reason: "DESKTOP_BUNDLE_ID_MISMATCH" };
-    return { ...base, version: await appVersion(target), available: true, configDir: expand(this.profile.nativeDir) };
+    const bundleId = await this.bundleIdFor(target);
+    return { ...base, version: await appVersion(target), available: true, configDir: expand(this.configFor(bundleId).nativeDir) };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
@@ -262,18 +265,19 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (options.omitTools)
       throw notSupported("A closed desktop app cannot guarantee a tool-free native session.", { code: "ADAPTER_TOOL_FREE_UNSUPPORTED" });
     await this.ensureProfile();
-    const mcp = await prepareDesktopMcpConfig(this.profile, options.mcpServers);
+    const path = await this.appPath(options.entryPath);
+    const bundleId = await this.bundleIdFor(path);
+    const mcp = await prepareDesktopMcpConfig(this.configFor(bundleId), options.mcpServers);
     try {
-      return await this.openPreparedSession(options, mcp.cleanup);
+      return await this.openPreparedSession(options, path, bundleId, mcp.cleanup);
     } catch (error) {
       await mcp.cleanup().catch(() => undefined);
       throw error;
     }
   }
 
-  private async openPreparedSession(options: HarnessSessionOptions, cleanup: () => Promise<void>) {
-    const path = await this.appPath(options.entryPath);
-    const processId = await this.ensureRunning(path);
+  private async openPreparedSession(options: HarnessSessionOptions, path: string, bundleId: string | undefined, cleanup: () => Promise<void>) {
+    const processId = await this.ensureRunning(path, bundleId);
     const requested = options.action === "resume" ? options.nativeSessionId?.trim()
       : this.profile.windowPattern ? undefined : options.title?.trim();
     const selected = selectDesktopWindow(await listDesktopWindows(processId), this.profile, requested);
@@ -326,12 +330,25 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     return !this.profile.bundleIds?.length || this.profile.bundleIds.includes(await this.readBundleId(path));
   }
 
+  private bundleIdFor(path?: string) {
+    return path && this.profile.bundleIds?.length ? this.readBundleId(expand(path)) : undefined;
+  }
+
+  private configFor(bundleId?: string) {
+    const { legacyConfig } = this.profile;
+    if (!legacyConfig || legacyConfig.bundleId !== bundleId) return this.profile;
+    return {
+      ...this.profile,
+      nativeDir: this.profile.nativeDir === this.defaults.nativeDir ? legacyConfig.nativeDir : this.profile.nativeDir,
+      mcpConfigPaths: this.profile.mcpConfigPaths === this.defaults.mcpConfigPaths ? legacyConfig.mcpConfigPaths : this.profile.mcpConfigPaths,
+    };
+  }
+
   private findProcess(bundleId?: string) {
     return findDesktopProcess(bundleId ? [bundleId] : this.profile.bundleIds ?? [], this.profile.processNames);
   }
 
-  private async ensureRunning(path: string) {
-    const bundleId = this.profile.bundleIds?.length ? await this.readBundleId(path) : undefined;
+  private async ensureRunning(path: string, bundleId?: string) {
     const running = await this.findProcess(bundleId);
     if (running) return running;
     await openDesktopApp(path);

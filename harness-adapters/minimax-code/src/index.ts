@@ -1,4 +1,4 @@
-import { lstat, mkdir, open } from "node:fs/promises";
+import { lstat, open } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -28,6 +28,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import {
+  gatewayBaseUrl, reserveGatewayProfile,
   AcpReplayCollector, AcpStdioSession, adapterMethods, buildAcpMcpServers, captureAcpCommands,
   classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, readAcpHistory, serveHarnessAdapter, type AcpUsageUpdate,
@@ -108,15 +109,10 @@ async function secureConfig(config: string) {
 }
 
 async function configureGateway(dir: string, endpoint: NonNullable<HarnessSessionOptions["modelEndpoint"]>, model: string) {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const info = await lstat(dir);
-  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()) || (info.mode & 0o077))
-    throw failedPrecondition("MiniMax gateway requires a private profile directory (0700).");
   const config = join(dir, "config.yaml");
   await secureConfig(config);
   const protocol = endpoint.protocol ?? "openai-chat";
-  const base = endpoint.baseUrl.replace(/\/+$/, "");
-  const baseURL = protocol === "anthropic-messages" ? base.replace(/\/v1$/, "") : base.replace(/(?:\/v1)?$/, "/v1");
+  const baseURL = gatewayBaseUrl(endpoint.baseUrl, protocol !== "anthropic-messages");
   const target = `custom_provider:${GATEWAY_PROVIDER}/${model}`;
   // JSON is valid YAML. Seed the native provider before mcode starts so the credential is never in argv.
   await writeJsonAtomic(config, {
@@ -215,23 +211,27 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       if (dir) await ensureDir(dir);
     }
     const args = [...ACP_ARGS];
-    const endpoint = options.modelEndpoint;
-    const env = profileEnv(options.environment, Boolean(endpoint));
-    if (endpoint) {
-      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-      if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
-      await configureGateway(env[PROFILE_ENV], endpoint, model);
-    }
+    const env = profileEnv(options.environment, Boolean(options.modelEndpoint));
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const config = join(plan.env[PROFILE_ENV], "config.yaml");
-    const connection = await connectAcpStdio(plan, {
-      label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000,
-      ...(options.modelEndpoint && { onStop: () => secureConfig(config) }),
-    });
+    const endpoint = options.modelEndpoint, profile = plan.env[PROFILE_ENV];
+    const config = join(profile, "config.yaml");
+    const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+    const cleanup = async () => {
+      try { if (endpoint) await secureConfig(config); }
+      finally { release?.(); }
+    };
+    const connection = await (async () => {
+      if (endpoint) {
+        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
+        if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
+        await configureGateway(profile, endpoint, model);
+      }
+      return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
+    })().catch(async error => { await cleanup().catch(() => undefined); throw error; });
     const { peer, agentCapabilities } = connection;
     const commands = captureAcpCommands(peer);
     try {

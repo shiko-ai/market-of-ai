@@ -24,7 +24,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
+  gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
@@ -229,7 +229,7 @@ export class TraeAdapter implements HarnessAdapter {
       args.push(
         ...buildGatewayConfigArgs({
           model: modelId,
-          baseUrl: endpoint.baseUrl.replace(/\/+$/, "").replace(/(?:\/v1)?$/, "/v1"),
+          baseUrl: gatewayBaseUrl(endpoint.baseUrl, true),
           wireApi,
           envKey: TRAE_MODEL_KEY_ENV,
         }),

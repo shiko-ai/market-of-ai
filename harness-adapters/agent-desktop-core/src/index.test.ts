@@ -42,6 +42,27 @@ test("a desktop profile accepts only its own app bundle", { skip: process.platfo
   assert.deepEqual(plan.args, ["-a", international]);
 });
 
+test("a merged desktop installation uses its own data root while legacy bundles retain theirs",
+  { skip: process.platform !== "darwin" }, async t => {
+    const root = await mkdtemp(join(tmpdir(), "agent-desktop-profile-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const modernDir = join(root, "modern-data"), legacyDir = join(root, "legacy-data");
+    const adapter = createAgentDesktopAdapter({
+      targetId: "fixture", displayName: "Fixture", appPaths: [], processNames: ["Electron"], appNames: ["Fixture"],
+      bundleIds: ["com.fixture.app", "com.fixture.legacy"], nativeDir: modernDir,
+      mcpConfigPaths: [join(modernDir, "mcp.json")],
+      legacyConfig: { bundleId: "com.fixture.legacy", nativeDir: legacyDir, mcpConfigPaths: [join(legacyDir, "mcp.json")] },
+    });
+    for (const [name, bundle, data] of [["New", "com.fixture.app", modernDir], ["Old", "com.fixture.legacy", legacyDir]]) {
+      const path = join(root, name + ".app"), contents = join(path, "Contents");
+      await mkdir(contents, { recursive: true });
+      await writeFile(join(contents, "Info.plist"),
+        '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>' + bundle + '</string></dict></plist>');
+      const installation = await adapter.probe(path);
+      assert.equal(installation.configDir, data);
+      assert.equal((await adapter.resolveLocation({ installation })).nativeDir, data);
+    }
+  });
 test("desktop window matching never replaces a missing requested title without opt-in", () => {
   const profile = { displayName: "Fixture", windowPattern: "Chat", windowMatch: "contains" as const };
   assert.equal(selectDesktopWindow(["Chat Archive", "Chat"], profile), "Chat");

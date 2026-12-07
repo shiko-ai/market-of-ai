@@ -28,18 +28,35 @@ test("Grok ignores the uncredentialed placeholder without hiding configured mode
     { source: "cli", models: [{ id: "custom" }] });
 });
 
-test("Grok gateway puts its Messages route in a separate home without saving its key", async t => {
+test("Grok gateway protects the live Messages configuration from competing sessions", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "grok-gateway-")), adapter = createGrokAdapter();
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const entryPath = process.execPath, baseUrl = "http://127.0.0.1:18321/g/fixture", apiKey = "scoped-grok-fixture";
-  const plan = await adapter.prepareLaunch({ cwd, entryPath, action: "new", environment: { homeDir: cwd },
-    modelEndpoint: { protocol: "anthropic-messages", baseUrl, defaultModelId: "provider/fixture", apiKey } });
-  const config = await readFile(join(plan.env.GROK_HOME, "config.toml"), "utf8");
-  assert.ok(config.includes(JSON.stringify(baseUrl + "/v1")));
-  assert.match(config, /api_backend = "messages"/);
-  assert.equal(config.includes(apiKey), false);
-  assert.deepEqual(plan.args, ["agent", "--model", "shiko_gateway", "stdio"]);
-  assert.equal(Object.values(plan.env).includes(apiKey), true);
+  const entryPath = join(cwd, "grok"), baseUrl = "http://127.0.0.1:18321/g/v1", apiKey = "scoped-grok-fixture";
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    "const { createInterface } = require('node:readline');",
+    "createInterface({ input: process.stdin }).on('line', line => {",
+    "  const { id, method } = JSON.parse(line);",
+    "  if (method === 'authenticate') process.exit(9);",
+    "  const result = method === 'initialize' ? { protocolVersion: 1, agentCapabilities: {}, authMethods: [{ id: 'grok.com' }] } : { sessionId: 'fixture' };",
+    "  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));",
+    "});",
+  ].join("\n"), { mode: 0o755 });
+  const options = { cwd, entryPath, action: "new" as const, environment: { homeDir: cwd },
+    modelEndpoint: { protocol: "anthropic-messages" as const, baseUrl, defaultModelId: "provider/fixture", apiKey } };
+  const plan = await adapter.prepareLaunch(options);
+  const file = join(plan.env.GROK_HOME, "config.toml");
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  const session = await adapter.openSession(options);
+  try {
+    await assert.rejects(adapter.openSession({ ...options, model: "competing" }), { details: { code: "GATEWAY_PROFILE_IN_USE" } });
+    const config = await readFile(file, "utf8");
+    assert.ok(config.includes(JSON.stringify(baseUrl + "/v1")));
+    assert.match(config, /api_backend = "messages"/);
+    assert.ok(config.includes(JSON.stringify("provider/fixture")));
+    assert.equal(config.includes(apiKey), false);
+    assert.equal(Object.values(plan.env).includes(apiKey), false);
+  } finally { await session.close(); }
 });
 
 test("grok-cli parses its version and rejects another CLI", () => {

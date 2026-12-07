@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -20,7 +20,7 @@ test("Codex keeps its native tool boundary until an outer write launcher is pres
 });
 
 test("the Codex host MCP proxy uses the same execution prefix and temporary root", { skip: process.platform !== "darwin" }, async t => {
-  const root = await mkdtemp(join(tmpdir(), "codex-mcp-boundary-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "codex-mcp-boundary-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = join(root, "workspace"), outside = join(root, "outside");
   await mkdir(workspace);

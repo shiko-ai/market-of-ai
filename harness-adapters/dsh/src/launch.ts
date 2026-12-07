@@ -7,6 +7,7 @@ import {
   type HarnessLaunchPlan, type HarnessSessionOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables } from "@vortex-of-ai/ai-tide-core";
+import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 import { dshEnv, dshExtraDirs, MODEL_KEY_ENV } from "./shared.js";
 
 const DSH_PROTOCOLS = {
@@ -63,7 +64,7 @@ export function buildDshPatchEntries(
             displayName: providerId,
             api: DSH_PROTOCOLS[endpoint.protocol ?? "openai-chat"],
             baseURL: endpoint.protocol === "anthropic-messages"
-              ? endpoint.baseUrl.replace(/\/v1\/?$/, "") : endpoint.baseUrl,
+              ? gatewayBaseUrl(endpoint.baseUrl, false) : endpoint.baseUrl,
             apiKeyEnv: MODEL_KEY_ENV,
             models: [...modelIds].map((id) => ({ id, name: id })),
           },

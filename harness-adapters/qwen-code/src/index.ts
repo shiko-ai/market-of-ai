@@ -19,7 +19,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
+  gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
@@ -276,7 +276,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       if (endpoint.protocol === "anthropic-messages") {
         args.push("--auth-type", "anthropic");
         env.ANTHROPIC_API_KEY = endpoint.apiKey;
-        if (endpoint.baseUrl) env.ANTHROPIC_BASE_URL = endpoint.baseUrl.replace(/\/v1\/?$/, "");
+        if (endpoint.baseUrl) env.ANTHROPIC_BASE_URL = gatewayBaseUrl(endpoint.baseUrl, false);
         if (targetModel?.model) env.ANTHROPIC_MODEL = targetModel.model;
       } else {
         args.push("--auth-type", endpoint.protocol === "openai-responses" ? "openai-responses" : "openai");

@@ -65,32 +65,46 @@ test("MiniMax Code lists enabled provider models from its CLI snapshot", async t
   });
 });
 
-test("MiniMax gateway generates three wire configs in its private profile", async t => {
+test("MiniMax only writes a private config for the active gateway session", async t => {
   const homeDir = await mkdtemp(join(tmpdir(), "mcode-gateway-")), adapter = createMiniMaxCodeAdapter();
   t.after(() => rm(homeDir, { recursive: true, force: true }));
-  const environment = { homeDir, configDir: join(homeDir, "member") };
-  const origin = "http://127.0.0.1:18321/g/fixture", apiKey = "ephemeral-fixture";
-  const launch = (protocol: "openai-chat" | "openai-responses" | "anthropic-messages") => adapter.prepareLaunch({
-    entryPath: process.execPath, cwd: homeDir, action: "new", environment,
-    modelEndpoint: { protocol, baseUrl: origin + "/v1/", defaultModelId: "fixture", apiKey },
+  const environment = { homeDir, configDir: join(homeDir, "member") }, entryPath = join(homeDir, "mcode");
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    "const { createInterface } = require('node:readline');",
+    "createInterface({ input: process.stdin }).on('line', line => {",
+    "  const { id, method } = JSON.parse(line);",
+    "  const result = method === 'initialize' ? { protocolVersion: 1, agentCapabilities: {} } : { sessionId: 'fixture' };",
+    "  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));",
+    "});",
+  ].join("\n"), { mode: 0o755 });
+
+  const origin = "http://127.0.0.1:18321/g/v1", apiKey = "ephemeral-fixture";
+  const options = (protocol: "openai-chat" | "openai-responses" | "anthropic-messages", model = "fixture") => ({
+    entryPath, cwd: homeDir, action: "new" as const, environment, model,
+    modelEndpoint: { protocol, baseUrl: origin + (protocol === "anthropic-messages" ? "/" : "/v1/"), apiKey },
   });
-  let dir = "";
   for (const [protocol, api, suffix] of [
     ["openai-chat", "openai-completions", "/v1"], ["openai-responses", "openai-responses", "/v1"],
     ["anthropic-messages", "anthropic-messages", ""],
   ] as const) {
-    const plan = await launch(protocol);
-    dir = plan.env.MINIMAX_DATA_DIR;
-    const file = join(dir, "config.yaml"), config = JSON.parse(await readFile(file, "utf8"));
-    assert.equal(config.defaultModel, "custom_provider:shiko/fixture");
-    assert.equal(config.custom_provider.shiko.api, api);
-    assert.deepEqual(config.custom_provider.shiko.options, { baseURL: origin + suffix, authMode: "api-key", apiKey });
-    assert.equal(JSON.stringify(plan).includes(apiKey), false);
-    if (process.platform !== "win32") assert.equal((await lstat(file)).mode & 0o777, 0o600);
+    const first = await adapter.openSession(options(protocol));
+    try {
+      const plan = await adapter.prepareLaunch(options(protocol, "competing"));
+      const file = join(plan.env.MINIMAX_DATA_DIR, "config.yaml");
+      await assert.rejects(adapter.openSession(options(protocol, "competing")), { details: { code: "GATEWAY_PROFILE_IN_USE" } });
+      const config = JSON.parse(await readFile(file, "utf8"));
+      assert.equal(config.defaultModel, "custom_provider:shiko/fixture");
+      assert.equal(config.custom_provider.shiko.api, api);
+      assert.deepEqual(config.custom_provider.shiko.options, { baseURL: origin + suffix, authMode: "api-key", apiKey });
+      assert.equal(JSON.stringify(plan).includes(apiKey), false);
+      if (process.platform !== "win32") assert.equal((await lstat(file)).mode & 0o777, 0o600);
+    } finally { await first.close(); }
   }
   if (process.platform !== "win32") {
-    await chmod(dir, 0o755);
-    await assert.rejects(launch("openai-chat"), { code: "FAILED_PRECONDITION" });
+    const plan = await adapter.prepareLaunch(options("openai-chat"));
+    await chmod(plan.env.MINIMAX_DATA_DIR, 0o755);
+    await assert.rejects(adapter.openSession(options("openai-chat")), { code: "FAILED_PRECONDITION" });
   }
 });
 
