@@ -96,7 +96,13 @@ test("MiniMax only writes a private config for the active gateway session", asyn
       const config = JSON.parse(await readFile(file, "utf8"));
       assert.equal(config.defaultModel, "custom_provider:shiko/fixture");
       assert.equal(config.custom_provider.shiko.api, api);
-      assert.deepEqual(config.custom_provider.shiko.options, { baseURL: origin + suffix, authMode: "api-key", apiKey });
+      const configured = config.custom_provider.shiko.options;
+      assert.equal(configured.authMode, "api-key");
+      assert.equal(configured.apiKey, apiKey);
+      if (protocol === "anthropic-messages") {
+        const clientBase = configured.baseURL.replace(/\/+$/, "").replace(/\/v1$/, "");
+        assert.equal(new URL(clientBase + "/v1/messages").pathname, "/g/v1/v1/messages");
+      } else assert.equal(configured.baseURL, origin + suffix);
       assert.equal(JSON.stringify(plan).includes(apiKey), false);
       if (process.platform !== "win32") assert.equal((await lstat(file)).mode & 0o777, 0o600);
     } finally { await first.close(); }

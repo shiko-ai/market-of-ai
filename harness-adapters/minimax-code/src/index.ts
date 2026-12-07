@@ -112,7 +112,11 @@ async function configureGateway(dir: string, endpoint: NonNullable<HarnessSessio
   const config = join(dir, "config.yaml");
   await secureConfig(config);
   const protocol = endpoint.protocol ?? "openai-chat";
-  const baseURL = gatewayBaseUrl(endpoint.baseUrl, protocol !== "anthropic-messages");
+  const normalized = gatewayBaseUrl(endpoint.baseUrl, protocol !== "anthropic-messages");
+  // mcode strips a terminal /v1 before appending /v1/messages. Keep the group ID
+  // out of that suffix check; the HTTP URL parser then removes the dot segment.
+  const baseURL = protocol === "anthropic-messages" && new URL(normalized).pathname === "/g/v1"
+    ? normalized.replace(/(?=[?#]|$)/, "/.") : normalized;
   const target = `custom_provider:${GATEWAY_PROVIDER}/${model}`;
   // JSON is valid YAML. Seed the native provider before mcode starts so the credential is never in argv.
   await writeJsonAtomic(config, {
