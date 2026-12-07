@@ -1,11 +1,10 @@
 import { createRequire } from "node:module";
 import {
   HARNESS_ADAPTER_CAPABILITY, PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR,
-  type PluginModule,
+  type HarnessConfigureGatewayOptions, type HarnessConfigureGatewayResult, type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
-import { createAgentDesktopAdapter, runTraeWizard, type DesktopAppProfile, type TraeWizardDriver,
-  type TraeWizardInput, type TraeWizardResult, type TraeWizardStep } from "@shiko-ai/agent-desktop-core";
+import { configureTraeGateway, createAgentDesktopAdapter, type DesktopAppProfile, type TraeWizardDriver } from "@shiko-ai/agent-desktop-core";
 
 export const profile: DesktopAppProfile = {
   targetId: "traework-desktop",
@@ -14,7 +13,7 @@ export const profile: DesktopAppProfile = {
     "/Applications/TraeWork.app", "~/Applications/TraeWork.app",
     "/Applications/TRAE SOLO.app", "~/Applications/TRAE SOLO.app"],
   bundleIds: ["com.trae.app", "com.trae.solo.app"],
-  externalKeyConfig: "manual-in-app",
+  externalKeyConfig: "trae-desktop-wizard",
   processNames: ["Trae", "TraeWork", "TRAE SOLO"],
   appNames: ["Trae", "TraeWork", "TRAE SOLO"],
   nativeDir: "~/Library/Application Support/Trae",
@@ -30,10 +29,10 @@ export const profile: DesktopAppProfile = {
   promptPreamble: "你正在通过 Shiko 桌面适配器接收成员指令。完成任务后请使用已配置的 Shiko MCP 工具（send_message / write_doc / ack_message 等）回群，不要只在当前窗口回答。",
 };
 
-export function createTraeworkAdapter() {
+export function createTraeworkAdapter(driver?: TraeWizardDriver) {
   return Object.assign(createAgentDesktopAdapter(profile), {
-    configureGateway: (input: TraeWizardInput, driver: TraeWizardDriver, progress?: (step: TraeWizardStep) => void): Promise<TraeWizardResult> =>
-      runTraeWizard(profile.bundleIds ?? [], input, driver, progress),
+    configureGateway: (options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> =>
+      configureTraeGateway(profile.bundleIds ?? [], options, driver),
   });
 }
 
@@ -46,7 +45,7 @@ export const adapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for TraeWork desktop via macOS Accessibility automation.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.gateway.configure"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createTraeworkAdapter(), context);

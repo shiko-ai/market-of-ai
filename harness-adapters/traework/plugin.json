@@ -12,6 +12,7 @@
       "version": 1,
       "methods": [
         "adapter.info",
+        "adapter.gateway.configure",
         "adapter.discover",
         "adapter.probe",
         "adapter.location.resolve",
@@ -61,7 +62,7 @@
       "toolFreeSessions": false,
       "assessmentWorkspace": false,
       "skillInjection": "prompt",
-      "externalKeyConfig": "manual-in-app"
+      "externalKeyConfig": "trae-desktop-wizard"
     },
     "cliVersionRange": ">=1.0.0",
     "loginSharing": "relogin"

@@ -12,6 +12,7 @@
       "version": 1,
       "methods": [
         "adapter.info",
+        "adapter.gateway.configure",
         "adapter.discover",
         "adapter.probe",
         "adapter.location.resolve",
@@ -58,7 +59,7 @@
       "subscriptionOAuth": false,
       "steer": false,
       "supportedModelProtocols": [],
-      "externalKeyConfig": "manual-in-app"
+      "externalKeyConfig": "qoder-pty-wizard"
     },
     "cliVersionRange": ">=0.1.0",
     "loginSharing": "relogin"
