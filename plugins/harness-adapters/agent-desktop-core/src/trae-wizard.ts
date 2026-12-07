@@ -76,8 +76,6 @@ export interface TraeWizardDriver {
   clearDraft(window: TraeWizardWindow): Promise<void>;
 }
 
-const uncertain = new Set<string>();
-
 export async function runTraeWizard(bundleIds: readonly string[], input: TraeWizardInput, driver: TraeWizardDriver,
   onStep: (step: TraeWizardStep) => void = () => undefined): Promise<TraeWizardResult> {
   let step: TraeWizardStep = "preflight";
@@ -96,7 +94,6 @@ export async function runTraeWizard(bundleIds: readonly string[], input: TraeWiz
       || url.username || url.password || url.search || url.hash || !input.model || input.model.trim() !== input.model
       || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(input.model)) return fail("unsafe-destination");
   let release: (() => Promise<void>) | undefined, window: TraeWizardWindow | undefined, filled = false;
-  const item = JSON.stringify([bundleIds, input.model, input.baseUrl]);
   const saved = async (): Promise<TraeWizardResult> => {
     let connected = false;
     if (input.testConnection && driver.probe && !input.signal?.aborted) {
@@ -115,12 +112,6 @@ export async function runTraeWizard(bundleIds: readonly string[], input: TraeWiz
     if (!await driver.signedIn(window, budget("login", 5000))) return fail("login-required");
     if (!await driver.openModels(window, { shortcut: "Cmd+,", labels: ["Models", "模型"] }, budget("models", 5000)))
       return fail("unavailable");
-    if (uncertain.has(item)) {
-      const previous = await driver.readback(window, input, budget("readback", 5000));
-      if (previous === "unknown") return fail("unknown-save");
-      uncertain.delete(item);
-      if (previous === "saved") return input.phase === "probe" ? fail("unknown-save") : await saved();
-    }
     const safety = budget("destination", 5000);
     const destination = await driver.inspect(window, input, safety);
     if (destination === "exists") return fail("unknown-save");
@@ -140,14 +131,12 @@ export async function runTraeWizard(bundleIds: readonly string[], input: TraeWiz
     }
     if (!await driver.focused(window, fill)) return fail("ambiguous-window");
     const readback = budget("readback", 60_000);
-    uncertain.add(item);
     try { await driver.submitOnce(window, readback); } catch { /* Resolve from the reopened settings. */ }
     if (await driver.readback(window, input, readback) !== "saved") return fail("unknown-save");
-    uncertain.delete(item);
     filled = false;
     return await saved();
   } catch {
-    return fail(input.signal?.aborted ? "cancelled" : uncertain.has(item) ? "unknown-save" : "unavailable");
+    return fail(input.signal?.aborted ? "cancelled" : filled ? "unknown-save" : "unavailable");
   } finally {
     if (filled && window) await driver.clearDraft(window).catch(() => undefined);
     await release?.().catch(() => undefined);
