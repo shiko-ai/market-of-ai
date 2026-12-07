@@ -39,12 +39,15 @@ function isInternalSystemMessage(row: Record<string, unknown>, content: string):
   const lowPriority = /^(?:MESSAGE_PRIORITY_)?LOW$/i;
   const backgroundCallback = /^background[ _-]callback$/i;
   if (lowPriority.test(string(row.priority) ?? "") || backgroundCallback.test(string(row.source) ?? "")) return true;
-  const opening = /^\s*<SYSTEM_MESSAGE\b[^>\r\n]*>\s*/.exec(content);
+  const opening = /(?:^|\r?\n)\s*<SYSTEM_MESSAGE\b[^>\r\n]*>\s*/.exec(content);
+  const openingTag = opening?.[0] ?? "";
   // Read envelope metadata only. A user's submitted text can contain the same markers.
-  const header = content.slice(opening?.[0].length ?? 0).trimStart().split(/\r?\n|\scontent\s*=/, 1)[0];
+  const header = content.slice(opening ? opening.index + openingTag.length : 0).trimStart().split(/\r?\n|\scontent\s*=/, 1)[0];
+  const sender = /\bsender\s*=\s*["']?([^\s"']+)/i.exec(header)?.[1];
   return /^\[(?:Notice|Callback|Background[ _-]Callback)\]/i.test(header)
-    || /\bpriority\s*=\s*["']?(?:MESSAGE_PRIORITY_)?LOW\b/i.test((opening?.[0] ?? "") + header)
-    || /\bsource\s*=\s*["']?background[ _-]callback\b/i.test(header);
+    || /\bpriority\s*=\s*["']?(?:MESSAGE_PRIORITY_)?LOW\b/i.test(openingTag + header)
+    || /\bsource\s*=\s*["']?background[ _-]callback\b/i.test(header)
+    || (sender !== undefined && sender.toLowerCase() !== "system");
 }
 
 export function antigravitySubmittedText(row: Record<string, unknown>): string | undefined {

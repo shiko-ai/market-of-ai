@@ -71,15 +71,17 @@ test("Antigravity skips background system messages while scoping a resumed turn"
   const callback = { type: "SYSTEM_MESSAGE", role: "user",
     content: "<SYSTEM_MESSAGE>\n[Message] source=background_callback content=Task completed\n</SYSTEM_MESSAGE>" };
   const notice = { type: "SYSTEM_MESSAGE", role: "user", content: "[Notice] Ready" };
+  const taskCallback = { type: "SYSTEM_MESSAGE", content: "The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-07T23:08:08Z sender=6653ca6b-974f-4a35-8107-30dda07badbb/task-1377 priority=MESSAGE_PRIORITY_HIGH content=Task finished\n</SYSTEM_MESSAGE>" };
+  const preambledInput = (text: string) => ({ type: "SYSTEM_MESSAGE", content: `The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-07T23:04:58Z sender=system priority=MESSAGE_PRIORITY_HIGH content=${text}\n</SYSTEM_MESSAGE>` });
   const reply = { type: "PLANNER_RESPONSE", status: "DONE", content: "The resumed answer" };
   const scope = { input: "SYSTEM_MESSAGE" as const, payload, inputSeen: false };
-  await writeFile(file, jsonl([callback, input(payload), restartNotice, notice, reply]));
+  await writeFile(file, jsonl([callback, preambledInput(payload), restartNotice, notice, taskCallback, reply]));
   const turn = await readTranscriptRange(file, 0, false, scope);
   assert.equal(turn.turnState, "matched");
   assert.deepEqual(parseAntigravityTranscript(turn.content).map(message => [message.role, message.parts]), [
     ["assistant", [{ type: "text", text: reply.content }]],
   ]);
-  await writeFile(file, jsonl([input(payload), restartNotice, input("Another user turn"), reply]));
+  await writeFile(file, jsonl([preambledInput(payload), restartNotice, taskCallback, input("Another user turn"), reply]));
   assert.equal((await readTranscriptRange(file, 0, false, scope)).turnState, "unconfirmed");
 });
 
