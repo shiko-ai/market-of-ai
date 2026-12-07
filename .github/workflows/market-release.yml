@@ -63,6 +63,10 @@ jobs:
           fi
           node "${ARGS[@]}"
 
+      - name: Verify release-assets.json via release:verify (cross-env safe)
+        if: inputs.dry_run != true
+        run: node scripts/market-release.mjs --verify-only --repo-slug "$GITHUB_REPOSITORY"
+
       - name: Commit updated release-assets.json & release-receipts.json
         if: inputs.dry_run != true
         run: |

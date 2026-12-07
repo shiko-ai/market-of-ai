@@ -12,7 +12,7 @@
     "build:manifest": "node scripts/build-manifest.mjs",
     "release:assets": "node scripts/market-release.mjs",
     "release:publish": "node scripts/market-release.mjs --publish-missing",
-    "release:verify": "node scripts/release-assets.mjs --verify --in release-assets.json --receipts release-receipts.json",
+    "release:verify": "node scripts/market-release.mjs --verify-only",
     "test:catalog": "node --test scripts/*.test.mjs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",

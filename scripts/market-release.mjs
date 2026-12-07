@@ -8,6 +8,7 @@
  *
  * Usage:
  *   node scripts/market-release.mjs --publish-missing
+ *   node scripts/market-release.mjs --verify-only
  *   node scripts/market-release.mjs --dry-run
  *   node scripts/market-release.mjs --notify-sync --verify-origin https://hikoohq.com
  */
@@ -318,7 +319,7 @@ export async function verifyPublicReadback(origin, releaseAssetsManifest) {
 
 function parseCli(argv) {
   const opts = {};
-  const flags = new Set(["publish-missing", "dry-run", "notify-sync"]);
+  const flags = new Set(["publish-missing", "dry-run", "notify-sync", "verify-only"]);
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (!token.startsWith("--")) throw Error("未知位置参数: " + token);
@@ -354,6 +355,40 @@ async function main() {
   });
 
   const receiptsDoc = loadReceiptsFile(receiptsPath, repoSlug);
+
+  if (opts["verify-only"]) {
+    check(fs.existsSync(outPath), `找不到待校验的发行映射文件: ${outPath}`);
+    const existingManifest = JSON.parse(fs.readFileSync(outPath, "utf8"));
+    const verifiedDir = await stageSkillZipAssets(existingManifest, dry.zipBuffers, receiptsDoc.receipts);
+    try {
+      const verifyResult = verifyReleaseAssetsManifest({
+        repoRoot,
+        manifest: existingManifest,
+        receipts: receiptsDoc.receipts,
+        verifiedAssetsDir: verifiedDir,
+      });
+      check(
+        existingManifest.entry_count === dry.manifest.entry_count,
+        `release-assets.json 条目数 (${existingManifest.entry_count}) 与 manifest.json (${dry.manifest.entry_count}) 不一致`,
+      );
+      console.log(
+        JSON.stringify(
+          {
+            ok: true,
+            mode: "verify_only",
+            repo: existingManifest.repo,
+            count: verifyResult.count,
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      if (verifiedDir) fs.rmSync(verifiedDir, { recursive: true, force: true });
+    }
+    return;
+  }
+
   const missing = findMissingSkillZips(dry.manifest.entries, receiptsDoc.receipts);
 
   const publishedNow = [];

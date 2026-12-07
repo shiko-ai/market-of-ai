@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   buildSyncPayload,
   findMissingSkillZips,
@@ -206,5 +208,105 @@ test("notifySyncWebhook and verifyPublicReadback verify HMAC signature and asset
     assert.equal(readback.checked.length, 2);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("market-release.mjs --verify-only verifies release-assets.json offline and rejects tampering", () => {
+  const scriptPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "market-release.mjs");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "market-release-verify-only-"));
+  try {
+    const git = (...args) =>
+      execFileSync("git", args, {
+        cwd: tmpDir,
+        encoding: "utf8",
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      }).trim();
+    git("init", "-q");
+    git("config", "user.name", "test");
+    git("config", "user.email", "test@example.com");
+
+    const pkgDir = path.join(tmpDir, "mcps", "sample-mcp");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    const mcpJson = JSON.stringify({ name: "sample", transport: "stdio", command: "node" }, null, 2) + "\n";
+    const manifestObj = {
+      schema_version: "1.0",
+      id: "mcps/sample-mcp",
+      type: "mcp",
+      market_group: "gear",
+      name: "Sample MCP",
+      version: "1.0.0",
+      owner_github: "official",
+      summary: "Sample",
+      categories: ["研发"],
+      tags: [],
+      license: "MIT",
+      permissions: { shell: false, network: false, filesystem: "none", env: [] },
+      dependencies: {},
+      entrypoints: { mcp: "mcp.json" },
+    };
+    fs.writeFileSync(path.join(pkgDir, "manifest.json"), JSON.stringify(manifestObj, null, 2) + "\n");
+    fs.writeFileSync(path.join(pkgDir, "mcp.json"), mcpJson);
+    git("add", ".");
+    git("commit", "-q", "-m", "init sample mcp");
+    const commitSha = git("rev-parse", "HEAD");
+
+    const manifestBytes = fs.readFileSync(path.join(pkgDir, "manifest.json"));
+    const mcpBytes = fs.readFileSync(path.join(pkgDir, "mcp.json"));
+    const filesHash = sha256(
+      JSON.stringify([
+        ["manifest.json", "100644", sha256(manifestBytes)],
+        ["mcp.json", "100644", sha256(mcpBytes)],
+      ]),
+    );
+    const contentSha = sha256(JSON.stringify(["agora-package-v1", filesHash, []]));
+
+    fs.writeFileSync(
+      path.join(tmpDir, "manifest.json"),
+      JSON.stringify(
+        {
+          repo: "shiko-ai/market-of-ai",
+          head_sha: commitSha,
+          releases: [
+            {
+              id: "mcps/sample-mcp",
+              version: "1.0.0",
+              commit_sha: commitSha,
+              content_sha256: contentSha,
+              dependency_lock: [],
+              source: "official",
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    // Generate release-assets.json and release-receipts.json
+    execFileSync(process.execPath, [scriptPath, "--repo", tmpDir], { encoding: "utf8" });
+
+    // --verify-only passes on untouched release-assets.json
+    const out = execFileSync(process.execPath, [scriptPath, "--repo", tmpDir, "--verify-only"], {
+      encoding: "utf8",
+    });
+    const parsed = JSON.parse(out);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.mode, "verify_only");
+    assert.equal(parsed.count, 1);
+
+    // --verify-only rejects tampered release-assets.json
+    const assetsPath = path.join(tmpDir, "release-assets.json");
+    const tampered = JSON.parse(fs.readFileSync(assetsPath, "utf8"));
+    tampered.entries[0].sha256 = "0".repeat(64);
+    fs.writeFileSync(assetsPath, JSON.stringify(tampered));
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [scriptPath, "--repo", tmpDir, "--verify-only"], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }),
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
