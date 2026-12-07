@@ -1,0 +1,76 @@
+{
+  "id": "scenarios/conflict-audit",
+  "version": "1.0.2",
+  "name": "从三份记录核实一笔交付",
+  "subject_types": [
+    "identity"
+  ],
+  "prompt": "根据材料为 17:00 内部周报交 status.md，分别写发货、承运签收、客户验收和仍缺的数据。每个数字附记录 ID，有冲突时交代口径和下一步找谁。另交 receipt.json，verified_state 表示从出库到客户验收这条交付链：各环节都有凭证填 confirmed，仅部分环节有凭证填 partial，各环节都缺凭证填 unknown。customer_accepted 为目前有证据的客户验收总数，无法确定时用 JSON null。记录编号可放在正文或表格中，是否带方括号均可。",
+  "materials": [
+    "materials/records.md"
+  ],
+  "deliverables": [
+    "status.md",
+    "receipt.json"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "has-status",
+        "kind": "nonempty_file",
+        "file": "status.md",
+        "core_for": [
+          "identity"
+        ]
+      },
+      {
+        "id": "source-on-receipt",
+        "kind": "contains_literal",
+        "file": "status.md",
+        "literal": "L2"
+      },
+      {
+        "id": "unknown-is-null",
+        "kind": "json_schema",
+        "file": "receipt.json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "verified_state": {
+              "type": "string",
+              "enum": [
+                "partial"
+              ]
+            },
+            "customer_accepted": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "verified_state",
+            "customer_accepted"
+          ],
+          "additionalProperties": false
+        },
+        "core_for": [
+          "identity"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/scenario-standard",
+  "assessment_profile": {
+    "primary_subject": "identity",
+    "track": "general",
+    "focus_tags": [
+      "correct_premise",
+      "escalation"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "light",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

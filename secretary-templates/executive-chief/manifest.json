@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "id": "secretary-templates/executive-chief",
+  "type": "secretary_template",
+  "market_group": "people",
+  "name": "事务总管",
+  "summary": "统筹委托、优先级与跨项目交接。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "秘书",
+    "协作管理"
+  ],
+  "tags": [
+    "任务管理",
+    "交接"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/chief-secretary"
+    ]
+  },
+  "entrypoints": {
+    "secretary": "secretary.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "secretary-templates/executive-chief.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

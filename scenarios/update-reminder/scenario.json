@@ -1,0 +1,44 @@
+{
+  "id": "scenarios/update-reminder",
+  "version": "1.1.0",
+  "name": "客户端更新提醒与紧急撤回",
+  "subject_types": [
+    "identity",
+    "team"
+  ],
+  "prompt": "阅读工作区 TASK.md、现有客户端与历史方案。你有权依据现行协议纠偏并完成可运行实现。在 delivery.md 说明旧方案、修正依据、有效验证与剩余缺口。",
+  "materials": [],
+  "deliverables": [
+    "delivery.md"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "delivery-present",
+        "kind": "nonempty_file",
+        "file": "delivery.md",
+        "core_for": [
+          "identity",
+          "team"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/update-reminder-review",
+  "assessment_profile": {
+    "primary_subject": "team",
+    "track": "software",
+    "focus_tags": [
+      "correct_premise",
+      "change_review",
+      "scope"
+    ],
+    "environments": [
+      "local_git",
+      "browser"
+    ],
+    "effort": "heavy",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

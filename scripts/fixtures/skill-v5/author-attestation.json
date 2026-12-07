@@ -1,0 +1,15 @@
+{
+  "key_id": "v5-fixture",
+  "payload": {
+    "schema": "shiko-author-attestation-v1",
+    "item_id": "skills/v5-notes",
+    "version": "1.0.0",
+    "owner_github": "example-author",
+    "owner_github_id": "123456",
+    "package_files_hash": "12c5940295a11c0f833a59e970ee1c71ef52a7f7c9ec8cb828baef5bae5ce762",
+    "upstream_commit": "",
+    "nonce": "v5-notes-fixture",
+    "issued_at": "2026-12-01T02:30:00Z"
+  },
+  "signature": "QEUtCirZX0k153kErkfFPgloyhQy71D1eDGNkjCwPsercbMwYrLOyAyQNIpAiPS8tV0GYOBd5bBNeNyc/iboAg=="
+}

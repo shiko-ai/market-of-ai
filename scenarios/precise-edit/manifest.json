@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/precise-edit",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "只改指定的预约提示",
+  "summary": "在两处相似文案中改对一处，保留其余字段、编号和原文。",
+  "version": "1.0.1",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "审校"
+  ],
+  "tags": [],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

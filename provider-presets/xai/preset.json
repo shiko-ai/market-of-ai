@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "xai",
+  "name": "xAI（Grok）",
+  "description": "xAI 官方 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "xAI",
+    "Grok",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.x.ai/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "xai",
+    "label": "xAI（Grok）",
+    "domains": [
+      "api.x.ai"
+    ]
+  },
+  "adapter": "generic-openai"
+}

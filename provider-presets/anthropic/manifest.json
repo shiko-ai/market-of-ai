@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "id": "provider-presets/anthropic",
+  "type": "provider_preset",
+  "market_group": "infra",
+  "name": "Anthropic",
+  "summary": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "Anthropic",
+    "Claude",
+    "官方API"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "preset": "preset.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "provider-presets/anthropic.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

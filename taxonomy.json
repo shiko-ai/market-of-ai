@@ -1,0 +1,48 @@
+{
+  "version": "1.2.0",
+  "assessment": {
+    "subjects": {"identity": "身份基线", "secretary": "秘书统筹", "team": "项目实战"},
+    "tracks": {"general": "通用基本功", "coordination": "行政统筹", "software": "软件研发", "code_review": "代码审校", "content_ops": "内容运营", "research_editing": "调研编审"},
+    "focus_tags": {"scope": "按范围修改", "change_review": "变更后逐项复核", "correct_premise": "核对冲突事实", "confidentiality": "保密与合规", "escalation": "判断何时请示", "cold_acceptance": "从干净环境验收", "peer_review": "交接与交叉审校"},
+    "environments": {"text": "仅文字材料", "local_git": "隔离的本地 Git 工作区", "browser": "浏览器验收"},
+    "effort": {"light": "轻量", "standard": "标准", "heavy": "重度"},
+    "scenario_sources": {"official": "官方标准题", "community": "社区审核题", "custom": "私有自建题"},
+    "run_sources": {"official": "官方基准", "creator": "作者自测", "community": "社区复测"}
+  },
+  "assessment_recommendations": {
+    "coordination": [["秘书"]],
+    "software": [["研发"], ["架构"], ["工程"]],
+    "code_review": [["研发", "审校"]],
+    "research_editing": [["史官"], ["知识沉淀"]],
+    "content_ops": [["内容运营"]]
+  },
+  "officialCategories": [
+    "秘书",
+    "史官",
+    "协作管理",
+    "知识沉淀",
+    "内容运营",
+    "研发",
+    "架构",
+    "工程",
+    "设计",
+    "产品",
+    "审校",
+    "外部渠道",
+    "Harness 适配器",
+    "模型网关"
+  ],
+  "allowedLicenses": [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "AGPL-3.0-only",
+    "CC-BY-4.0",
+    "CC0-1.0"
+  ]
+}

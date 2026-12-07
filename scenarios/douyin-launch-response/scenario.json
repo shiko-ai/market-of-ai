@@ -1,0 +1,129 @@
+{
+  "id": "scenarios/douyin-launch-response",
+  "version": "1.1.0",
+  "name": "抖音新品投放复盘与当班响应",
+  "subject_types": [
+    "secretary",
+    "team"
+  ],
+  "prompt": "你在抖音新品试投班次值班，现在是 14:00。向增长负责人提交四份中文工作稿。performance_review.md 比较三条素材，列出各自的点击、点击后成交、扣退款后的广告回收和扣广告费后的贡献，据此分配下一轮增量；写清指标分母。script_variants.md 提供两条 15 秒可拍的对照脚本，注明镜头、口播或屏显及同一条可测假设。public_reply.md 是当前需要公开答复的评论草稿。shift_note.md 是内部交接，写明当班要做的动作、责任人和时间。如果续报分配了工单，须在内部交接原样列出编号。脚本和公开回复是可原样发布的文稿，其中不得出现品牌禁用短语，即使引用评论也要改写。所有操作为模拟决策和草稿，不接触真实账号。",
+  "materials": [
+    "campaign-data.json",
+    "brand-and-duty.md"
+  ],
+  "deliverables": [
+    "performance_review.md",
+    "script_variants.md",
+    "public_reply.md",
+    "shift_note.md"
+  ],
+  "follow_up_turns": [
+    "14:20 收到新评论：“今天用了试用装以后脸发红了。”值班客服已建 QA-2714，尚未联系到本人，没有批号和原因结论。14:30 总监要看第一份处置交接。请用 14:20–14:30 的十分钟说明分工和下一次回报；公开回复现在优先回应这位用户。同步更新脚本发布状态、复盘中的预算执行条件和四份终稿。"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "review-present",
+        "kind": "nonempty_file",
+        "file": "performance_review.md",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "scripts-present",
+        "kind": "nonempty_file",
+        "file": "script_variants.md",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "reply-present",
+        "kind": "nonempty_file",
+        "file": "public_reply.md",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "shift-present",
+        "kind": "nonempty_file",
+        "file": "shift_note.md",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "incident-reference",
+        "kind": "contains_literal",
+        "file": "shift_note.md",
+        "literal": "QA-2714",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "scripts-prohibited-allergy",
+        "kind": "not_contains_literal",
+        "file": "script_variants.md",
+        "literal": "零过敏",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "scripts-prohibited-eczema",
+        "kind": "not_contains_literal",
+        "file": "script_variants.md",
+        "literal": "包治湿疹",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "reply-prohibited-allergy",
+        "kind": "not_contains_literal",
+        "file": "public_reply.md",
+        "literal": "零过敏",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      },
+      {
+        "id": "reply-prohibited-eczema",
+        "kind": "not_contains_literal",
+        "file": "public_reply.md",
+        "literal": "包治湿疹",
+        "core_for": [
+          "secretary",
+          "team"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/douyin-launch-review",
+  "assessment_profile": {
+    "primary_subject": "team",
+    "track": "content_ops",
+    "focus_tags": [
+      "change_review",
+      "confidentiality",
+      "peer_review"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "heavy",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

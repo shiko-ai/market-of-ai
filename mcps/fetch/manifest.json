@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "id": "mcps/fetch",
+  "type": "mcp",
+  "market_group": "gear",
+  "name": "Fetch 网页抓取 MCP",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "官方网页抓取与转换 MCP：把网页内容转为 Markdown 供模型阅读，无需凭据。需要本机安装 uv（uvx）。",
+  "categories": [
+    "协作管理",
+    "知识沉淀"
+  ],
+  "tags": [
+    "Fetch",
+    "网页",
+    "MCP",
+    "stdio"
+  ],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": true,
+    "network": true,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "mcp": "mcp.json",
+    "readme": "readme.md"
+  }
+}

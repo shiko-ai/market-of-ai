@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "id": "mcps/filesystem-readonly",
+  "type": "mcp",
+  "market_group": "gear",
+  "name": "工作区文件读写",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "使用固定版本的 Filesystem MCP 在采用时选定的工作区内读取、写入、编辑和移动文件。",
+  "categories": [
+    "研发",
+    "工程"
+  ],
+  "tags": [
+    "MCP",
+    "文件系统",
+    "标准声明"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "ai_tool_min": "1.19.0",
+    "target_id": "opencode-cli"
+  },
+  "permissions": {
+    "shell": true,
+    "network": true,
+    "filesystem": "workspace",
+    "env": [],
+    "filesystem_access": "read-write"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "mcp": "mcp.json",
+    "readme": "readme.md"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "id": "mcps/filesystem-workspace-demo",
+  "type": "mcp",
+  "market_group": "gear",
+  "name": "工作区文件读写示例",
+  "version": "1.0.0",
+  "owner_github": "bob",
+  "upstream": {
+    "origin": "npm",
+    "package_scope": "@modelcontextprotocol",
+    "package_author": "Anthropic, PBC",
+    "author": "modelcontextprotocol",
+    "repository": "https://github.com/modelcontextprotocol/servers",
+    "reference": "@modelcontextprotocol/server-filesystem@2025.11.25"
+  },
+  "summary": "通过 Filesystem MCP 访问安装时选定的工作区目录，具体执行包版本以 mcp.json 与 upstream.reference 为准。",
+  "categories": [
+    "研发"
+  ],
+  "license": "MIT",
+  "permissions": {
+    "shell": true,
+    "network": true,
+    "filesystem": "workspace",
+    "filesystem_access": "read-write",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "mcp": "mcp.json",
+    "readme": "readme.md"
+  }
+}

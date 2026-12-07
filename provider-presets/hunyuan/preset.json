@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "hunyuan",
+  "name": "腾讯混元",
+  "description": "腾讯混元 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "腾讯",
+    "混元",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.hunyuan.cloud.tencent.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "hunyuan",
+    "label": "腾讯混元",
+    "domains": [
+      "api.hunyuan.cloud.tencent.com"
+    ]
+  },
+  "adapter": "generic-openai"
+}

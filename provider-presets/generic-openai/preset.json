@@ -1,0 +1,25 @@
+{
+  "specVersion": "1",
+  "id": "generic-openai",
+  "name": "OpenAI 兼容（通用）",
+  "description": "适用于任意兼容 OpenAI Chat / Responses 协议的 API 供应商或中转站。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "OpenAI兼容",
+    "中转站",
+    "通用"
+  ],
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  }
+}

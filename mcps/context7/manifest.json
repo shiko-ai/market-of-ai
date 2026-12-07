@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "id": "mcps/context7",
+  "type": "mcp",
+  "market_group": "gear",
+  "name": "Context7 文档 MCP",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "按库名检索最新官方文档与代码示例的远程 MCP。安装时在 CONTEXT7_API_KEY 中填入 API Key（该头为上游要求的凭据）。",
+  "categories": [
+    "研发",
+    "知识沉淀"
+  ],
+  "tags": [
+    "Context7",
+    "文档",
+    "MCP",
+    "HTTP"
+  ],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": true,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "mcp": "mcp.json",
+    "readme": "readme.md"
+  }
+}

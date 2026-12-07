@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/fullstack-engineer",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "全栈工程师",
+  "summary": "按既定契约实现可维护变更，并报告真实构建和回归证据。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "研发",
+    "工程"
+  ],
+  "tags": [
+    "实现",
+    "验证"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "identity-templates/fullstack-engineer.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

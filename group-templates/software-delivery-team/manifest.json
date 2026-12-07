@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/software-delivery-team",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "软件交付组",
+  "summary": "从需求收敛、实现到独立审校完成一个可验证的软件变更。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "研发",
+    "协作管理"
+  ],
+  "tags": [
+    "软件交付",
+    "代码审查"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/architect-lead",
+      "identity-templates/code-reviewer",
+      "identity-templates/fullstack-engineer",
+      "identity-templates/project-historian"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
+    "path": "group-templates/software-delivery-team.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "NOASSERTION"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "id": "skills/shiko-group-lead",
+  "type": "skill",
+  "market_group": "gear",
+  "name": "项目组负责人",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "跟进项目组空闲提醒、并行泳道、组队批复和交付收口。",
+  "categories": [
+    "协作管理"
+  ],
+  "tags": [],
+  "license": "Apache-2.0",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "external_clients": [
+      "claude-code"
+    ]
+  },
+  "permissions": {
+    "shell": false,
+    "network": false,
+    "filesystem": "none",
+    "env": []
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "readme": "readme.md",
+    "skill": "payload/SKILL.md"
+  }
+}

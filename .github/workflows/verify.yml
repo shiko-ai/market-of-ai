@@ -3,7 +3,22 @@ name: verify
 on:
   push:
     branches: [main]
+    paths:
+      - "plugins/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "vortex.ref"
+      - ".github/workflows/verify.yml"
   pull_request:
+    paths:
+      - "plugins/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "vortex.ref"
+      - ".github/workflows/verify.yml"
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -40,6 +55,6 @@ jobs:
         working-directory: vortex-of-ai
         run: pnpm install --frozen-lockfile && pnpm build
 
-      - name: Verify plugin
+      - name: Verify plugins
         working-directory: repo
         run: pnpm install --frozen-lockfile && pnpm verify

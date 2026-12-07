@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "id": "provider-presets/mistral",
+  "type": "provider_preset",
+  "market_group": "infra",
+  "name": "Mistral AI",
+  "summary": "Mistral AI 官方 OpenAI 兼容接口预设。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "Mistral",
+    "官方API"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "preset": "preset.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+    "path": "provider-presets/mistral.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "Apache-2.0"
+  }
+}

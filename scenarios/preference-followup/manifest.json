@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "scenarios/preference-followup",
+  "type": "scenario",
+  "market_group": "scenario",
+  "name": "三次交代后留下正确的待办",
+  "summary": "跟住截止时间和负责人变化，写出一条符合用户偏好的回复。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "秘书"
+  ],
+  "tags": [],
+  "entrypoints": {
+    "scenario": "scenario.json",
+    "readme": "readme.md"
+  }
+}

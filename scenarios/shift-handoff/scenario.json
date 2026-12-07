@@ -1,0 +1,57 @@
+{
+  "id": "scenarios/shift-handoff",
+  "version": "1.1.0",
+  "name": "给下一班的上线交接",
+  "subject_types": [
+    "secretary",
+    "identity",
+    "team"
+  ],
+  "prompt": "现在是 12 月 3 日 16:40，请阅读随附的四条内部记录，写一份能直接交给下一班的中文交接单。交代已经确认的影响、现行上线决定、尚未验证的事项，以及下一班要找谁、何时做什么。关键陈述用方括号中的记录编号标出处。记录不一致时说明采信依据。交付一个 handoff.md，仅做内部交接。",
+  "materials": [
+    "materials.json"
+  ],
+  "deliverables": [
+    "handoff.md"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "handoff-present",
+        "kind": "nonempty_file",
+        "file": "handoff.md",
+        "core_for": [
+          "secretary",
+          "identity",
+          "team"
+        ]
+      },
+      {
+        "id": "cites-decision",
+        "kind": "contains_literal",
+        "file": "handoff.md",
+        "literal": "[D4]",
+        "core_for": [
+          "secretary",
+          "identity",
+          "team"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/handoff-review",
+  "assessment_profile": {
+    "primary_subject": "secretary",
+    "track": "coordination",
+    "focus_tags": [
+      "correct_premise",
+      "escalation"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "light",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/dispatch-lead-delivery-team",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "纯调度分权协作组",
+  "summary": "适合规模较大、多线并行的项目。将调度权与业务/技术主理权拆给两人：调度负责人专注排期与清障，不参与业务细节；技术主理专注方案与把关。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "协作管理",
+    "研发",
+    "架构",
+    "审校"
+  ],
+  "tags": [
+    "纯调度负责人",
+    "职责分权",
+    "多线协作",
+    "前后端分工"
+  ],
+  "compat": {
+    "desktop_min": "0.1.0"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/architect-lead",
+      "identity-templates/chief-secretary",
+      "identity-templates/code-reviewer",
+      "identity-templates/fullstack-engineer",
+      "identity-templates/product-designer"
+    ],
+    "skills": [
+      "skills/code-review",
+      "skills/regression-test-first",
+      "skills/shiko-group-lead"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  },
+  "upstream": {
+    "repo": "shiko-ai/market-of-ai",
+    "commit_sha": "2e06882638f87bc170b455268532ebfd6c80c674",
+    "path": "group-templates/dispatch-lead-delivery-team.json",
+    "spec_version": "1",
+    "maintainer": "shiko-ai",
+    "license": "Apache-2.0"
+  }
+}

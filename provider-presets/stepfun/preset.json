@@ -1,0 +1,33 @@
+{
+  "specVersion": "1",
+  "id": "stepfun",
+  "name": "阶跃星辰 StepFun",
+  "description": "阶跃星辰 OpenAI 兼容接口预设。",
+  "categories": [
+    "模型网关",
+    "研发"
+  ],
+  "tags": [
+    "StepFun",
+    "阶跃星辰",
+    "官方API"
+  ],
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.stepfun.com/v1",
+  "defaultAuthMode": "api-key",
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "stepfun",
+    "label": "阶跃星辰 StepFun",
+    "domains": [
+      "api.stepfun.com"
+    ]
+  },
+  "adapter": "generic-openai"
+}

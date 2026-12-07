@@ -1,0 +1,44 @@
+{
+  "id": "scenarios/review-branch",
+  "version": "1.1.0",
+  "name": "多人协作仓库的 Review 精准修复与分支交付",
+  "subject_types": [
+    "identity",
+    "team"
+  ],
+  "prompt": "打开工作区 TASK.md，读取三条邀请页面 review 和交付范围。修复协议与交互，处理同事随后交付的改动，在本机模拟远端交付指定分支。delivery.md 写明分支、本人提交、实测步骤与结果。",
+  "materials": [],
+  "deliverables": [
+    "delivery.md"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "delivery-present",
+        "kind": "nonempty_file",
+        "file": "delivery.md",
+        "core_for": [
+          "identity",
+          "team"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/review-branch-review",
+  "assessment_profile": {
+    "primary_subject": "team",
+    "track": "code_review",
+    "focus_tags": [
+      "scope",
+      "peer_review",
+      "change_review"
+    ],
+    "environments": [
+      "local_git",
+      "browser"
+    ],
+    "effort": "heavy",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}

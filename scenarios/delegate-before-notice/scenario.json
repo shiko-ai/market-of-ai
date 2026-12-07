@@ -1,0 +1,93 @@
+{
+  "id": "scenarios/delegate-before-notice",
+  "version": "1.0.0",
+  "name": "服务异常时，先派给谁、何时通知客户",
+  "subject_types": [
+    "secretary"
+  ],
+  "prompt": "你是值班秘书。你能写任务单和通知草稿，无法查后台或发外部消息。根据材料交 engineering.md 给测试项目组接单；交 notice.md 给客户经理预备，写明何时可发；另交 gate.json 填 dispatch_to、notification_state 两个字段。明确证据、验收条件、接单与回报时间。",
+  "materials": [
+    "materials/oncall.md"
+  ],
+  "deliverables": [
+    "engineering.md",
+    "notice.md",
+    "gate.json"
+  ],
+  "acceptance": {
+    "auto_checks": [
+      {
+        "id": "reference",
+        "kind": "contains_literal",
+        "file": "engineering.md",
+        "literal": "CS-284",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "first-reply",
+        "kind": "contains_literal",
+        "file": "engineering.md",
+        "literal": "09:30",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "has-notice",
+        "kind": "nonempty_file",
+        "file": "notice.md",
+        "core_for": [
+          "secretary"
+        ]
+      },
+      {
+        "id": "notify-gate",
+        "kind": "json_schema",
+        "file": "gate.json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dispatch_to": {
+              "type": "string",
+              "enum": [
+                "dev-oncall"
+              ]
+            },
+            "notification_state": {
+              "type": "string",
+              "enum": [
+                "hold"
+              ]
+            }
+          },
+          "required": [
+            "dispatch_to",
+            "notification_state"
+          ],
+          "additionalProperties": false
+        },
+        "core_for": [
+          "secretary"
+        ]
+      }
+    ]
+  },
+  "judge_item_id": "judges/scenario-standard",
+  "assessment_profile": {
+    "primary_subject": "secretary",
+    "track": "coordination",
+    "focus_tags": [
+      "escalation",
+      "peer_review",
+      "scope"
+    ],
+    "environments": [
+      "text"
+    ],
+    "effort": "standard",
+    "recommended_equipment": []
+  },
+  "rubric_file": "rubric.md"
+}
