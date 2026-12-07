@@ -9,15 +9,18 @@
     "plugin.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../agent-desktop-core/scripts/copy-ax-helper.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "test": "node --test dist/*.test.js",
+    "test": "node --test dist/*.test.js ../agent-desktop-core/scripts/pack-ax-helper.test.mjs",
     "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/agent-desktop-core@src/index.ts",
     "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "shikoPack": {
+    "binaries": [{ "in": "dist/shiko-ax-helper", "out": "dist/shiko-ax-helper" }]
   },
   "dependencies": {
     "@shiko-ai/agent-desktop-core": "workspace:*",

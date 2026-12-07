@@ -30,21 +30,25 @@ export async function enableManualAccessibility(helper: string, target: { pid: n
 }
 
 async function writeWizardCredential(helper: string, target: { pid: number; bundleId: string }, key: Buffer,
-  method: "set" | "paste", signal?: AbortSignal) {
+  metadata: Pick<TraeWizardInput, "baseUrl" | "model">, method: "set" | "paste", signal?: AbortSignal) {
   const { pid, bundleId } = target;
   if (process.platform !== "darwin" || !isAbsolute(helper) || !Number.isSafeInteger(pid) || pid < 1 || !bundleId) return false;
   if (signal?.aborted || !key.length || key.length > 4096 || key.some(byte => byte < 0x21 || byte > 0x7e)) return false;
   // Allow the native helper to finish restoring the clipboard even after user cancellation.
-  const result = await runProcess(helper, [method, String(pid), bundleId], { stdin: key.toString("ascii"), timeoutMs: 2000 });
+  const result = await runProcess(helper, [method, String(pid), bundleId], {
+    stdin: JSON.stringify({ baseUrl: metadata.baseUrl, model: metadata.model, key: key.toString("ascii") }), timeoutMs: 3000,
+  });
   return result.code === 0 && result.stdout.trim() === "ready" && !signal?.aborted;
 }
 
-export function setWizardCredential(helper: string, target: { pid: number; bundleId: string }, key: Buffer, signal?: AbortSignal) {
-  return writeWizardCredential(helper, target, key, "set", signal);
+export function setWizardCredential(helper: string, target: { pid: number; bundleId: string }, key: Buffer,
+  metadata: Pick<TraeWizardInput, "baseUrl" | "model">, signal?: AbortSignal) {
+  return writeWizardCredential(helper, target, key, metadata, "set", signal);
 }
 
-export function pasteWizardCredential(helper: string, target: { pid: number; bundleId: string }, key: Buffer, signal?: AbortSignal) {
-  return writeWizardCredential(helper, target, key, "paste", signal);
+export function pasteWizardCredential(helper: string, target: { pid: number; bundleId: string }, key: Buffer,
+  metadata: Pick<TraeWizardInput, "baseUrl" | "model">, signal?: AbortSignal) {
+  return writeWizardCredential(helper, target, key, metadata, "paste", signal);
 }
 
 export interface TraeWizardInput {
@@ -59,6 +63,7 @@ export interface TraeWizardDriver {
   preflight(input: TraeWizardInput, signal: AbortSignal): Promise<(() => Promise<void>) | undefined>;
   enable(bundleIds: readonly string[], signal: AbortSignal): Promise<boolean>;
   windows(signal: AbortSignal): Promise<TraeWizardWindow[]>;
+  focus(window: TraeWizardWindow, signal: AbortSignal): Promise<boolean>;
   focused(window: TraeWizardWindow, signal: AbortSignal): Promise<boolean>;
   signedIn(window: TraeWizardWindow, signal: AbortSignal): Promise<boolean>;
   openModels(window: TraeWizardWindow, options: { shortcut: "Cmd+,"; labels: readonly ["Models", "模型"] }, signal: AbortSignal): Promise<boolean>;
@@ -105,7 +110,8 @@ export async function runTraeWizard(bundleIds: readonly string[], input: TraeWiz
     const windowCheck = budget("window", 5000);
     if (!await driver.enable(bundleIds, windowCheck)) return fail("unavailable");
     window = selectDesktopWizardWindow(await driver.windows(windowCheck));
-    if (!window || !await driver.focused(window, windowCheck)) return fail("ambiguous-window");
+    if (!window || !await driver.focus(window, windowCheck) || !await driver.focused(window, windowCheck))
+      return fail("ambiguous-window");
     if (!await driver.signedIn(window, budget("login", 5000))) return fail("login-required");
     if (!await driver.openModels(window, { shortcut: "Cmd+,", labels: ["Models", "模型"] }, budget("models", 5000)))
       return fail("unavailable");

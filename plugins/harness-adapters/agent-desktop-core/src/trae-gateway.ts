@@ -7,14 +7,14 @@ import { enableManualAccessibility, pasteWizardCredential, runTraeWizard, setWiz
   type TraeWizardDriver, type TraeWizardStep, type TraeWizardWindow } from "./trae-wizard.js";
 
 type GatewayOptions = HarnessConfigureGatewayOptions & { phase?: "probe" | "commit"; probeToken?: string };
-type Runtime = { helper: string; findProcess: typeof findDesktopProcess };
+export type TraeGatewayRuntime = { helper: string; findProcess: typeof findDesktopProcess };
 type Target = { pid: number; bundleId: string };
-const nativeRuntime: Runtime = {
+const nativeRuntime: TraeGatewayRuntime = {
   helper: fileURLToPath(new URL("./shiko-ax-helper", import.meta.url)), findProcess: findDesktopProcess,
 };
 const permits = new Map<string, { binding: string; expires: number; target?: Target }>();
 
-function nativeDriver(options: GatewayOptions, runtime: Runtime, previous?: Target) {
+function nativeDriver(options: GatewayOptions, runtime: TraeGatewayRuntime, previous?: Target) {
   const { helper } = runtime;
   let target: Target | undefined;
   const invoke = async (method: string, signal: AbortSignal, input?: object) => {
@@ -48,6 +48,7 @@ function nativeDriver(options: GatewayOptions, runtime: Runtime, previous?: Targ
       return false;
     },
     windows,
+    async focus(window, signal) { return (await invoke("focus", signal, { title: window.title }))?.code === 0; },
     async focused(window, signal) { return (await windows(signal)).some(item => item.id === window.id && item.focused && !item.hasSheet); },
     async signedIn(_window, signal) { return (await invoke("login", signal))?.code === 0; },
     async openModels(_window, _options, signal) {
@@ -66,8 +67,9 @@ function nativeDriver(options: GatewayOptions, runtime: Runtime, previous?: Targ
     },
     async getKey() { return Buffer.alloc(0); },
     async fill(_window, _input, key, signal) {
-      if (!target || options.phase !== "commit" || (await invoke("fill-meta", signal, metadata))?.code !== 0) return false;
-      return await setWizardCredential(helper, target, key, signal) || await pasteWizardCredential(helper, target, key, signal);
+      if (!target || options.phase !== "commit") return false;
+      return await setWizardCredential(helper, target, key, metadata, signal) ||
+        await pasteWizardCredential(helper, target, key, metadata, signal);
     },
     async submitOnce(_window, signal) {
       if (options.phase !== "commit" || (await invoke("submit", signal, metadata))?.code !== 0)
@@ -84,8 +86,9 @@ function nativeDriver(options: GatewayOptions, runtime: Runtime, previous?: Targ
 }
 
 export async function configureTraeGateway(
-  bundleIds: readonly string[], options: GatewayOptions, driver?: TraeWizardDriver, runtime = nativeRuntime,
+  bundleIds: readonly string[], options: GatewayOptions, driver?: TraeWizardDriver, runtimeOverrides?: Partial<TraeGatewayRuntime>,
 ): Promise<HarnessConfigureGatewayResult> {
+  const runtime = { ...nativeRuntime, ...runtimeOverrides };
   const unavailable: HarnessConfigureGatewayResult = { ok: false, saved: false, stage: "preflight", stages: [], errorCode: "DRIVER_UNAVAILABLE" };
   if (!driver && (process.platform !== "darwin" || !await isExecutableFile(runtime.helper))) return unavailable;
   if (options.protocol && options.protocol !== "openai-chat") return { ...unavailable, errorCode: "UNSUPPORTED" };

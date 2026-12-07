@@ -367,4 +367,4 @@ export function createAgentDesktopAdapter(profile: DesktopAppProfile) {
 }
 export { runTraeWizard, enableManualAccessibility, setWizardCredential, pasteWizardCredential, selectDesktopWizardWindow,
   type TraeWizardDriver, type TraeWizardInput, type TraeWizardResult, type TraeWizardStep } from "./trae-wizard.js";
-export { configureTraeGateway } from "./trae-gateway.js";
+export { configureTraeGateway, type TraeGatewayRuntime } from "./trae-gateway.js";

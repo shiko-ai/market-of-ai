@@ -1,0 +1,49 @@
+import { strict as assert } from "node:assert";
+import { execFile } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+test("the standard plugin package installs an executable, signed accessibility helper", { skip: process.platform !== "darwin" }, async t => {
+  const workspace = process.cwd();
+  const require = createRequire(join(workspace, "package.json"));
+  const { x } = require("tar");
+  const root = await mkdtemp(join(workspace, ".ax-release-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const signingKey = join(root, "fixture.pem");
+  const { privateKey } = generateKeyPairSync("ed25519");
+  await writeFile(signingKey, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  const result = await run(process.execPath, [
+    join(workspace, "node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs"),
+    "--out", join(root, "release"), "--key", signingKey,
+  ], { cwd: workspace });
+  const release = result.stdout.trim();
+  const install = join(root, "installed");
+  await mkdir(install);
+  await x({ cwd: install, file: release, noChmod: true, strict: true });
+  const binary = join(install, "dist", "shiko-ax-helper");
+  assert.equal((await stat(binary)).mode & 0o777, 0o755);
+  await run("/usr/bin/codesign", ["--verify", "--strict", binary]);
+  const entry = join(install, "dist", "index.js");
+  assert.equal((await stat(entry)).mode & 0o777, 0o644);
+  const { createTraeworkAdapter, createTraeworkCnAdapter } = await import(pathToFileURL(entry).href);
+  const createAdapter = createTraeworkAdapter ?? createTraeworkCnAdapter;
+  // The installed code locates its own binary. Treat the target as absent to avoid touching live apps.
+  const execution = join(root, "verify-installed.mjs");
+  await writeFile(execution, [
+    'import * as plugin from ' + JSON.stringify(pathToFileURL(entry).href) + ';',
+    'const factory = plugin.createTraeworkAdapter ?? plugin.createTraeworkCnAdapter;',
+    'const adapter = factory(undefined, { findProcess: async () => 0 });',
+    'const result = await adapter.configureGateway({ phase: "probe", probeToken: "shiko-loopback-probe-" + "a".repeat(24), baseUrl: "http://127.0.0.1:18321/v1", modelId: "fixture" });',
+    'console.log(JSON.stringify(result));',
+  ].join("\n"));
+  assert.equal(typeof createAdapter, "function");
+  const probe = await run(process.execPath, [execution], { env: { ...process.env, HOME: root } });
+  assert.equal(JSON.parse(probe.stdout).stage, "window");
+});

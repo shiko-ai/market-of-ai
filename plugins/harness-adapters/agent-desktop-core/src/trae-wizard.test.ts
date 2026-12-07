@@ -36,9 +36,13 @@ let state;
 try { state = JSON.parse(readFileSync(store, "utf8")); } catch { state = {}; }
 function save() { writeFileSync(store, JSON.stringify(state)); }
 switch (method) {
-  case "enable": case "select-models": case "login": console.log("ready"); break;
+  case "enable": case "login": console.log("ready"); break;
+  case "focus":
+    if (JSON.parse(input).title !== "Agent") process.exit(2);
+    state.focused = true; save(); console.log("ready"); break;
+  case "select-models": if (!state.focused) process.exit(2); console.log("ready"); break;
   case "snapshot":
-    console.log(JSON.stringify([{ id: "42", title: "Agent", subrole: "AXStandardWindow", hasSheet: false, focused: true }]));
+    console.log(JSON.stringify([{ id: "42", title: "Agent", subrole: "AXStandardWindow", hasSheet: false, focused: state.focused === true }]));
     break;
   case "inspect": {
     const { baseUrl, model, probeToken } = JSON.parse(input);
@@ -50,10 +54,13 @@ switch (method) {
     } else console.log("direct");
     break;
   }
-  case "fill-meta": state.model = JSON.parse(input).model; save(); console.log("ready"); break;
-  case "set":
-    if (input !== "fixture-live-secret") process.exit(2);
+  case "set": {
+    const { baseUrl, model, key } = JSON.parse(input);
+    if (!state.focused || !baseUrl?.startsWith("http://127.0.0.1:") || key !== "fixture-live-secret" || model !== "fixture")
+      process.exit(2);
+    state.model = model;
     state.credentialSet = true; save(); console.log("ready"); break;
+  }
   case "submit":
     if (!state.credentialSet || state.model !== JSON.parse(input).model) process.exit(2);
     state.saved = true; save(); console.log("ready"); break;
@@ -85,7 +92,7 @@ switch (method) {
   assert.deepEqual([result.commit.ok, result.commit.saved, result.commit.stage], [true, true, "readback"]);
   assert.deepEqual(requests, [{ authorization: "Bearer " + token, model: "fixture" }]);
   assert.ok(!output.stdout.includes("fixture-live-secret"));
-  assert.deepEqual(JSON.parse(await readFile(store, "utf8")), { credentialSet: true, saved: true, model: "fixture" });
+  assert.deepEqual(JSON.parse(await readFile(store, "utf8")), { focused: true, credentialSet: true, saved: true, model: "fixture" });
 });
 
 const agent: TraeWizardWindow = { id: "1", title: "Agent", subrole: "AXStandardWindow", hasSheet: false, focused: false };
@@ -104,6 +111,7 @@ test("desktop wizard reads credentials only after confirmed local connection and
     async preflight() { return async () => { actions.push("release"); }; },
     async enable() { return true; },
     async windows() { return [agent, editor]; },
+    async focus(window) { assert.equal(window.id, agent.id); return true; },
     async focused(window) { return window.id === agent.id; },
     async signedIn() { return true; },
     async openModels(_window, options) { assert.equal(options.shortcut, "Cmd+,"); return true; },

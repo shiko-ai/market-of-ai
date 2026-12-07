@@ -42,10 +42,6 @@ func activeSecureField() -> AXUIElement? {
           let field = focusedField(app), attribute(field, kAXSubroleAttribute) == kAXSecureTextFieldSubrole else { return nil }
     return field
 }
-func readCredential() -> Data? {
-    let data = FileHandle.standardInput.readDataToEndOfFile()
-    return !data.isEmpty && data.count <= 4096 && data.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e }) ? data : nil
-}
 func wizardPayload() -> [String: String]? {
     let data = FileHandle.standardInput.readDataToEndOfFile()
     guard data.count <= 8192 else { return nil }
@@ -98,6 +94,9 @@ func setMetadata(_ fields: (base: AXUIElement, model: AXUIElement, key: AXUIElem
 func hasWizardModel(_ window: AXUIElement, _ model: String) -> Bool {
     wizardControl(window, [model], roles: [kAXRowRole, kAXCellRole, kAXStaticTextRole]) != nil
 }
+func hasSheet(_ window: AXUIElement) -> Bool {
+    elements(window, kAXChildrenAttribute).contains { attribute($0, kAXRoleAttribute) == kAXSheetRole }
+}
 switch CommandLine.arguments[1] {
 case "enable":
     guard AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success else { exit(2) }
@@ -105,21 +104,34 @@ case "snapshot":
     var focused: CFTypeRef?
     AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused)
     let windows = elements(app, kAXWindowsAttribute)
-    let result: [[String: Any]] = windows.enumerated().map { (index, window) in
+    let result: [[String: Any]] = windows.map { window in
         let title = attribute(window, kAXTitleAttribute) ?? ""
-        let children = elements(window, kAXChildrenAttribute)
-        let hasSheet = children.contains { attribute($0, kAXRoleAttribute) == kAXSheetRole }
         return [
-            "id": String(index) + ":" + title,
+            "id": title,
             "title": title,
             "subrole": attribute(window, kAXSubroleAttribute) ?? "",
-            "hasSheet": hasSheet,
+            "hasSheet": hasSheet(window),
             "focused": focused.map { CFEqual(window, $0) } ?? false
         ]
     }
     let output = try JSONSerialization.data(withJSONObject: result)
     FileHandle.standardOutput.write(output)
     exit(0)
+case "focus":
+    guard let title = wizardPayload()?["title"], !title.isEmpty,
+          let running = NSRunningApplication(processIdentifier: pid) else { exit(2) }
+    let candidates = elements(app, kAXWindowsAttribute).filter { attribute($0, kAXTitleAttribute) == title }
+    guard candidates.count == 1, let candidate = candidates.first,
+          attribute(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole, !hasSheet(candidate),
+          running.activate(options: [.activateIgnoringOtherApps]),
+          AXUIElementPerformAction(candidate, kAXRaiseAction as CFString) == .success else { exit(2) }
+    _ = AXUIElementSetAttributeValue(candidate, kAXMainAttribute as CFString, kCFBooleanTrue)
+    _ = AXUIElementSetAttributeValue(app, kAXFocusedWindowAttribute as CFString, candidate)
+    for _ in 0..<12 {
+        if let window = wizardWindow(), CFEqual(window, candidate), !hasSheet(window) { print("ready"); exit(0) }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    exit(2)
 case "models":
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           let down = CGEvent(keyboardEventSource: nil, virtualKey: 43, keyDown: true),
@@ -166,10 +178,6 @@ case "inspect":
     _ = setWizardValue(fields.key, "")
     print(outcome)
     exit(0)
-case "fill-meta":
-    guard let values = validMetadata(wizardPayload()), let window = wizardWindow(), let fields = wizardFields(window),
-          setMetadata(fields, values), wizardWindow().map({ CFEqual(window, $0) }) == true,
-          AXUIElementSetAttributeValue(fields.key, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { exit(2) }
 case "submit":
     guard let values = validMetadata(wizardPayload()), let window = wizardWindow(), let fields = wizardFields(window),
           attribute(fields.base, kAXValueAttribute) == values.0, attribute(fields.model, kAXValueAttribute) == values.1,
@@ -195,21 +203,32 @@ case "clear-draft":
        attribute(fields.base, kAXValueAttribute) == values.0, attribute(fields.model, kAXValueAttribute) == values.1 {
         _ = setWizardValue(fields.key, "")
     }
-case "set":
-    guard let field = activeSecureField(), let data = readCredential(),
-          let value = String(data: data, encoding: .ascii), let active = activeSecureField(), CFEqual(field, active),
-          AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, value as CFString) == .success else { exit(2) }
-case "paste":
-    guard let field = activeSecureField() else { exit(2) }
+case "set", "paste":
+    let payload = wizardPayload()
+    guard let value = payload?["key"], !value.isEmpty, value.utf8.count <= 4096,
+          value.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e }),
+          let values = validMetadata(payload), let window = wizardWindow(), let fields = wizardFields(window),
+          setMetadata(fields, values),
+          AXUIElementSetAttributeValue(fields.key, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { exit(2) }
+    func sameKeyField() -> Bool {
+        guard let current = wizardWindow(), CFEqual(window, current), let form = wizardFields(current),
+              CFEqual(form.key, fields.key), let active = activeSecureField(), CFEqual(form.key, active) else { return false }
+        return attribute(form.base, kAXValueAttribute) == values.0 && attribute(form.model, kAXValueAttribute) == values.1
+    }
+    if CommandLine.arguments[1] == "set" {
+        guard sameKeyField(), setWizardValue(fields.key, value) else { exit(2) }
+        print("ready")
+        exit(0)
+    }
     let clipboard = NSPasteboard.general
     let original = (clipboard.pasteboardItems ?? []).map { item in
         item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
     }
-    guard let data = readCredential(), let active = activeSecureField(), CFEqual(field, active),
+    guard sameKeyField(),
           let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { exit(2) }
     let concealed = NSPasteboardItem()
-    concealed.setData(data, forType: .string)
+    concealed.setData(Data(value.utf8), forType: .string)
     concealed.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
     concealed.setData(Data(), forType: .init("org.nspasteboard.TransientType"))
     func restore(_ expected: Int) {
@@ -228,7 +247,7 @@ case "paste":
         exit(2)
     }
     let change = clipboard.changeCount
-    if let active = activeSecureField(), CFEqual(field, active) {
+    if sameKeyField() {
         down.flags = .maskCommand
         up.flags = .maskCommand
         down.postToPid(pid)

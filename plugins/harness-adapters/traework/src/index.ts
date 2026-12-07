@@ -4,7 +4,7 @@ import {
   type HarnessConfigureGatewayOptions, type HarnessConfigureGatewayResult, type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
-import { configureTraeGateway, createAgentDesktopAdapter, type DesktopAppProfile, type TraeWizardDriver } from "@shiko-ai/agent-desktop-core";
+import { configureTraeGateway, createAgentDesktopAdapter, type DesktopAppProfile, type TraeGatewayRuntime, type TraeWizardDriver } from "@shiko-ai/agent-desktop-core";
 
 export const profile: DesktopAppProfile = {
   targetId: "traework-desktop",
@@ -29,10 +29,10 @@ export const profile: DesktopAppProfile = {
   promptPreamble: "你正在通过 Shiko 桌面适配器接收成员指令。完成任务后请使用已配置的 Shiko MCP 工具（send_message / write_doc / ack_message 等）回群，不要只在当前窗口回答。",
 };
 
-export function createTraeworkAdapter(driver?: TraeWizardDriver) {
+export function createTraeworkAdapter(driver?: TraeWizardDriver, runtime?: Partial<TraeGatewayRuntime>) {
   return Object.assign(createAgentDesktopAdapter(profile), {
     configureGateway: (options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> =>
-      configureTraeGateway(profile.bundleIds ?? [], options, driver),
+      configureTraeGateway(profile.bundleIds ?? [], options, driver, runtime),
   });
 }
 
