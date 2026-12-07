@@ -273,6 +273,18 @@ export class AntigravityDesktopSession implements HarnessSession {
       const streamed = new Map<string, string>();
       const pending: PendingToolCall[] = [];
       const finishedTools = new Set<string>();
+      const readTurn = async (offset: number, inputSeen: boolean) => {
+        while (!this.closed) {
+          options.signal?.throwIfAborted();
+          const steerPayloads = [...activeTurnSteers];
+          const range = await this.readTranscript(conversationId, offset, cursor, {
+            scope: { input, payload, inputSeen, steerPayloads },
+          }).catch(() => undefined);
+          // A steer can land after the sidecar received the previous turn scope.
+          if (steerPayloads.length === activeTurnSteers.size && steerPayloads.every(text => activeTurnSteers.has(text)))
+            return range;
+        }
+      };
       const stream = (messages: HarnessMessage[], skipTools = false) => {
         for (const { id, role, parts } of messages) {
           if (role !== "assistant") continue;
@@ -309,9 +321,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const { state: rs, disconnected } = await this.observeRunState(conversationId);
         if (disconnected) throw unavailable(desktopDisconnected);
-        const live = await this.readTranscript(conversationId, streamOffset, cursor, {
-          scope: { input, payload, inputSeen, steerPayloads: [...activeTurnSteers] },
-        }).catch(() => undefined);
+        const live = await readTurn(streamOffset, inputSeen);
         if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
         if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed, { code: "DELIVERY_UNCONFIRMED" });
         if (live?.turnState === "matched") inputSeen = true;
@@ -344,9 +354,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
         if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
-          const appended = await this.readTranscript(conversationId, beforeOffset, cursor, {
-            scope: { input, payload, inputSeen: false, steerPayloads: [...activeTurnSteers] },
-          }).catch(() => undefined);
+          const appended = await readTurn(beforeOffset, false);
           if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
           const steered = appended?.turnState === "steered";
           if (appended?.turnState === "matched" || appended?.turnState === "ended" || steered) {

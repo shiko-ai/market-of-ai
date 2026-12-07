@@ -438,8 +438,9 @@ test("a native steer can take over a live send before its final reply", { timeou
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(file, "");
   const rows: unknown[] = [];
-  let firstSubmitted!: () => void;
-  const first = new Promise<void>(resolve => { firstSubmitted = resolve; });
+  let reading!: () => void, steered!: () => void;
+  const firstRead = new Promise<void>(resolve => { reading = resolve; });
+  const steerWritten = new Promise<void>(resolve => { steered = resolve; });
   const host = { connected: true, unregisterMcp() {},
     async callBridge(method: string, params: { text: string; offset?: number; statOnly?: boolean;
       turnInput?: AntigravityTurnInput; turnPayload: string; turnInputSeen: boolean; turnSteerPayloads?: string[] }) {
@@ -448,10 +449,14 @@ test("a native steer can take over a live send before its final reply", { timeou
       if (method === "conversation.send") {
         rows.push({ type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${params.text}\n</SYSTEM_MESSAGE>` });
         await writeFile(file, jsonl(rows));
-        if (rows.length === 1) firstSubmitted();
+        if (rows.length === 2) steered();
         return { submitted: true };
       }
       assert.equal(method, "conversation.transcript");
+      if (params.turnInput && !params.turnSteerPayloads?.length) {
+        reading();
+        await steerWritten;
+      }
       return readTranscriptRange(file, params.offset, params.statOnly, params.turnInput ? {
         input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen, steerPayloads: params.turnSteerPayloads,
       } : undefined);
@@ -460,7 +465,7 @@ test("a native steer can take over a live send before its final reply", { timeou
   const session = new AntigravityDesktopSession(host, "fixture", undefined, undefined, 5);
   t.after(() => session.close());
   const sending = session.send("first");
-  await first;
+  await firstRead;
   const [original, steering] = await Promise.all([sending, session.steer("second")]);
   assert.deepEqual([original.accepted, original.complete, steering.accepted], [true, true, true]);
 });
