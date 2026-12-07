@@ -1,8 +1,10 @@
+import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { classifyQuotaState, primaryQuotaWindowKey, type HarnessQuotaUpdate, type HarnessReadQuotaOptions, type QuotaWindow } from "@vortex-of-ai/ai-law-contracts";
-import { redactLogText } from "@vortex-of-ai/ai-tide-core";
-import { checkNativeSessionId } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildIsolatedEnv, redactLogText } from "@vortex-of-ai/ai-tide-core";
+import { checkNativeSessionId, manualQuotaReader } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, claudeConfigDir, extractParts } from "./transcript.js";
 
 const DEFAULT_COOLDOWN_MS = 60_000;
@@ -225,15 +227,52 @@ function offlineQuota(row: Record<string, unknown>, tracker: ClaudeQuotaTracker,
   return null;
 }
 
-export async function readClaudeOfflineQuota({
-  environment, nativeSessionId, extraDirs,
-}: HarnessReadQuotaOptions = {}): Promise<HarnessQuotaUpdate | null> {
+function parseClaudeUsage(value: unknown, checkedAt: string): HarnessQuotaUpdate | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const quota = new ClaudeQuotaTracker().consumeRateLimitEvent({ rate_limits: row }, Date.parse(checkedAt));
+  return quota?.windows?.some(window => window.usedPercent !== undefined) ? { ...quota, source: "adapter-query" } : null;
+}
+
+const readClaudeManualQuota = manualQuotaReader(
+  ["-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config"],
+  (stdout, checkedAt) => {
+    try {
+      const reply = asRecord(JSON.parse(stdout));
+      if (reply?.is_error === true) return null;
+      const result = typeof reply?.result === "string" ? asRecord(JSON.parse(reply.result)) : asRecord(reply?.result);
+      const body = result ?? reply;
+      return parseClaudeUsage(body?.rate_limits ?? body?.usage ?? body, checkedAt);
+    } catch { return null; }
+  },
+);
+
+async function readClaudeCachedUsage(path: string) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
+  if (!file) return null;
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > 4 * 1024 * 1024) return null;
+    const config = asRecord(JSON.parse(await file.readFile("utf8")));
+    return parseClaudeUsage(config?.cachedUsageUtilization, info.mtime.toISOString());
+  } catch { return null; }
+  finally { await file.close(); }
+}
+
+export async function readClaudeOfflineQuota(options: HarnessReadQuotaOptions = {}): Promise<HarnessQuotaUpdate | null> {
+  const { environment, nativeSessionId, extraDirs } = options;
   const defaultDir = environment ? claudeConfigDir(environment)
     : resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || claudeConfigDir());
   const roots = new Set<string>([
     ...(environment || extraDirs === undefined ? [defaultDir] : []),
     ...(extraDirs ?? []).filter(isAbsolute).map(dir => resolve(dir)),
   ]);
+  const cachePaths = [...roots].map(root => join(root, ".claude.json"));
+  if (!environment && roots.has(join(homedir(), ".claude")) && !process.env.CLAUDE_CONFIG_DIR?.trim())
+    cachePaths.push(join(homedir(), ".claude.json"));
+  const cached = (await Promise.all(cachePaths.map(readClaudeCachedUsage)))
+    .filter((quota): quota is HarnessQuotaUpdate => quota !== null)
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0] ?? null;
   const suffix = nativeSessionId === undefined ? undefined : checkNativeSessionId(nativeSessionId) + ".jsonl";
   const files = (await Promise.all([...roots].map(root => offlineTranscripts(root, suffix))))
     .flat().sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_OFFLINE_FILES);
@@ -245,6 +284,10 @@ export async function readClaudeOfflineQuota({
     }
     return last;
   }));
-  return latest.filter((quota): quota is HarnessQuotaUpdate => quota !== null)
+  const snapshot = [cached, ...latest].filter((quota): quota is HarnessQuotaUpdate => quota !== null)
     .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0] ?? null;
+  const profile = environment ? defaultDir : roots.size === 1 ? [...roots][0] : undefined;
+  if (!profile) return snapshot;
+  const home = environment?.env?.HOME ?? environment?.homeDir ?? homedir();
+  return readClaudeManualQuota(options, profile, buildIsolatedEnv(process.env, { HOME: home, CLAUDE_CONFIG_DIR: profile }), snapshot);
 }

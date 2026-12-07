@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -16,6 +16,26 @@ const now = Date.UTC(2026, 0, 1);
 const monthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly, resets in 5d 17h)";
 const limit = (rateLimitType: string, status: string, utilization?: number, resetsAt?: number) =>
   ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType, utilization, resetsAt } });
+
+test("Claude usage refresh reads cache without spawning until explicitly authorized", async t => {
+  const root = await mkdtemp(join(process.cwd(), ".claude-quota-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const executable = join(root, "claude-fixture.mjs");
+  const stamp = join(root, "args.json");
+  await writeFile(join(root, ".claude.json"), JSON.stringify({ cachedUsageUtilization: { five_hour: { utilization: 0.25 } } }));
+  await writeFile(executable, [
+    "#!" + process.execPath,
+    'import * as fs from "node:fs";',
+    'fs.writeFileSync(' + JSON.stringify(stamp) + ', JSON.stringify(process.argv.slice(2)));',
+    'console.log(JSON.stringify({result: JSON.stringify({five_hour: {utilization: 0.5}})}));',
+  ].join("\n"), { mode: 0o700 });
+  const passive = { environment: { configDir: root }, entryPath: executable, manual: false };
+  assert.equal((await readClaudeOfflineQuota(passive))?.windows?.[0]?.usedPercent, 25);
+  await assert.rejects(readFile(stamp), { code: "ENOENT" });
+  const active = { ...passive, manual: true };
+  assert.equal((await readClaudeOfflineQuota(active))?.windows?.[0]?.usedPercent, 50);
+  assert.deepEqual(JSON.parse(await readFile(stamp, "utf8")), ["-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config"]);
+});
 
 test("Claude merges native windows and expires structured rejections independently of healthy windows", () => {
   const tracker = new ClaudeQuotaTracker(), cooldown = now + 60_000, nextFrame = now + 1_000;

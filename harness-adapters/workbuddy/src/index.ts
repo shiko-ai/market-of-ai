@@ -1,4 +1,7 @@
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { readUsage } from "./usage.js";
 import {
   HARNESS_ADAPTER_CAPABILITY, PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR,
   type PluginModule,
@@ -22,7 +25,10 @@ export const profile: DesktopAppProfile = {
 };
 
 export function createWorkbuddyAdapter() {
-  return createAgentDesktopAdapter(profile);
+  return Object.assign(createAgentDesktopAdapter(profile), {
+    readUsage: (options?: Parameters<typeof readUsage>[2]) =>
+      readUsage(profile.targetId, process.env.WORKBUDDY_CONFIG_DIR?.trim() || join(homedir(), ".workbuddy"), options),
+  });
 }
 
 export const adapterPlugin: PluginModule = {
@@ -34,7 +40,7 @@ export const adapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Tencent WorkBuddy desktop via macOS Accessibility automation.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createWorkbuddyAdapter(), context);

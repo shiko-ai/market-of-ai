@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { readUsage } from "./usage.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -188,6 +189,9 @@ function resolveTargetModel(options: HarnessSessionOptions): { provider?: string
 }
 
 export class QwenCodeAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeQwenHome(), options);
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   listModels = listQwenModels;
   readonly targetId = QWEN_CODE_TARGET_ID;
@@ -415,7 +419,7 @@ export const qwenCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

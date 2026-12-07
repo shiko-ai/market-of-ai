@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { readUsage } from "./usage.js";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -147,6 +148,9 @@ async function useShortGrokSocket(plan: HarnessLaunchPlan) {
 }
 
 export class GrokAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeProfileDir(), options);
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = GROK_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -289,7 +293,7 @@ export const grokAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for xAI Grok Build via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGrokAdapter(), context);

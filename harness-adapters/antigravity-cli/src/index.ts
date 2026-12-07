@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
+  classifyQuotaState,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
   type HarnessAdapter,
@@ -16,13 +17,15 @@ import {
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
+  type HarnessReadQuotaOptions,
+  type QuotaWindow,
   type HarnessSession,
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, manualQuotaReader,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -74,6 +77,31 @@ function agyProfileArgs(environment?: HarnessListModelsOptions["environment"]) {
   return [...(geminiDir ? ["--gemini-dir", geminiDir] : []), ...(appDataDir ? ["--app-data-dir", appDataDir] : [])];
 }
 
+const quotaBuckets = new Set(["gemini-5h", "gemini-weekly", "gemini-argon-wtu-weekly", "3p-5h", "3p-weekly"]);
+
+function parseAgyQuota(stdout: string, checkedAt: string) {
+  let reply;
+  try { reply = asRecord(JSON.parse(stdout)); } catch { return null; }
+  if (reply?.status && reply.status !== "SUCCESS") return null;
+  const data = asRecord(asRecord(reply?.command)?.data) ?? reply;
+  if (!Array.isArray(data?.groups)) return null;
+  const windows = new Map<string, QuotaWindow>();
+  for (const group of data.groups) {
+    const rows = asRecord(group)?.buckets;
+    if (!Array.isArray(rows)) continue;
+    for (const value of rows) {
+      const row = asRecord(value), key = asString(row?.id), remaining = row?.remaining_fraction;
+      if (!key || !quotaBuckets.has(key) || typeof remaining !== "number" ||
+          !Number.isFinite(remaining) || remaining < 0 || remaining > 1) continue;
+      const reset = Date.parse(asString(row?.reset_time) ?? "");
+      windows.set(key, { key, usedPercent: (1 - remaining) * 100,
+        ...(Number.isFinite(reset) && { resetsAt: new Date(reset).toISOString() }) });
+    }
+  }
+  const buckets = [...windows.values()];
+  return buckets.length ? { source: "adapter-query" as const, checkedAt, state: classifyQuotaState({ windows: buckets }), windows: buckets } : null;
+}
+
 export function parseAntigravityCliVersion(output: string): string | null {
   if (/\b(?:codex(?:-cli)?|claude|opencode|codebuddy|trae|kimi|zcode|qoder|mcode|GitHub Copilot CLI)\b/i.test(output)) return null;
   const match = /\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/.exec(output);
@@ -117,6 +145,20 @@ export function splitAntigravityModelEffort(model: string): { model: string; eff
 }
 
 export class AntigravityCliAdapter implements HarnessAdapter {
+  private readonly readManualQuota = manualQuotaReader(["usage", "--json"], parseAgyQuota,
+    (command, args, options) => runProcess(command, args, options));
+
+  readQuotaOffline(options: HarnessReadQuotaOptions = {}) {
+    const { environment, extraDirs } = options;
+    const profile = environment?.dataDir ?? environment?.configDir
+      ?? (environment?.homeDir ? join(environment.homeDir, ".gemini", "antigravity-cli") : undefined)
+      ?? (extraDirs?.length === 1 ? extraDirs[0] : undefined) ?? (extraDirs?.length ? undefined : NATIVE_DIR);
+    if (!profile) return Promise.resolve(null);
+    const selected = environment ?? (extraDirs?.length === 1 ? { configDir: profile } : undefined);
+    const home = selected?.homeDir ?? selected?.env?.HOME ?? selected?.configDir ?? selected?.dataDir ?? homedir();
+    const env = buildIsolatedEnv(process.env, { HOME: home });
+    return this.readManualQuota(options, resolve(profile), env, null, agyProfileArgs(selected));
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = ANTIGRAVITY_CLI_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -238,7 +280,7 @@ export const antigravityCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Google Antigravity CLI (agy) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.quota.readOffline"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAntigravityCliAdapter(), context);

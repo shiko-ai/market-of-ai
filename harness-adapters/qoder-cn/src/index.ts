@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { runQoderWizard, type QoderWizardDriver, type QoderWizardInput, type QoderWizardResult, type QoderWizardStage } from "@vortex-of-ai/ai-tide-core/adapter";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -75,6 +76,9 @@ function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
 }
 
 export class QoderCnAdapter implements HarnessAdapter {
+  configureGateway(input: QoderWizardInput, driver: QoderWizardDriver, progress?: (stage: QoderWizardStage) => void): Promise<QoderWizardResult> {
+    return runQoderWizard("cn", input, driver, progress);
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = QODER_CN_TARGET_ID;
   readonly displayName = DISPLAY_NAME;

@@ -1,6 +1,7 @@
 import { lstat, open } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createRequire } from "node:module";
+import { readUsage } from "./usage.js";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -149,6 +150,9 @@ function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?
 }
 
 export class MiniMaxCodeAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeProfileDir(), options);
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = MINIMAX_CODE_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -332,7 +336,7 @@ export const miniMaxCodeAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for MiniMax Code CLI via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createMiniMaxCodeAdapter(), context);

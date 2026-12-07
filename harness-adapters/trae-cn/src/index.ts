@@ -1,5 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { readUsage } from "./usage.js";
+import { nativeTraeCliHome } from "./shared.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -106,6 +108,9 @@ function buildGatewayConfigArgs(params: {
 }
 
 export class TraeAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeTraeCliHome(), options);
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = TRAE_TARGET_ID;
   readonly displayName = "Trae CN";
@@ -358,7 +363,7 @@ export const traeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

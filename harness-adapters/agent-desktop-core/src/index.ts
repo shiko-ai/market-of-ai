@@ -365,3 +365,5 @@ export class AgentDesktopAdapter implements HarnessAdapter {
 export function createAgentDesktopAdapter(profile: DesktopAppProfile) {
   return new AgentDesktopAdapter(profile);
 }
+export { runTraeWizard, enableManualAccessibility, setWizardCredential, pasteWizardCredential, selectDesktopWizardWindow,
+  type TraeWizardDriver, type TraeWizardInput, type TraeWizardResult, type TraeWizardStep } from "./trae-wizard.js";

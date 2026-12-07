@@ -19,6 +19,29 @@ const MODELS_JSON = JSON.stringify({
   ] } },
 });
 
+test("agy usage refresh runs only on explicit request and projects independent supported buckets", async t => {
+  const root = await mkdtemp(join(process.cwd(), ".agy-quota-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const executable = join(root, "agy-fixture.mjs");
+  const stamp = join(root, "args.json");
+  const groups = [{ buckets: [{ id: "gemini-5h", remaining_fraction: 0.75 }, { id: "3p-weekly", remaining_fraction: 0.125 },
+    { id: "unknown", remaining_fraction: 0.1 }] }];
+  await writeFile(executable, [
+    "#!" + process.execPath,
+    'import * as fs from "node:fs";',
+    'fs.writeFileSync(' + JSON.stringify(stamp) + ', JSON.stringify(process.argv.slice(2)));',
+    'console.log(' + JSON.stringify(JSON.stringify({ groups })) + ');',
+  ].join("\n"), { mode: 0o700 });
+  const adapter = createAntigravityCliAdapter();
+  const passive = { environment: { configDir: root }, entryPath: executable, manual: false };
+  assert.equal(await adapter.readQuotaOffline(passive), null);
+  await assert.rejects(readFile(stamp), { code: "ENOENT" });
+  const active = { ...passive, manual: true };
+  const quota = await adapter.readQuotaOffline(active);
+  assert.deepEqual(quota?.windows?.map(window => [window.key, window.usedPercent]), [["gemini-5h", 25], ["3p-weekly", 87.5]]);
+  assert.deepEqual(JSON.parse(await readFile(stamp, "utf8")), ["--gemini-dir", root, "--app-data-dir", join(root, "antigravity-cli"), "usage", "--json"]);
+});
+
 function fakeScript(argvFile: string, stateFile: string,
   options: { acpHelp?: boolean; modelsOutput?: string; modelsExit?: number } = {}) {
   const acpHelp = options.acpHelp !== false;

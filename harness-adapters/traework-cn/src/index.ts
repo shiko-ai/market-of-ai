@@ -4,7 +4,8 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
-import { createAgentDesktopAdapter, type DesktopAppProfile } from "@shiko-ai/agent-desktop-core";
+import { createAgentDesktopAdapter, runTraeWizard, type DesktopAppProfile, type TraeWizardDriver,
+  type TraeWizardInput, type TraeWizardResult, type TraeWizardStep } from "@shiko-ai/agent-desktop-core";
 
 export const profile: DesktopAppProfile = {
   targetId: "traework-cn-desktop",
@@ -30,7 +31,10 @@ export const profile: DesktopAppProfile = {
 };
 
 export function createTraeworkCnAdapter() {
-  return createAgentDesktopAdapter(profile);
+  return Object.assign(createAgentDesktopAdapter(profile), {
+    configureGateway: (input: TraeWizardInput, driver: TraeWizardDriver, progress?: (step: TraeWizardStep) => void): Promise<TraeWizardResult> =>
+      runTraeWizard(profile.bundleIds ?? [], input, driver, progress),
+  });
 }
 
 export const adapterPlugin: PluginModule = {

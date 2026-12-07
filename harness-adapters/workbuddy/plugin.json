@@ -12,6 +12,7 @@
       "version": 1,
       "methods": [
         "adapter.info",
+        "adapter.usage.read",
         "adapter.discover",
         "adapter.probe",
         "adapter.location.resolve",
