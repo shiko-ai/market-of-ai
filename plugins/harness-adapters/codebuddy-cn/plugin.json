@@ -39,7 +39,7 @@
       "downloadUrl": "https://www.codebuddy.cn/docs/cli/installation",
       "installCommand": "npm install -g @tencent-ai/codebuddy-code",
       "steps": [
-        "按官网安装 WorkBuddy Code CLI。",
+        "按官网安装 CodeBuddy Code CLI。",
         "运行 codebuddy，选择中国站账号并完成登录。"
       ]
     },

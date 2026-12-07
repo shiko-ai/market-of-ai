@@ -298,9 +298,9 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     if (!this.capabilities.recoveryActions?.includes(action))
       throw notSupported("Host recovery unavailable.");
     if (action === "reopen-desktop") {
-      const path = await this.appPath(installation.entryPath);
-      await quitDesktopApp(this.profile.bundleIds?.length ? path : this.profile.appNames[0] ?? this.displayName);
-      await delay(500);
+      const path = await this.appPath(installation.entryPath, []);
+      const quit = await quitDesktopApp(this.profile.bundleIds?.length ? path : this.profile.appNames[0] ?? this.displayName);
+      if (!quit) return { recovered: false, action, reason: "DESKTOP_QUIT_TIMEOUT" };
       await openDesktopApp(path);
       return { recovered: true, action };
     }
@@ -315,8 +315,8 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       title, cwd: undefined as string | undefined }));
   }
 
-  private async appPath(entryPath: string) {
-    const candidates = [entryPath, ...this.profile.appPaths].map(expand);
+  private async appPath(entryPath: string, alternatives = this.profile.appPaths) {
+    const candidates = [entryPath, ...alternatives].map(expand);
     for (const candidate of candidates) if (await exists(candidate) && await this.matchesBundle(candidate)) return candidate;
     throw failedPrecondition(`${this.displayName} is not installed.`, { code: "DESKTOP_APP_NOT_INSTALLED" });
   }

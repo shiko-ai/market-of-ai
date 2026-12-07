@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
-import { runProcess } from "@vortex-of-ai/ai-tide-core";
+import { quitMacApp, runProcess } from "@vortex-of-ai/ai-tide-core";
 
 const LOCK = join(homedir(), ".shiko", "runtime", "desktop-dispatch.lock");
 const LOCK_STALE_MS = 60_000;
@@ -240,9 +240,8 @@ export async function dispatchDesktopPrompt(
   }
 }
 
-export async function quitDesktopApp(appName: string): Promise<boolean> {
-  const result = await runProcess("/usr/bin/osascript", ["-e", `tell application ${JSON.stringify(appName)} to quit`], { timeoutMs: 8_000 });
-  return result.code === 0;
+export function quitDesktopApp(appNameOrPath: string): Promise<boolean> {
+  return quitMacApp(appNameOrPath, { byBundleId: false });
 }
 
 export async function openDesktopApp(appPath: string): Promise<void> {
