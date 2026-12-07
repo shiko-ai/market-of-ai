@@ -33,6 +33,10 @@ import {
 } from "./transcript-file.js";
 
 const METRICS_THROTTLE_MS = 500;
+const STEER_CONFIRMATION_MS = 25_000;
+const STEER_IDLE_GRACE_MS = 4_000;
+const STEER_PROBE_TIMEOUT_MS = 1_000;
+const MAX_LATE_STEER_WATCHERS = 4;
 
 function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
   if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
@@ -73,6 +77,8 @@ export class AntigravityDesktopSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private activeQuestionWatch?: BlockingQuestionWatchdog;
+  private readonly steerAbort = new AbortController();
+  private readonly activeSteerWatchers = new Set<Promise<void>>();
   private closed = false;
 
   constructor(
@@ -84,6 +90,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     systemPrompt?: string,
     private readonly transcriptDir?: string,
     private readonly questionWarnDelayMs = QUESTION_TOOL_WARN_DELAY_MS,
+    private readonly steerConfirmationMs = STEER_CONFIRMATION_MS,
   ) {
     this.id = `antigravity-${randomUUID()}`;
     this._nativeSessionId = nativeSessionId;
@@ -94,8 +101,8 @@ export class AntigravityDesktopSession implements HarnessSession {
     return this._nativeSessionId;
   }
 
-  private async runState(conversationId: string): Promise<string | undefined> {
-    const conv = await this.host.callBridge<{ state?: { runState?: string } } | null>("conversation.get", { conversationId });
+  private async runState(conversationId: string, timeoutMs?: number): Promise<string | undefined> {
+    const conv = await this.host.callBridge<{ state?: { runState?: string } } | null>("conversation.get", { conversationId }, timeoutMs);
     return conv?.state?.runState;
   }
 
@@ -399,23 +406,22 @@ export class AntigravityDesktopSession implements HarnessSession {
     const unknown = { accepted: false, outcome: "not-sent", reason: HARNESS_STEER_REASONS.STATE_UNKNOWN } as const;
     const conversationId = this._nativeSessionId;
     if (!conversationId || this.closed) return ended;
+    const notSent = () => unavailable(desktopDisconnected, { code: "NOT_SENT" });
+    if (!this.host.connected) throw notSent();
 
     let state: string | undefined;
-    try {
-      state = await this.runState(conversationId);
-    } catch {
-      return this.closed ? ended : unknown;
-    }
-    if (this.closed || state !== "RUN_STATE_RUNNING") return ended;
-
     let cursor: TranscriptCursor;
     try {
+      state = await this.runState(conversationId);
+      if (!this.host.connected) throw notSent();
+      if (this.closed || state !== "RUN_STATE_RUNNING") return ended;
       cursor = await this.transcriptCursor(conversationId);
-    } catch {
+    } catch (error) {
+      if (!this.host.connected || (isVortexError(error) && error.code === "UNAVAILABLE")) throw notSent();
       return this.closed ? ended : unknown;
     }
     if (this.closed) return ended;
-    if (!this.host.connected) return unknown;
+    if (!this.host.connected) throw notSent();
     options.signal?.throwIfAborted();
     const pending = this.pendingSystemPrompt;
     this.pendingSystemPrompt = undefined;
@@ -425,6 +431,8 @@ export class AntigravityDesktopSession implements HarnessSession {
       text: payload,
     }).catch((error) => {
       this.pendingSystemPrompt ??= pending;
+      if (isVortexError(error) && error.code === "UNAVAILABLE" && error.details?.code !== "NOT_SENT")
+        throw unavailable(error.message, { deliveryUncertain: true });
       throw error;
     });
     if (result?.submitted !== true) {
@@ -432,23 +440,62 @@ export class AntigravityDesktopSession implements HarnessSession {
       return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.BRIDGE_UNCONFIRMED };
     }
 
-    const deadline = Date.now() + 5_000;
+    let deadline = Date.now() + this.steerConfirmationMs;
     const beforeOffset = cursor.offset;
-    while (!this.closed) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) break;
-      options.signal?.throwIfAborted();
-      const appended = await this.readTranscript(conversationId, beforeOffset, cursor, { timeoutMs: remaining }).catch(() => undefined);
-      if (appended?.content) {
-        const messages = parseAntigravityTranscript(appended.content, undefined, appended.start ?? beforeOffset);
-        if (messages.some((message) => message.role === "user"
-          && message.parts.some((part) => part.type === "text" && matchesTranscriptPayload(part.text, payload)))) {
-          return { accepted: true, mode: "native" };
-        }
+    const checkConnection = () => {
+      if (this.closed || !this.host.connected) throw unavailable(desktopDisconnected, { deliveryUncertain: true });
+    };
+    const probe = async <T>(read: () => Promise<T>) => {
+      checkConnection();
+      try {
+        const value = await read();
+        checkConnection();
+        return value;
+      } catch (error) {
+        checkConnection();
+        if (isVortexError(error) && error.code === "TIMEOUT") return;
+        if (isVortexError(error) && error.code === "UNAVAILABLE") throw unavailable(error.message, { deliveryUncertain: true });
+        throw error;
       }
+    };
+    const seen = async (timeoutMs: number) => {
+      const range = await probe(() => this.readTranscript(conversationId, beforeOffset, cursor, { timeoutMs }));
+      return !!range?.content && range.size >= beforeOffset && (range.start ?? beforeOffset) >= beforeOffset
+        && parseAntigravityTranscript(range.content, undefined, range.start ?? beforeOffset).some(message =>
+          message.role === "user" && message.parts.some(part => part.type === "text" && matchesTranscriptPayload(part.text, payload)));
+    };
+    const accepted = { accepted: true, mode: "native" } as const;
+    while (Date.now() < deadline) {
+      options.signal?.throwIfAborted();
+      const budget = () => Math.max(1, Math.min(STEER_PROBE_TIMEOUT_MS, deadline - Date.now()));
+      if (await seen(budget())) return accepted;
+      if (Date.now() < deadline && await probe(() => this.runState(conversationId, budget())) === "RUN_STATE_IDLE")
+        deadline = Math.min(deadline, Date.now() + STEER_IDLE_GRACE_MS);
       await delay(Math.min(this.pollIntervalMs, Math.max(0, deadline - Date.now())), undefined, { signal: options.signal });
     }
+    options.signal?.throwIfAborted();
+    if (await seen(STEER_PROBE_TIMEOUT_MS)) return accepted;
+    if (options.messageId && this.activeSteerWatchers.size < MAX_LATE_STEER_WATCHERS) {
+      const watcher = this.watchSteer(seen, options.messageId, trimmed);
+      this.activeSteerWatchers.add(watcher);
+      void watcher.then(() => this.activeSteerWatchers.delete(watcher));
+    }
     return { accepted: false, outcome: "unverified", reason: HARNESS_STEER_REASONS.UNVERIFIED };
+  }
+
+  private async watchSteer(seen: (timeoutMs: number) => Promise<boolean>, messageId: string, text: string) {
+    const { signal } = this.steerAbort, deadline = Date.now() + STEER_CONFIRMATION_MS;
+    try {
+      while (Date.now() < deadline && this.host.connected) {
+        await delay(Math.min(1_000, this.pollIntervalMs, deadline - Date.now()), undefined, { signal, ref: false });
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return;
+        if (await seen(Math.min(STEER_PROBE_TIMEOUT_MS, remaining)) && !signal.aborted && Date.now() <= deadline) {
+          this.emit({ type: "notice", level: "info", code: "STEER_ACCEPTED", messageId, text });
+          return;
+        }
+      }
+    } catch { /* The confirmation window ends on close or bridge failure. */ }
   }
 
   async fileSize(): Promise<number | null> {
@@ -487,6 +534,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.steerAbort.abort();
     this.activeQuestionWatch?.clear();
     this.activeQuestionWatch = undefined;
     this.flushMetrics();
@@ -496,6 +544,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       this.host.untrackMcpProxy(this.mcpProxy);
       await this.mcpProxy.close().catch(() => {});
     }
+    await Promise.all(this.activeSteerWatchers);
     this.emit({ type: "session-closed" });
   }
 

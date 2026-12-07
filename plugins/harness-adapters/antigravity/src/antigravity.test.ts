@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { internalError, isVortexError, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityBridgeHost } from "./bridge-host.js";
@@ -422,4 +422,71 @@ test("Antigravity warns once when ask_question stalls and cleans up on completio
   content += jsonl([{ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] },
     { id: "r1", type: "PLANNER_RESPONSE", content: "done" }]);
   runState = "RUN_STATE_IDLE"; await turn; await delay(50); assert.equal(notices.length, 1);
+});
+
+function steerFixture(t: TestContext, confirmationMs?: number) {
+  const state = { connected: true, idle: false, text: "", beforeRead: () => {} };
+  const submit = t.mock.fn(() => ({ submitted: true }));
+  const read = t.mock.fn(() => {
+    state.beforeRead();
+    const content = state.text ? jsonl([{ type: "USER_INPUT", content: state.text }]) : "";
+    return { content, size: Buffer.byteLength(content), start: 0 };
+  });
+  const host = { get connected() { return state.connected; }, unregisterMcp() {},
+    async callBridge(method: string, params: { statOnly?: boolean }) {
+      if (method === "conversation.get") return { state: { runState: state.idle ? "RUN_STATE_IDLE" : "RUN_STATE_RUNNING" } };
+      if (method === "conversation.send") return submit();
+      return params.statOnly ? { size: 0 } : read();
+    },
+  } as unknown as AntigravityBridgeHost;
+  const session = new AntigravityDesktopSession(host, "fixture", undefined, undefined, 2, undefined, undefined, undefined, confirmationMs);
+  const notices: HarnessTurnEvent[] = [];
+  session.onEvent(event => { if (event.type === "notice") notices.push(event); });
+  t.after(() => session.close());
+  return { state, session, submit, read, notices };
+}
+
+test("steer confirms a delayed input on the final read after the idle grace period", async t => {
+  const { state, session, submit, read } = steerFixture(t);
+  let now = Date.now(), reads = 0;
+  t.mock.method(Date, "now", () => now);
+  state.beforeRead = () => {
+    if (++reads === 1) { now += 6_000; state.idle = true; }
+    else if (reads === 2) now += 4_000;
+    else state.text = "continue";
+  };
+  assert.deepEqual(await session.steer("continue"), { accepted: true, mode: "native" });
+  assert.deepEqual([submit.mock.callCount(), read.mock.callCount()], [1, 3]);
+});
+
+test("steer confirms a late transcript after the calling RPC ends", async t => {
+  const { state, session, submit, notices } = steerFixture(t, 0), rpc = new AbortController();
+  assert.deepEqual(await session.steer("continue", { messageId: "late", signal: rpc.signal }),
+    { accepted: false, outcome: "unverified", reason: "STEER_UNVERIFIED" });
+  rpc.abort();
+  state.text = "continue";
+  await delay(35);
+  assert.deepEqual(notices, [{ type: "notice", level: "info", code: "STEER_ACCEPTED", messageId: "late", text: "continue" }]);
+  assert.equal(submit.mock.callCount(), 1);
+});
+
+test("closing the session stops late steering probes", async t => {
+  const { state, session, submit, read, notices } = steerFixture(t, 0);
+  assert.equal((await session.steer("continue", { messageId: "late" })).accepted, false);
+  const reads = read.mock.callCount();
+  await session.close();
+  state.text = "continue";
+  await delay(25);
+  assert.deepEqual([read.mock.callCount(), submit.mock.callCount(), notices.length], [reads, 1, 0]);
+});
+
+test("steer fails immediately on either side of the submission boundary", async t => {
+  const { state, session, submit, read } = steerFixture(t);
+  state.connected = false;
+  await assert.rejects(session.steer("continue"), { code: "UNAVAILABLE", details: { code: "NOT_SENT" } });
+  assert.equal(submit.mock.callCount(), 0);
+  state.connected = true;
+  state.beforeRead = () => { state.connected = false; };
+  await assert.rejects(session.steer("continue"), { code: "UNAVAILABLE", details: { deliveryUncertain: true } });
+  assert.deepEqual([submit.mock.callCount(), read.mock.callCount()], [1, 1]);
 });
