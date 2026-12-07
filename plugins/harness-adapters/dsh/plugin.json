@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.dsh",
   "name": "DeepSeek Harness (dsh) Adapter",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Harness adapter plugin for DeepSeek Harness (dsh) via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [

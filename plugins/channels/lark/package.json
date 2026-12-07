@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/channel-lark",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Lark 渠道 · Lark Channel",
   "type": "module",
   "exports": {

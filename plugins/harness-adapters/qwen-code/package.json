@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-qwen-code",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "AI的密径 · AI Passage — Qwen Code CLI harness adapter plugin (ACP stdio).",
   "type": "module",
   "exports": {

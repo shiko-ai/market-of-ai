@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-dsh",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "AI的密径 · AI Passage — DeepSeek Harness (dsh) adapter plugin (ACP stdio).",
   "type": "module",
   "engines": {

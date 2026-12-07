@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-codebuddy-cn",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "AI的密径 · AI Passage — Tencent CodeBuddy Code CN CLI harness adapter plugin.",
   "type": "module",
   "exports": {
