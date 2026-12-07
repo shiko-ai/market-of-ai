@@ -35,6 +35,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "MiniMax Code 的终端客户端。",
+      "downloadUrl": "https://agent.minimax.io/about",
+      "installCommand": "curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
+      "steps": [
+        "在官网选择 Get CLI 并按系统提示安装。",
+        "进入项目目录启动客户端，按提示完成登录。"
+      ]
+    },
     "targetId": "minimax-code-cli",
     "displayName": "MiniMax Code",
     "kind": "cli",

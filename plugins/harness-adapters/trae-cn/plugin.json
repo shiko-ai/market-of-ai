@@ -36,6 +36,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "TRAE 中国站的命令行客户端。",
+      "downloadUrl": "https://docs.trae.cn/cli_get-started-with-trae-cli-2?lang=zh",
+      "installCommand": "sh -c \"$(curl -fsSL https://trae.cn/trae-cli/install_v2.sh)\"",
+      "steps": [
+        "按官网核对账号权限并安装 TRAE CLI。",
+        "运行 traecli login 并完成中国站账号授权。"
+      ]
+    },
     "targetId": "trae-cn-cli",
     "displayName": "Trae CN",
     "kind": "cli",

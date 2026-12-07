@@ -46,6 +46,15 @@ test("Antigravity scopes a transcript before compacting and clears context on a 
   const confirmed = await readTranscriptRange(file, 0, false, scope);
   assert.deepEqual([confirmed.turnState, confirmed.content], ["ended", jsonl([own])]);
   assert.equal(extractAntigravityMetrics(confirmed.content)?.contextUsedTokens, 3);
+  const partial = { ...own, status: "RUNNING" };
+  const steering = { ...scope, steerPayloads: ["head owned payload tail"] };
+  await writeFile(file, jsonl([input("mine"), partial, input("head owned payload tail")]));
+  const steered = await readTranscriptRange(file, 0, false, steering);
+  assert.deepEqual([steered.turnState, steered.content], ["steered", jsonl([partial])]);
+  await writeFile(file, jsonl([input("mine"), partial, input("head\n<truncated 12 bytes>\ntail")]));
+  assert.equal((await readTranscriptRange(file, 0, false, steering)).turnState, "unconfirmed");
+  await writeFile(file, jsonl([input("head owned payload tail")]));
+  assert.equal((await readTranscriptRange(file, 0, false, steering)).turnState, "unconfirmed");
   const wrong = await readTranscriptRange(file, 0, false, { ...scope, input: "USER_INPUT" });
   assert.deepEqual([wrong.turnState, wrong.content], ["unconfirmed", ""]);
   await writeFile(file, jsonl([input("mine"), own, { ...own, cache_read_tokens: undefined }]));
@@ -422,6 +431,38 @@ test("Antigravity warns once when ask_question stalls and cleans up on completio
   content += jsonl([{ id: "p2", type: "PLANNER_RESPONSE", tool_calls: [{ id: "late", name: "ask_question", args: "broken{" }] },
     { id: "r1", type: "PLANNER_RESPONSE", content: "done" }]);
   runState = "RUN_STATE_IDLE"; await turn; await delay(50); assert.equal(notices.length, 1);
+});
+
+test("a native steer can take over a live send before its final reply", { timeout: 5_000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "shiko-ag-steer-handoff-")), file = join(dir, "transcript.jsonl");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(file, "");
+  const rows: unknown[] = [];
+  let firstSubmitted!: () => void;
+  const first = new Promise<void>(resolve => { firstSubmitted = resolve; });
+  const host = { connected: true, unregisterMcp() {},
+    async callBridge(method: string, params: { text: string; offset?: number; statOnly?: boolean;
+      turnInput?: AntigravityTurnInput; turnPayload: string; turnInputSeen: boolean; turnSteerPayloads?: string[] }) {
+      if (method === "conversation.get") return { state: { runState: "RUN_STATE_RUNNING" } };
+      if (method === "conversation.nativeTranscriptCursor") return undefined;
+      if (method === "conversation.send") {
+        rows.push({ type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${params.text}\n</SYSTEM_MESSAGE>` });
+        await writeFile(file, jsonl(rows));
+        if (rows.length === 1) firstSubmitted();
+        return { submitted: true };
+      }
+      assert.equal(method, "conversation.transcript");
+      return readTranscriptRange(file, params.offset, params.statOnly, params.turnInput ? {
+        input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen, steerPayloads: params.turnSteerPayloads,
+      } : undefined);
+    },
+  } as unknown as AntigravityBridgeHost;
+  const session = new AntigravityDesktopSession(host, "fixture", undefined, undefined, 5);
+  t.after(() => session.close());
+  const sending = session.send("first");
+  await first;
+  const [original, steering] = await Promise.all([sending, session.steer("second")]);
+  assert.deepEqual([original.accepted, original.complete, steering.accepted], [true, true, true]);
 });
 
 function steerFixture(t: TestContext, confirmationMs?: number) {

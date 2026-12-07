@@ -147,7 +147,9 @@ function bindHandlers(peer: JsonRpcPeer): void {
     const full = typeof p.full === "boolean" ? p.full : undefined;
     const file = transcriptFor(p, full);
     const scope = isAntigravityTurnInput(p.turnInput) && typeof p.turnPayload === "string"
-      ? { input: p.turnInput, payload: p.turnPayload, inputSeen: p.turnInputSeen === true } : undefined;
+      ? { input: p.turnInput, payload: p.turnPayload, inputSeen: p.turnInputSeen === true,
+        steerPayloads: Array.isArray(p.turnSteerPayloads) ? p.turnSteerPayloads.filter((item): item is string => typeof item === "string") : undefined,
+      } : undefined;
     if (!scope && (p.turnInput !== undefined || p.turnPayload !== undefined || p.turnInputSeen !== undefined)) {
       return { content: "", size: offset ?? 0, truncated: false, turnState: "unconfirmed" };
     }

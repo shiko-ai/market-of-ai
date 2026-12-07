@@ -33,6 +33,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "TRAE 国际站的桌面工作台。",
+      "downloadUrl": "https://www.trae.ai/download",
+      "steps": [
+        "从下载中心选择 TraeWork 桌面客户端并安装。",
+        "启动客户端并使用国际站账号登录，然后重新扫描。"
+      ]
+    },
     "targetId": "traework-desktop",
     "displayName": "TraeWork",
     "kind": "desktop",

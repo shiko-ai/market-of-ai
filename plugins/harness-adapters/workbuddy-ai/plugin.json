@@ -32,6 +32,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "WorkBuddy 国际站桌面客户端。",
+      "downloadUrl": "https://www.workbuddy.ai/app-download/",
+      "steps": [
+        "在国际站下载当前系统对应的桌面客户端。",
+        "安装并启动后按提示完成国际站账号登录。"
+      ]
+    },
     "targetId": "workbuddy-ai-desktop",
     "displayName": "WorkBuddy AI",
     "kind": "desktop",

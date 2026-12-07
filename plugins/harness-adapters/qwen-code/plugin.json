@@ -36,6 +36,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "Qwen Code 的终端客户端。",
+      "downloadUrl": "https://qwenlm.github.io/qwen-code-docs/en/developers/development/deployment/",
+      "installCommand": "npm install -g @qwen-code/qwen-code",
+      "steps": [
+        "先安装官网要求的 Node.js，再安装官方 npm 包。",
+        "运行 qwen 并选择已获授权的模型连接。"
+      ]
+    },
     "targetId": "qwen-code-cli",
     "displayName": "Qwen Code",
     "kind": "cli",

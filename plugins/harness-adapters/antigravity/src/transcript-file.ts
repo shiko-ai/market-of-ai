@@ -291,9 +291,9 @@ export async function readTranscriptCwd(file: string) {
   } finally { await fd.close(); }
 }
 
-export type TranscriptTurnState = "waiting" | "matched" | "ended" | "unconfirmed";
+export type TranscriptTurnState = "waiting" | "matched" | "ended" | "steered" | "unconfirmed";
 export type AntigravityTurnInput = "USER_INPUT" | "SYSTEM_MESSAGE";
-export type TranscriptTurnScope = { input: AntigravityTurnInput; payload: string; inputSeen: boolean };
+export type TranscriptTurnScope = { input: AntigravityTurnInput; payload: string; inputSeen: boolean; steerPayloads?: readonly string[] };
 export type TranscriptRange = { content: string; size: number; truncated: boolean; start?: number; turnState?: TranscriptTurnState };
 
 export function isAntigravityTurnInput(type: unknown): type is AntigravityTurnInput {
@@ -337,6 +337,8 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
       continue;
     }
     if (matched) {
+      if (row.type === "SYSTEM_MESSAGE" && submitted !== undefined && scope.steerPayloads?.includes(submitted))
+        return { from, to: start, turnState: "steered" };
       if (text === scope.payload || (!scope.inputSeen && !completedPlannerReply(lastPlanner))) return unconfirmed;
       return { from, to: start, turnState: "ended" };
     }

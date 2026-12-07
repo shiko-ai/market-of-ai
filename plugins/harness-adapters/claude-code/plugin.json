@@ -40,6 +40,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "在项目目录中运行 Claude Code。",
+      "downloadUrl": "https://code.claude.com/docs/en/quickstart",
+      "installCommand": "npm install -g @anthropic-ai/claude-code",
+      "steps": [
+        "使用官方安装方式安装 CLI。",
+        "进入项目目录运行 claude，按提示登录。"
+      ]
+    },
     "targetId": "claude-code-cli",
     "displayName": "Claude (Desktop / CLI)",
     "kind": "cli",

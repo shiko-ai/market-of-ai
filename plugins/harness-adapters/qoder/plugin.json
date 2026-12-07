@@ -35,6 +35,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "Qoder 的终端客户端。",
+      "downloadUrl": "https://docs.qoder.com/cli/installation",
+      "installCommand": "curl -fsSL https://qoder.com/install | bash",
+      "steps": [
+        "按官网选择对应系统的安装方式。",
+        "进入项目目录运行 qoder 并完成登录。"
+      ]
+    },
     "targetId": "qoder-cli",
     "displayName": "Qoder CLI",
     "kind": "cli",

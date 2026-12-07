@@ -34,6 +34,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "CodeBuddy Code 中国站命令行客户端。",
+      "downloadUrl": "https://www.codebuddy.cn/docs/cli/installation",
+      "installCommand": "npm install -g @tencent-ai/codebuddy-code",
+      "steps": [
+        "按官网安装 WorkBuddy Code CLI。",
+        "运行 codebuddy，选择中国站账号并完成登录。"
+      ]
+    },
     "targetId": "codebuddy-cn-cli",
     "displayName": "CodeBuddy Code CN",
     "kind": "cli",

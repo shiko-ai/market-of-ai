@@ -33,6 +33,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "TRAE 中国站的桌面工作台。",
+      "downloadUrl": "https://docs.trae.cn/work_trae-work-web-and-desktop-quickstart",
+      "steps": [
+        "按官方桌面版指南下载与安装 TRAE。",
+        "启动桌面应用并使用中国站账号登录，然后重新扫描。"
+      ]
+    },
     "targetId": "traework-cn-desktop",
     "displayName": "TraeWork CN",
     "kind": "desktop",

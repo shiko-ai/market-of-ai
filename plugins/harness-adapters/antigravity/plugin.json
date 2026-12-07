@@ -41,6 +41,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "通过官方桌面应用连接 Antigravity 会话。",
+      "downloadUrl": "https://antigravity.google/download/",
+      "steps": [
+        "在官网的 Antigravity App 区块选择对应系统与架构，下载并安装。",
+        "打开应用并完成账号授权，再回到 Shiko 重新扫描。"
+      ]
+    },
     "targetId": "antigravity-desktop",
     "displayName": "Antigravity Desktop",
     "kind": "desktop",

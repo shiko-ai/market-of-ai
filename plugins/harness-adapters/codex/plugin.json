@@ -46,6 +46,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "通过 Codex CLI 在本地项目中工作。",
+      "downloadUrl": "https://github.com/openai/codex#quickstart",
+      "installCommand": "npm install -g @openai/codex",
+      "steps": [
+        "用官方安装器或 npm 安装 Codex。",
+        "运行 codex，按提示登录或配置受权连接。"
+      ]
+    },
     "targetId": "codex-cli",
     "displayName": "Codex (Desktop / CLI)",
     "kind": "cli",

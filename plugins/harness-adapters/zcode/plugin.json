@@ -34,6 +34,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "ZCode 的官方桌面客户端。",
+      "downloadUrl": "https://zcode.z.ai/en/docs/install",
+      "steps": [
+        "在官方安装页按系统和架构下载并安装。",
+        "首次打开时完成登录或配置受权模型连接，然后重新扫描。"
+      ]
+    },
     "targetId": "zcode-cli",
     "displayName": "ZCode (Desktop / CLI)",
     "kind": "cli",

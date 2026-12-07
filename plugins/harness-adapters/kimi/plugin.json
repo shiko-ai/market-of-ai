@@ -34,6 +34,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "Kimi Code 的终端客户端。",
+      "downloadUrl": "https://www.kimi.com/coding/en",
+      "installCommand": "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+      "steps": [
+        "通过官方脚本安装 Kimi Code CLI。",
+        "运行 kimi 并按提示绑定账号。"
+      ]
+    },
     "targetId": "kimi-cli",
     "displayName": "Kimi (Desktop / CLI)",
     "kind": "cli",

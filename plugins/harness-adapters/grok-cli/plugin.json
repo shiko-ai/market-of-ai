@@ -35,6 +35,15 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "通过 Grok Build 在终端处理开发任务。",
+      "downloadUrl": "https://x.ai/build",
+      "installCommand": "curl -fsSL https://x.ai/cli/install.sh | bash",
+      "steps": [
+        "按官网选择与系统对应的安装方式。",
+        "启动 Grok Build 并使用具备访问权限的账号完成登录。"
+      ]
+    },
     "targetId": "grok-cli",
     "displayName": "Grok Build (CLI)",
     "kind": "cli",

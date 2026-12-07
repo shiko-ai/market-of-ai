@@ -33,7 +33,8 @@ import {
 } from "./transcript-file.js";
 
 const METRICS_THROTTLE_MS = 500;
-const STEER_CONFIRMATION_MS = 25_000;
+const STEER_CONFIRMATION_MS = 45_000;
+const STEER_LATE_CONFIRMATION_MS = 180_000;
 const STEER_IDLE_GRACE_MS = 4_000;
 const STEER_PROBE_TIMEOUT_MS = 1_000;
 const MAX_LATE_STEER_WATCHERS = 4;
@@ -70,7 +71,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
   private pendingSystemPrompt?: string;
-  private activeTurn = false;
+  private activeTurnSteers?: Set<string>;
   private lastMetrics?: HarnessSessionMetrics;
   private lastMetricsEmitAt = 0;
   private metricsDirty = false;
@@ -91,6 +92,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     private readonly transcriptDir?: string,
     private readonly questionWarnDelayMs = QUESTION_TOOL_WARN_DELAY_MS,
     private readonly steerConfirmationMs = STEER_CONFIRMATION_MS,
+    private readonly steerLateConfirmationMs = STEER_LATE_CONFIRMATION_MS,
   ) {
     this.id = `antigravity-${randomUUID()}`;
     this._nativeSessionId = nativeSessionId;
@@ -133,7 +135,8 @@ export class AntigravityDesktopSession implements HarnessSession {
     const result = await this.host.callBridge<TranscriptRange & { full?: boolean }>(
       "conversation.transcript",
       { conversationId, dataDir: this.transcriptDir, offset, full: cursor.full,
-        ...(scope && { turnInput: scope.input, turnPayload: scope.payload, turnInputSeen: scope.inputSeen }) },
+        ...(scope && { turnInput: scope.input, turnPayload: scope.payload, turnInputSeen: scope.inputSeen,
+          ...(scope.steerPayloads?.length && { turnSteerPayloads: scope.steerPayloads }) }) },
       timeoutMs,
     );
     cursor.full ??= result.full;
@@ -181,9 +184,9 @@ export class AntigravityDesktopSession implements HarnessSession {
     const metrics = this.lastMetrics ? { metrics: this.lastMetrics } : {};
     if (this.closed) return { state: "exited", nativeSessionId, ...metrics };
     if (!this.host.connected) return { state: "unknown", nativeSessionId, reason: desktopDisconnected, ...metrics };
-    if (!nativeSessionId) return { state: this.activeTurn ? "running" : "idle", nativeSessionId, ...metrics };
+    if (!nativeSessionId) return { state: this.activeTurnSteers ? "running" : "idle", nativeSessionId, ...metrics };
     const { state, disconnected, reason } = await this.observeRunState(nativeSessionId);
-    if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (reason && !disconnected && this.activeTurn)) {
+    if (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (reason && !disconnected && this.activeTurnSteers)) {
       return { state: "running", nativeSessionId, ...metrics };
     }
     if (state === "RUN_STATE_IDLE") return { state: "idle", nativeSessionId, ...metrics };
@@ -196,10 +199,10 @@ export class AntigravityDesktopSession implements HarnessSession {
     if (!trimmed) throw invalidArgument("Message text must not be empty.");
     if (this.closed) throw unavailable(desktopDisconnected, { code: "NOT_SENT" });
     if (!this.host.connected) throw unavailable(desktopNotConnected, { code: "NOT_SENT" });
-    if (this.activeTurn) throw conflict("Antigravity Desktop session already has an active turn.");
+    if (this.activeTurnSteers) throw conflict("Antigravity Desktop session already has an active turn.");
 
     const messageId = options.messageId ?? randomUUID();
-    this.activeTurn = true;
+    const activeTurnSteers = this.activeTurnSteers = new Set<string>();
     const prevMetrics = this.lastMetrics;
     const observedAtByStep = new Map<string, number>();
     const questionWatch = new BlockingQuestionWatchdog((event) => this.emit(event), "Antigravity", this.questionWarnDelayMs);
@@ -262,6 +265,8 @@ export class AntigravityDesktopSession implements HarnessSession {
       let inputSeen = false;
       let reachedNextInput = false;
       let latestReply: HarnessMessage | undefined;
+      const lastTextReply = (messages: HarnessMessage[]) =>
+        messages.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
       let finalTurnMetrics: HarnessSessionMetrics | undefined;
       const beforeOffset = cursor.offset;
       let streamOffset = beforeOffset;
@@ -304,20 +309,30 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const { state: rs, disconnected } = await this.observeRunState(conversationId);
         if (disconnected) throw unavailable(desktopDisconnected);
-        const live = await this.readTranscript(conversationId, streamOffset, cursor, { scope: { input, payload, inputSeen } }).catch(() => undefined);
-        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted);
-        if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed);
+        const live = await this.readTranscript(conversationId, streamOffset, cursor, {
+          scope: { input, payload, inputSeen, steerPayloads: [...activeTurnSteers] },
+        }).catch(() => undefined);
+        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+        if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed, { code: "DELIVERY_UNCONFIRMED" });
         if (live?.turnState === "matched") inputSeen = true;
         reachedNextInput ||= live?.turnState === "ended";
         if (live?.truncated) pending.length = 0;
-        stream(parseAntigravityTranscript(live?.content ?? "", live?.truncated ? undefined : pending, live?.start ?? streamOffset, false),
-          Boolean(live?.truncated));
+        const responses = parseAntigravityTranscript(live?.content ?? "", live?.truncated ? undefined : pending,
+          live?.start ?? streamOffset, false);
+        stream(responses, Boolean(live?.truncated));
+        latestReply = lastTextReply(responses) ?? latestReply;
         if (live?.content) {
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
+            if (live.turnState === "steered") finalTurnMetrics = liveMetrics;
             this.lastMetrics = mergeAntigravityMetrics(this.lastMetrics, liveMetrics);
             this.scheduleMetricsEmit(messageId);
           }
+        }
+        if (live?.turnState === "steered") {
+          reachedNextInput = true;
+          confirmed = true;
+          break;
         }
         if (live?.size !== undefined) streamOffset = live.size;
         if (rs === "RUN_STATE_RUNNING" || rs === "RUN_STATE_CANCELLING") {
@@ -330,20 +345,22 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
         if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
           const appended = await this.readTranscript(conversationId, beforeOffset, cursor, {
-            scope: { input, payload, inputSeen: false },
+            scope: { input, payload, inputSeen: false, steerPayloads: [...activeTurnSteers] },
           }).catch(() => undefined);
-          if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted);
-          if (appended?.turnState === "matched" || appended?.turnState === "ended") {
-            reachedNextInput ||= appended.turnState === "ended";
+          if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+          const steered = appended?.turnState === "steered";
+          if (appended?.turnState === "matched" || appended?.turnState === "ended" || steered) {
+            reachedNextInput ||= appended.turnState !== "matched";
             const start = appended.start ?? beforeOffset;
             const responses = parseAntigravityTranscript(appended.content, undefined, start);
             stream(responses, appended.truncated);
-            latestReply = responses.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
-            if (reachedNextInput && !latestReply) throw unavailable(desktopDeliveryInterrupted);
+            latestReply = lastTextReply(responses);
+            if (reachedNextInput && !latestReply && !steered)
+              throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
             const confirmedWhileIdle = rs === "RUN_STATE_IDLE" && idleSince !== undefined &&
               (latestReply || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500));
             const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
-            if (confirmedWhileIdle || confirmedFromTranscript) {
+            if (steered || confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
               confirmed = true;
               break;
@@ -353,7 +370,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (reachedNextInput || Date.now() >= confirmBy) break;
       }
       if (this.closed || (!confirmed && !this.host.connected)) throw unavailable(desktopDisconnected);
-      if (!confirmed) throw unavailable(reachedNextInput ? desktopDeliveryInterrupted : desktopDeliveryTimeout);
+      if (!confirmed) throw unavailable(reachedNextInput ? desktopDeliveryInterrupted : desktopDeliveryTimeout, { code: "DELIVERY_UNCONFIRMED" });
 
       const evidence = sawCancelling || reachedNextInput ? undefined : await this.host.callBridge<
         Pick<HarnessTurnResult, "observedModel" | "turnUsage" | "toolObservable" | "toolCalls">
@@ -394,7 +411,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       options.signal?.removeEventListener("abort", clearWatch);
       questionWatch.clear();
       if (this.activeQuestionWatch === questionWatch) this.activeQuestionWatch = undefined;
-      this.activeTurn = false;
+      this.activeTurnSteers = undefined;
     }
   }
 
@@ -426,13 +443,21 @@ export class AntigravityDesktopSession implements HarnessSession {
     const pending = this.pendingSystemPrompt;
     this.pendingSystemPrompt = undefined;
     const payload = composePayload(trimmed, pending);
+    const activeTurnSteers = this.activeTurnSteers;
+    const alreadyTracked = activeTurnSteers?.has(payload);
+    activeTurnSteers?.add(payload);
     const result = await this.host.callBridge<{ submitted?: boolean } | null>("conversation.send", {
       conversationId,
       text: payload,
     }).catch((error) => {
       this.pendingSystemPrompt ??= pending;
-      if (isVortexError(error) && error.code === "UNAVAILABLE" && error.details?.code !== "NOT_SENT")
-        throw unavailable(error.message, { deliveryUncertain: true });
+      if (isVortexError(error)) {
+        if (error.details?.code === "NOT_SENT") {
+          if (!alreadyTracked) activeTurnSteers?.delete(payload);
+        } else if (error.code === "UNAVAILABLE") {
+          throw unavailable(error.message, { deliveryUncertain: true });
+        }
+      }
       throw error;
     });
     if (result?.submitted !== true) {
@@ -484,7 +509,7 @@ export class AntigravityDesktopSession implements HarnessSession {
   }
 
   private async watchSteer(seen: (timeoutMs: number) => Promise<boolean>, messageId: string, text: string) {
-    const { signal } = this.steerAbort, deadline = Date.now() + STEER_CONFIRMATION_MS;
+    const { signal } = this.steerAbort, deadline = Date.now() + this.steerLateConfirmationMs;
     try {
       while (Date.now() < deadline && this.host.connected) {
         await delay(Math.min(1_000, this.pollIntervalMs, deadline - Date.now()), undefined, { signal, ref: false });

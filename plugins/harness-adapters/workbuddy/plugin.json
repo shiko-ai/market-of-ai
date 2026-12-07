@@ -33,6 +33,14 @@
     "module": "./dist/index.js"
   },
   "adapterInfo": {
+    "installGuide": {
+      "summary": "WorkBuddy 中国站桌面客户端。",
+      "downloadUrl": "https://www.workbuddy.cn/app-download/",
+      "steps": [
+        "在中国站下载当前系统对应的桌面客户端。",
+        "安装并启动后按提示完成中国站账号登录。"
+      ]
+    },
     "targetId": "workbuddy-desktop",
     "displayName": "WorkBuddy",
     "kind": "desktop",
