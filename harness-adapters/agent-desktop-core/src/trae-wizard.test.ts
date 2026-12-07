@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runTraeWizard, selectDesktopWizardWindow, type TraeWizardDriver, type TraeWizardWindow } from "./trae-wizard.js";
+import { configureTraeGateway } from "./trae-gateway.js";
 
 const agent: TraeWizardWindow = { id: "1", title: "Agent", subrole: "AXStandardWindow", hasSheet: false, focused: false };
 const editor = { ...agent, id: "2", title: "Project", focused: true };
@@ -39,4 +40,18 @@ test("desktop wizard reads credentials only after confirmed local connection and
   assert.equal(saved.state, "saved");
   assert.deepEqual(actions, ["release", "key", "fill", "submit", "read", "release"]);
   assert.ok(key.every(byte => byte === 0));
+  const options = { modelId: input.model, baseUrl: input.baseUrl, apiKey: "rpc-fixture" };
+  driver.signedIn = async () => false;
+  assert.equal((await configureTraeGateway(["com.trae.app"], options, driver)).errorCode, "LOGIN_REQUIRED");
+  driver.signedIn = async () => true;
+  driver.inspect = async () => "rejected";
+  assert.equal((await configureTraeGateway(["com.trae.app"], options, driver)).errorCode, "LOOPBACK_ABORT");
+  driver.inspect = async () => "direct";
+  driver.fill = async (_window, _input, buffer) => {
+    assert.equal(buffer.toString(), options.apiKey);
+    return true;
+  };
+  const rpc = await configureTraeGateway(["cn.trae.app"], options, driver);
+  assert.equal(rpc.saved, true);
+  assert.ok(!JSON.stringify(rpc).includes(options.apiKey));
 });

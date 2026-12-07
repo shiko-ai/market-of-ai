@@ -1,6 +1,6 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import { runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -250,9 +250,16 @@ export async function openDesktopApp(appPath: string): Promise<void> {
   if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open the desktop app.");
 }
 
-async function acquireDispatchLock() {
+export async function acquireDesktopDispatch(signal?: AbortSignal) {
+  await mkdir(dirname(LOCK), { recursive: true, mode: 0o700 });
+  await acquireDispatchLock(signal);
+  return releaseDispatchLock;
+}
+
+async function acquireDispatchLock(signal?: AbortSignal) {
   const deadline = Date.now() + 10_000;
   for (;;) {
+    signal?.throwIfAborted();
     try {
       await mkdir(LOCK, { mode: 0o700 });
       return;
@@ -264,7 +271,7 @@ async function acquireDispatchLock() {
         continue;
       }
       if (Date.now() >= deadline) throw failedPrecondition("Timed out waiting for the desktop dispatch lock.");
-      await delay(80);
+      await delay(80, undefined, { signal });
     }
   }
 }

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { runQoderWizard, type QoderWizardDriver, type QoderWizardInput, type QoderWizardResult, type QoderWizardStage } from "@vortex-of-ai/ai-tide-core/adapter";
+import { configureQoderGateway, type QoderWizardDriver } from "@vortex-of-ai/ai-tide-core/adapter";
+import type { HarnessConfigureGatewayOptions, HarnessConfigureGatewayResult } from "@vortex-of-ai/ai-law-contracts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -48,7 +49,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   skills: true,
   modelOverride: true,
   isolatedProfile: true,
-  externalKeyConfig: "manual-in-app",
+  externalKeyConfig: "qoder-pty-wizard",
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
@@ -76,8 +77,10 @@ function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
 }
 
 export class QoderCnAdapter implements HarnessAdapter {
-  configureGateway(input: QoderWizardInput, driver: QoderWizardDriver, progress?: (stage: QoderWizardStage) => void): Promise<QoderWizardResult> {
-    return runQoderWizard("cn", input, driver, progress);
+  constructor(private readonly gatewayDriver?: QoderWizardDriver) {}
+
+  configureGateway(options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> {
+    return configureQoderGateway("cn", options, qoderEnv()[CONFIG_DIR_ENV], this.gatewayDriver);
   }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = QODER_CN_TARGET_ID;
@@ -185,8 +188,8 @@ export class QoderCnAdapter implements HarnessAdapter {
   }
 }
 
-export function createQoderCnAdapter(): QoderCnAdapter {
-  return new QoderCnAdapter();
+export function createQoderCnAdapter(driver?: QoderWizardDriver): QoderCnAdapter {
+  return new QoderCnAdapter(driver);
 }
 
 export const qoderCnAdapterPlugin: PluginModule = {
@@ -198,7 +201,7 @@ export const qoderCnAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Qoder CLI CN via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.gateway.configure"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createQoderCnAdapter(), context);
