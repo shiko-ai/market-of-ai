@@ -32,3 +32,9 @@ pnpm run build:manifest
 # 构建、边界检查并验证全部可执行插件
 pnpm install --frozen-lockfile && pnpm verify
 ```
+
+## 许可、投稿与下架
+
+- **仓库许可**：本仓库默认采用 [Apache-2.0](LICENSE) 许可；各个市场资源包的具体开源协议以对应目录 `manifest.json` 的 `license` 字段为准（须位于 [taxonomy.json](taxonomy.json) 的 `allowedLicenses` 白名单内）。
+- **投稿声明**：向本仓库提交 PR 或通过 AI 云石市集投稿，即表示你确认有权提交该内容，并同意以仓库声明的许可证（默认 Apache-2.0，或 manifest 中声明的允许许可证）公开发布。投稿前请阅读 [.github/pull_request_template.md](.github/pull_request_template.md) 自查清单。
+- **安全披露与下架**：发现恶意内容、密钥泄露或版权/许可争议，请参阅 [SECURITY.md](SECURITY.md) 走私密披露或下架申诉流程。

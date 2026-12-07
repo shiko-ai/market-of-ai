@@ -2,7 +2,7 @@ import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, t
 import { randomInt } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound,
+  CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, notFound, unavailable,
   type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
@@ -15,6 +15,7 @@ import type {
   ChannelDeliverResponse, ConfigSaveInput, LineConfig,
   LineTestResponse, LineWebhookSyncResponse, PairingSessionState,
 } from "./types.js";
+import { DEFAULT_WEBHOOK_PORT } from "./types.js";
 import { startWebhook, webhookUrl, type LineMessage } from "./webhook-server.js";
 
 const NODE_ID = "local";
@@ -27,6 +28,11 @@ function trimRecent(entries: Set<string> | Map<string, unknown>): void {
 function listenerChanged(before: LineConfig, after: LineConfig): boolean {
   return (before.enabled && !after.enabled)
     || before.webhook.port !== after.webhook.port || before.webhook.path !== after.webhook.path;
+}
+
+function probeFailure({ statusCode, reason }: { statusCode?: number; reason?: string }, written = false): string {
+  const lead = written ? "Webhook 地址已写入 LINE 后台，但" : "";
+  return `${lead}LINE 探测未通过（${statusCode ?? "无状态码"}）：${reason ?? "无法访问该地址"}。请确认隧道在线、且 LINE 后台指向本机的公网 Webhook 地址后重试。`;
 }
 
 export class LineService {
@@ -43,6 +49,13 @@ export class LineService {
   private activity = new AbortController();
   private server?: ReturnType<typeof startWebhook>;
   private listenBlocked = false;
+  private listenError?: string;
+  /** Proof that something public is actually reaching this listener: a verified LINE request or a passing probe. */
+  private verified = false;
+  private remote: { endpoint?: string; active?: boolean } = {};
+  private remoteChecked = false;
+  /** Invalidates in-flight remote refreshes so a stale read cannot overwrite a fresher sync. */
+  private remoteRound = 0;
   private disposed = false;
   private state: ChannelConnectionState = "stopped";
   private lastError?: string;
@@ -86,15 +99,19 @@ export class LineService {
       const listenUrl = this.server?.url ?? (port ? webhookUrl(port, webhook.path) : undefined);
       return {
         pluginId: PLUGIN_ID, displayName: "LINE", enabled, state: this.state, accountLabel: this.bot?.displayName,
-        lastError: this.lastError, nodeId: NODE_ID, bindings, authFlow: { mode: "webhook" }, actions: ["test", "webhookSync"],
+        lastError: this.lastError, nodeId: NODE_ID, bindings, authFlow: { mode: "webhook", ...this.guidance() },
+        actions: ["test", "webhookSync"],
         fields: [
           { key: "accessToken", label: "Channel Access Token", kind: "secret", required: true, configured: Boolean(this.credentials?.accessToken) },
           { key: "channelSecret", label: "Channel Secret", kind: "secret", required: true, configured: Boolean(this.credentials?.channelSecret) },
           { key: "webhookPort", label: "Webhook 端口", kind: "number", value: webhook.port || undefined,
             ...(webhook.port === 0 ? { placeholder: "自动分配" } : {}) },
           { key: "webhookPath", label: "Webhook 路径", kind: "text", value: webhook.path },
-          { key: "webhookPublicUrl", label: "公网 Webhook 地址", kind: "text", value: webhook.publicUrl },
-          { key: "listenUrl", label: "本地监听地址", kind: "text", value: listenUrl, readOnly: true },
+          { key: "webhookPublicUrl", label: "公网 Webhook 地址", kind: "text", value: webhook.publicUrl,
+            placeholder: `https://<隧道域名>${webhook.path}`,
+            description: "必须是公网可访问的 https:// 地址。本机监听只能被本机访问，需要先用隧道（cloudflared / ngrok 等）把本地端口暴露出去，再点「同步 Webhook」写入 LINE 后台。" },
+          { key: "listenUrl", label: "本地监听地址", kind: "text", value: listenUrl, readOnly: true,
+            description: "仅监听 127.0.0.1，LINE 服务器无法直接访问，必须经公网入口转发。" },
         ],
         pairing: {
           ...this.activePairing()?.session, allowlist: allowedSenders.map(({ userId, displayName, pairedAt }) =>
@@ -113,6 +130,8 @@ export class LineService {
       const next = { ...this.config, enabled: enabled ?? this.config.enabled, webhook: { port, path, publicUrl: publicUrl || undefined } };
       const rotate = secrets.accessToken !== undefined || secrets.channelSecret !== undefined;
       if (rotate || listenerChanged(this.config, next)) await this.stop();
+      // A new public address invalidates whatever was verified for the previous one.
+      if (next.webhook.publicUrl !== this.config.webhook.publicUrl) this.verified = false;
       try {
         if (rotate) {
           this.credentials = undefined;
@@ -121,10 +140,13 @@ export class LineService {
           this.quotes.clear();
           this.seenEvents.clear();
           this.seenMessages.clear();
+          this.remote = {};
+          this.remoteChecked = false;
           this.credentials = await this.store.writeCredentials(secrets);
         }
         if (enabled !== undefined || fields) await this.account.saveConfig(next);
       } finally {
+        this.syncState();
         this.changed();
       }
     });
@@ -145,7 +167,17 @@ export class LineService {
     });
     this.authorize(signal);
     this.bot = bot;
+    this.remoteRound++;
+    this.remote = { endpoint: webhook.endpoint, active: webhook.active };
+    this.remoteChecked = true;
     if (this.state !== "error") this.lastError = undefined;
+    const endpoint = this.config.webhook.publicUrl;
+    if (endpoint && webhook.endpoint === endpoint && webhook.active !== false) {
+      const probe = await this.api.testWebhookEndpoint(auth, endpoint).catch(() => undefined);
+      if (probe?.success) this.verified = true;
+      else if (probe && this.state !== "error") this.lastError = probeFailure(probe);
+    }
+    this.syncState();
     this.changed();
     return {
       ok: true, botUserId: bot.userId, botBasicId: bot.basicId, botDisplayName: bot.displayName,
@@ -162,14 +194,32 @@ export class LineService {
         return { endpoint, auth: this.authorize(signal) };
       });
       await this.api.setWebhookEndpoint(auth, endpoint);
+      const remote = await this.api.getWebhookEndpoint(auth).catch(() => undefined);
       await this.withConfig(async () => {
         this.authorize(signal);
-        if (endpoint === this.config.webhook.publicUrl) return;
-        await this.saveConfig({ webhook: { ...this.config.webhook, publicUrl: endpoint } });
+        this.remoteRound++;
+        this.remote = { endpoint: remote?.endpoint ?? endpoint, active: remote?.active };
+        this.remoteChecked = true;
+        if (endpoint !== this.config.webhook.publicUrl) {
+          this.verified = false;
+          await this.saveConfig({ webhook: { ...this.config.webhook, publicUrl: endpoint } });
+        }
+        this.syncState();
         this.changed();
       });
-      const { success, statusCode, reason, detail } = await this.api.testWebhookEndpoint(auth, endpoint);
-      return { ok: true, endpoint, verified: success, statusCode, reason, detail };
+      const probe = await this.api.testWebhookEndpoint(auth, endpoint);
+      const failure = probe.success ? undefined : probeFailure(probe, true);
+      await this.withConfig(() => {
+        if (signal.aborted) return;
+        // An explicit sync is authoritative: LINE's own probe decides whether we are reachable.
+        this.verified = probe.success;
+        this.lastError = failure;
+        this.syncState();
+        this.changed();
+      });
+      // The endpoint is written, but the sync did not achieve what the button promises: LINE still cannot reach us.
+      if (failure) throw unavailable(failure);
+      return { ok: true, endpoint, verified: probe.success, statusCode: probe.statusCode, reason: probe.reason, detail: probe.detail };
     });
   }
 
@@ -242,38 +292,55 @@ export class LineService {
       || !this.credentials?.accessToken || !this.credentials.channelSecret) return;
     const { port, path } = this.config.webhook;
     const signal = this.activity.signal;
+    this.listenError = undefined;
     this.setState("connecting");
     const server = startWebhook({
       port: this.webhookPort ?? port, path, secret: this.credentials.channelSecret,
+      onVerified: () => {
+        if (signal.aborted || this.verified) return;
+        this.verified = true;
+        this.lastError = undefined;
+        this.syncState();
+      },
       onState: (state, reason, code) => {
         if (signal.aborted) return;
-        if (code === "EADDRINUSE") {
+        if (state === "error") {
+          // The failed server never accepted connections, so it must not look like a live listener.
           this.server = undefined;
-          this.listenBlocked = true;
-          if (retries < 10) {
-            void delay(1_000, undefined, { signal, ref: false }).then(() => {
-              if (signal.aborted) return;
-              this.listenBlocked = false;
-              this.listen(retries + 1);
-            }, () => {});
+          this.listenError = redactSecrets(reason ?? "LINE Webhook 监听失败。", this.credentials ?? {});
+          if (code === "EADDRINUSE") {
+            this.listenBlocked = true;
+            if (retries < 10) {
+              void delay(1_000, undefined, { signal, ref: false }).then(() => {
+                if (signal.aborted) return;
+                this.listenBlocked = false;
+                this.listen(retries + 1);
+              }, () => {});
+            }
           }
+          this.setState("error", this.listenError);
+          return;
         }
-        if (state === "connected" && this.webhookPort === undefined && port === 0) {
+        if (this.webhookPort === undefined && port === 0) {
           const assignedPort = server.port;
           void this.configChanges.run(async () => {
             if (signal.aborted) return;
             try {
               await this.saveConfig({ webhook: { ...this.config.webhook, port: assignedPort } });
-              if (!signal.aborted) this.setState("connected");
+              if (signal.aborted) return;
+              this.syncState();
             } catch (error) {
               if (signal.aborted) return;
               await this.stop();
               this.setState("error", redactSecrets(String(error), this.credentials ?? {}));
             }
-          });
+          }).then(() => {
+            if (!signal.aborted) void this.refreshRemote(signal);
+          }, () => {});
           return;
         }
-        this.setState(state, reason && redactSecrets(reason, this.credentials ?? {}));
+        this.syncState();
+        void this.refreshRemote(signal);
       },
       onMessage: (event) => {
         if (signal.aborted) return;
@@ -291,7 +358,83 @@ export class LineService {
     await this.server?.close();
     this.server = undefined;
     this.listenBlocked = false;
+    this.listenError = undefined;
+    this.verified = false;
     this.setState("stopped");
+  }
+
+  /** Only the state is derived here; lastError stays owned by whoever produced it (listen failure, probe result). */
+  private syncState(): void {
+    if (this.listenError) return;
+    const next: ChannelConnectionState = !this.config.enabled || !this.server
+      ? "stopped" : this.verified ? "connected" : "connecting";
+    if (next === this.state) return;
+    this.state = next;
+    this.changed();
+  }
+
+  /** Reads LINE's own view of the webhook and, when it already points here, asks LINE to probe us once. */
+  private async refreshRemote(signal: AbortSignal): Promise<void> {
+    const prepared = await this.withConfig(() => {
+      const publicUrl = this.config.webhook.publicUrl;
+      if (!publicUrl) return;
+      return { auth: this.authorize(signal), publicUrl, round: this.remoteRound };
+    }).catch(() => undefined);
+    if (!prepared || signal.aborted) return;
+    const remote = await this.api.getWebhookEndpoint(prepared.auth).catch(() => undefined);
+    if (!remote || signal.aborted) return;
+    const probe = remote.endpoint === prepared.publicUrl && remote.active !== false
+      ? await this.api.testWebhookEndpoint(prepared.auth, prepared.publicUrl).catch(() => undefined)
+      : undefined;
+    if (signal.aborted) return;
+    await this.withConfig(() => {
+      if (prepared.round !== this.remoteRound) return;
+      this.remote = { endpoint: remote.endpoint, active: remote.active };
+      this.remoteChecked = true;
+      if (probe?.success) this.verified = true;
+      this.syncState();
+      this.changed();
+    }).catch(() => {});
+  }
+
+  /** Explains, in the connection tab, what is still missing before LINE can deliver messages. */
+  private guidance(): { status?: string; hint?: string } {
+    if (!this.credentials?.accessToken || !this.credentials.channelSecret) {
+      return { status: "等待凭据", hint: "先在「加密凭据」填写 Channel Access Token 与 Channel Secret。" };
+    }
+    if (!this.config.enabled) {
+      return { status: "渠道未启用", hint: "点右上角「启用」后，本机才会开始监听 LINE Webhook。" };
+    }
+    if (this.listenError) {
+      return { status: "本地监听异常" };
+    }
+    if (this.verified) return {};
+    const configured = this.server?.port ?? this.webhookPort ?? this.config.webhook.port;
+    const port = configured || DEFAULT_WEBHOOK_PORT;
+    const local = webhookUrl(port, this.config.webhook.path);
+    const { publicUrl, path } = this.config.webhook;
+    if (!publicUrl) {
+      return {
+        status: "等待公网入口",
+        hint: `LINE 只会把消息推到公网 HTTPS 地址，而本机只监听 ${local}。先在本机运行隧道（例如 cloudflared tunnel --url http://127.0.0.1:${port}，或 ngrok http ${port}），把隧道给出的 https:// 域名加上 ${path} 填到「公网 Webhook 地址」，再点「同步 Webhook」。`,
+      };
+    }
+    if (this.remote.endpoint && this.remote.endpoint !== publicUrl) {
+      return { status: "LINE 后台仍指向其他地址", hint: `LINE 目前把消息推到 ${this.remote.endpoint}。点「同步 Webhook」把它改成 ${publicUrl}。` };
+    }
+    if (this.remote.active === false) {
+      return { status: "LINE 后台未启用 Webhook", hint: "在 LINE 开发者后台的 Messaging API 设置里启用 Webhook，再回来点「同步 Webhook」。" };
+    }
+    if (!this.remoteChecked) {
+      return { status: "正在确认 LINE 后台配置", hint: `点「同步 Webhook」可直接把 ${publicUrl} 写入 LINE 后台，并让 LINE 立即探测一次。` };
+    }
+    if (!this.remote.endpoint) {
+      return { status: "LINE 后台尚未配置 Webhook", hint: `点「同步 Webhook」把 ${publicUrl} 写入 LINE 后台，并让 LINE 立即探测一次。` };
+    }
+    return {
+      status: "等待 LINE 的请求",
+      hint: `LINE 后台已指向 ${publicUrl}，但本机还没收到 LINE 的签名请求。确认隧道在线并指向 ${local}，再点「同步 Webhook」重试探测。`,
+    };
   }
 
   private setState(state: ChannelConnectionState, lastError?: string): void {

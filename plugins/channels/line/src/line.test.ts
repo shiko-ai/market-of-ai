@@ -11,7 +11,7 @@ import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDE
 import { MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createLinePlugin } from "./index.js";
 import { LineApi } from "./line-api.js";
-import type { ChannelStatusResponse, PairingSessionState } from "./types.js";
+import type { ChannelStatusResponse, LineWebhookSyncResponse, PairingSessionState } from "./types.js";
 
 const accessToken = "fixture-access-token-123456789";
 const channelSecret = "fixture-channel-secret-123456";
@@ -38,9 +38,21 @@ async function fixture(t: TestContext, webhookPort = 0) {
   const home = await mkdtemp(join(tmpdir(), "shiko-line-"));
   const inbound: unknown[] = [], replies: string[] = [];
   const vault = new Map<unknown, unknown>();
+  const remote: {
+    endpoint?: string; active?: boolean;
+    probe?: { success: boolean; statusCode?: number; reason?: string };
+  } = {};
   t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     if (url.pathname.endsWith("/reply")) replies.push(JSON.parse(String(init.body)).replyToken);
     if (url.pathname.endsWith("/info")) return Response.json({ message: `${accessToken} ${channelSecret} ${accessToken}` }, { status: 401 });
+    if (url.pathname.endsWith("/webhook/endpoint")) {
+      if (init?.method === "PUT") {
+        remote.endpoint = (JSON.parse(String(init.body)) as { endpoint: string }).endpoint;
+        return Response.json({});
+      }
+      return Response.json({ endpoint: remote.endpoint, active: remote.active });
+    }
+    if (url.pathname.endsWith("/webhook/test")) return Response.json(remote.probe ?? { success: true, statusCode: 200 });
     return Response.json({ displayName: "LINE Tester" });
   });
   const host: PluginContext["host"] = {
@@ -75,9 +87,14 @@ async function fixture(t: TestContext, webhookPort = 0) {
     const signature = createHmac("sha256", valid ? channelSecret : accessToken).update(body).digest("base64");
     return fetchWebhook(String((await field("listenUrl")).value), { method: "POST", body, headers: { "x-line-signature": signature } });
   };
+  /** The listener only publishes its assigned port once `server.listen` succeeded. */
+  const listening = async () => {
+    const match = /^http:\/\/127\.0\.0\.1:(\d+)\//.exec(String((await field("listenUrl")).value ?? ""));
+    return Boolean(match && Number(match[1]) > 0);
+  };
   await call("channel.accounts.create", { accountId: "default" });
   await call("channel.config.save", { enabled: true, secrets: { accessToken, channelSecret } });
-  return { call, snapshot, field, webhook, inbound, replies, home };
+  return { call, snapshot, field, webhook, listening, inbound, replies, home, remote };
 }
 
 test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
@@ -87,6 +104,8 @@ test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
   const f = await fixture(t, (occupied.address() as AddressInfo).port);
   await until(async () => (await f.snapshot()).state === "error");
   assert.match((await f.snapshot()).lastError ?? "", /端口.*占用/);
+  assert.equal((await f.snapshot()).authFlow?.status, "本地监听异常");
+  assert.equal((await f.snapshot()).authFlow?.hint, undefined);
   for (const caller of [ui, { callerKind: "member", callerId: "m" }, { callerKind: "plugin", callerId: "other.plugin" }] as const) {
     for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) await assert.rejects(f.call(method, {}, caller), { code: "FORBIDDEN" });
   }
@@ -107,8 +126,14 @@ test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
 
 test("signed Webhook enforces private pairing, rejects groups and deduplicates", async (t) => {
   const f = await fixture(t);
-  await until(async () => (await f.snapshot()).state === "connected");
+  await until(f.listening);
+  const waiting = await f.snapshot();
+  assert.equal(waiting.state, "connecting");
+  assert.equal(waiting.authFlow?.mode, "webhook");
+  assert.match(waiting.authFlow?.hint ?? "", /cloudflared/);
   assert.deepEqual(await (await f.webhook([])).json(), {});
+  await until(async () => (await f.snapshot()).state === "connected");
+  assert.equal((await f.snapshot()).authFlow?.hint, undefined);
   assert.equal((await f.webhook([message("forged", "hello")], false)).status, 401);
   t.mock.timers.enable({ apis: ["Date"] });
   const pair = () => f.call<PairingSessionState>("channel.pairing.manage", { action: "start" });
@@ -137,6 +162,35 @@ test("signed Webhook enforces private pairing, rejects groups and deduplicates",
   await assert.rejects(fetchWebhook(String(listenUrl.value)));
   assert.equal(listenUrl.readOnly, true);
   assert.equal((await f.call<ChannelStatusResponse>("channel.status", {}, main)).nodeId, "local");
+});
+
+test("Webhook sync writes LINE's endpoint, probes it, and only then reports connected", async (t) => {
+  const f = await fixture(t);
+  await until(f.listening);
+  const endpoint = "https://tunnel.example.test/webhook/line";
+  const bound = await f.call<LineWebhookSyncResponse>("channel.auth.action", { action: "webhookSync", params: { endpoint } });
+  assert.equal(bound.verified, true);
+  assert.equal(bound.statusCode, 200);
+  assert.equal(f.remote.endpoint, endpoint);
+  const snapshot = await f.snapshot();
+  assert.equal(snapshot.state, "connected");
+  assert.equal(snapshot.fields.find(row => row.key === "webhookPublicUrl")?.value, endpoint);
+});
+
+test("a failed LINE probe keeps the channel off connected and explains why", async (t) => {
+  const f = await fixture(t);
+  await until(f.listening);
+  f.remote.probe = { success: false, statusCode: 403, reason: "Forbidden" };
+  await assert.rejects(f.call("channel.auth.action",
+    { action: "webhookSync", params: { endpoint: "https://tunnel.example.test/webhook/line" } }), (error: unknown) => {
+    assert.match((error as Error).message, /Webhook 地址已写入 LINE 后台.*探测未通过/);
+    return true;
+  });
+  const snapshot = await f.snapshot();
+  assert.equal(snapshot.state, "connecting");
+  assert.equal(snapshot.authFlow?.status, "等待 LINE 的请求");
+  assert.match(snapshot.lastError ?? "", /探测未通过/);
+  assert.match(snapshot.authFlow?.hint ?? "", /同步 Webhook/);
 });
 
 test("push degrades an expired quote, preserves UTF-16 pairs and returns partial IDs", async (t) => {

@@ -27,6 +27,8 @@ interface WebhookOptions {
   path: string;
   secret: string;
   onState(state: "connected" | "error", reason?: string, code?: string): void;
+  /** A signed LINE request actually reached this listener, which is the only proof the public entry works. */
+  onVerified?(): void;
   onMessage(event: LineMessage): void;
 }
 
@@ -34,7 +36,7 @@ export function webhookUrl(port: number, path: string): string {
   return `http://${WEBHOOK_HOST}:${port}${path}`;
 }
 
-export function startWebhook({ port, path, secret, onState, onMessage }: WebhookOptions) {
+export function startWebhook({ port, path, secret, onState, onVerified, onMessage }: WebhookOptions) {
   const server = createServer((request, response) => {
     request.on("error", () => response.destroy());
     const pathname = request.url?.split("?", 1)[0];
@@ -86,6 +88,7 @@ export function startWebhook({ port, path, secret, onState, onMessage }: Webhook
         return;
       }
       response.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+      onVerified?.();
       if (!result.data.events.length) return;
       setImmediate(() => {
         for (const raw of result.data.events) {

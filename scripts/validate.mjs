@@ -35,17 +35,40 @@ export const CATEGORY_MAP = {
 const GENERATED_ROOT_FILES = new Set(["manifest.json", "owners.json"]);
 const TEMPLATE_ENTRIES = { identity_template: "identity", group_template: "group", secretary_template: "secretary", provider_preset: "preset" };
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_PACKAGE_BYTES = 10 * 1024 * 1024;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
 const TEXT_EXTS = new Set([".json", ".md", ".txt", ".csv", ".yml", ".yaml", ".toml", ".js", ".mjs", ".ts", ".py", ".sh", ".env", ".pem", ".key"]);
+const BLOCKED_KEY_EXTS = new Set([".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"]);
+const BLOCKED_KEY_BASENAMES = new Set(["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc"]);
+const BLOCKED_BINARY_EXTS = new Set([
+  ".exe", ".dll", ".so", ".dylib", ".bin", ".msi", ".dmg", ".pkg", ".app",
+  ".deb", ".rpm", ".apk", ".ipa", ".wasm",
+  ".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".jar", ".war",
+]);
+
+function isBlockedEnvFile(basename) {
+  return (
+    basename === ".env" ||
+    (basename.startsWith(".env.") &&
+      !basename.endsWith(".example") &&
+      !basename.endsWith(".sample") &&
+      !basename.endsWith(".template"))
+  );
+}
 
 const SECRET_PATTERNS = [
   { name: "OpenAI / generic sk- key", re: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
   { name: "GitHub token", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
-  { name: "AWS Access Key", re: /\bAKIA[0-9A-Z]{16}\b/ },
-  { name: "Private key header", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/ },
+  { name: "AWS Access Key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
+  { name: "Private key header", re: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/ },
   {
     name: "Hardcoded credential assignment",
     re: /"(?:api_key|apiKey|access_token|secret_key|proxy_password|password)"\s*:\s*"(?!\s*$|your[_-]|YOUR[_-]|\$\{|<)[^"]{8,}"/i,
+  },
+  {
+    name: "Hardcoded credential assignment (kv)",
+    re: /(?:^|[\s;,])(?:api[_-]?key|access[_-]?token|secret[_-]?key|private[_-]?key|auth[_-]?token|proxy[_-]?password|password)["']?\s*[:=]\s*["']?(?!your[_-]|YOUR[_-]|\$\{|<|\$secret|example|changeme|placeholder|dummy|redacted|xxx)[A-Za-z0-9/_=+.-]{12,}/im,
   },
 ];
 
@@ -284,23 +307,56 @@ function validateItem(item, taxonomy, allIds, released, activeItems) {
     }
   }
 
+  const declaredPluginArchive =
+    (expected.type === "channel" || expected.type === "harness_adapter") &&
+    typeof item.manifest?.entrypoints?.plugin === "string"
+      ? item.manifest.entrypoints.plugin.replaceAll("\\", "/")
+      : null;
+  const declaredPublisherKey =
+    (expected.type === "channel" || expected.type === "harness_adapter") &&
+    typeof item.manifest?.entrypoints?.publisher_key === "string"
+      ? item.manifest.entrypoints.publisher_key.replaceAll("\\", "/")
+      : null;
+
+  let totalPackageBytes = 0;
   for (const file of walkFiles(absDir)) {
     const rel = path.relative(absDir, file).replaceAll("\\", "/");
+    const base = path.basename(file).toLowerCase();
     const ext = path.extname(file).toLowerCase();
+    const st = fs.statSync(file);
+    totalPackageBytes += st.size;
+
+    const isDeclaredPublicKeyPem = ext === ".pem" && declaredPublisherKey === rel;
+    if (isBlockedEnvFile(base) || BLOCKED_KEY_BASENAMES.has(base) || (BLOCKED_KEY_EXTS.has(ext) && !isDeclaredPublicKeyPem)) {
+      fail(`${id}/${rel}: 禁止提交环境密钥或私钥文件，已拦截`);
+      continue;
+    }
+    if (BLOCKED_BINARY_EXTS.has(ext) && rel !== declaredPluginArchive) {
+      fail(`${id}/${rel}: 不允许在市集声明式目录提交二进制或归档文件 (${ext})`);
+      continue;
+    }
     if (rel.startsWith("photo/")) {
-      const st = fs.statSync(file);
       if (st.size > MAX_IMAGE_BYTES) {
         fail(`${id}/${rel}: 图片体积 ${(st.size / 1024 / 1024).toFixed(2)}MB 超出 2MB 限制`);
       }
+    } else if (st.size > MAX_FILE_BYTES) {
+      fail(`${id}/${rel}: 单文件体积 ${(st.size / 1024 / 1024).toFixed(2)}MB 超出 2MB 限制`);
+      continue;
     }
-    if (TEXT_EXTS.has(ext)) {
-      const content = fs.readFileSync(file, "utf8");
-      for (const rule of SECRET_PATTERNS) {
-        if (rule.re.test(content)) {
-          fail(`${id}/${rel}: 疑似包含敏感密钥或明文凭据 (${rule.name})，已拦截`);
+    if (st.size <= MAX_FILE_BYTES) {
+      const raw = fs.readFileSync(file);
+      if (TEXT_EXTS.has(ext) || !raw.includes(0)) {
+        const content = raw.toString("utf8");
+        for (const rule of SECRET_PATTERNS) {
+          if (rule.re.test(content)) {
+            fail(`${id}/${rel}: 疑似包含敏感密钥或明文凭据 (${rule.name})，已拦截`);
+          }
         }
       }
     }
+  }
+  if (totalPackageBytes > MAX_PACKAGE_BYTES) {
+    fail(`${id}: 资源包总体积 ${(totalPackageBytes / 1024 / 1024).toFixed(2)}MB 超出 10MB 限制`);
   }
 }
 
@@ -416,6 +472,15 @@ function checkPrGovernance(parsed, items, released, activeItems) {
       || activeRelease(activeItems, released, itemId);
     const old = archivedManifest(itemId, prior);
     const existingOwner = (owners[itemId] || old?.owner_github || "").toLowerCase();
+    const isWholePackageRemoved = !item && !fs.existsSync(path.join(ROOT, itemId));
+    const distinctAdminReviewer = (a) => !parsed.prAuthorId || !parsed.approverIds?.[a] || parsed.approverIds[a] !== parsed.prAuthorId;
+    const distinctReviewAdminCount = new Set(
+      reviewAdmins.map((a) => (parsed.approverIds?.[a] ? `id:${parsed.approverIds[a]}` : `login:${a}`)),
+    ).size;
+    const dualAdminTakedown = isWholePackageRemoved && (
+      (adminSet.has(parsed.prAuthor) && reviewAdmins.some(distinctAdminReviewer))
+      || distinctReviewAdminCount >= 2
+    );
     if ((submitted && isCommunityExecutable(submitted)) || prior?.community) {
       const ownerId = submitted?.owner_github_id ?? prior?.community?.owner_github_id;
       const owner = submitted?.owner_github?.toLowerCase() ?? existingOwner;
@@ -430,8 +495,8 @@ function checkPrGovernance(parsed, items, released, activeItems) {
       const reviewed = Object.values(parsed.approverIds ?? {}).includes(ownerId);
       const attested = submitted && parsed.appBots.includes(parsed.prAuthor) &&
         validAuthorAttestation(envelopes, keyring, submitted, localPackageFiles(item.absDir));
-      if (!direct && !reviewed && !attested) fail(`${itemId}: 需要同一数字作者 ID 的当前提交批准或作者证明`);
-      if (!reviewAdmins.some(admin => admin !== owner && parsed.approverIds?.[admin] !== ownerId)) {
+      if (!direct && !reviewed && !attested && !dualAdminTakedown) fail(`${itemId}: 需要同一数字作者 ID 的当前提交批准或作者证明`);
+      if (!dualAdminTakedown && !reviewAdmins.some(admin => admin !== owner && parsed.approverIds?.[admin] !== ownerId)) {
         fail(`${itemId}: 需要独立管理员批准当前提交`);
       }
       if (submitted) communityBuilds.push(item);
@@ -514,10 +579,10 @@ function checkPrGovernance(parsed, items, released, activeItems) {
       const ownerApproved = platformOwned
         ? reviewAdmins.length > 0
         : directOwner || reviewedOwner;
-      if (!ownerApproved) {
+      if (!ownerApproved && !dualAdminTakedown) {
         fail(`${itemId}: 修改已有资源必须获得原创建者 @${existingOwner} 的 Approve`);
       }
-      if (!reviewAdmins.some((a) => a !== existingOwner && (!archivedOwnerId || (
+      if (!dualAdminTakedown && !reviewAdmins.some((a) => a !== existingOwner && (!archivedOwnerId || (
         typeof parsed.approverIds?.[a] === "string"
         && githubId.test(parsed.approverIds[a])
         && parsed.approverIds[a] !== archivedOwnerId

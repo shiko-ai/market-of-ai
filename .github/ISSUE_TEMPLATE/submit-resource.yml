@@ -81,9 +81,9 @@ body:
     attributes:
       label: 投稿自查
       options:
-        - label: 我已检查申请材料与资源文件，其中不含明文 API Key、Token 或私钥。
+        - label: 提交即表示我确认有权提交该内容，不含明文 API Key、Token、私钥或未脱敏个人隐私，并同意以仓库声明的许可证（默认 Apache-2.0，或 manifest 中声明的允许许可证）公开发布。
           required: true
-        - label: 我同意按所选开源协议发布，已核对上游源码和随包素材的授权。
+        - label: 我已核对上游源码和随包素材的授权与所选 SPDX 许可一致。
           required: true
         - label: 我同意市场审核规则（审核人：@Xiao-Lu-Liu、@liuxiaolu-working）。新增资源须经独立审核管理员批准，修改已有资源须由原 Owner 与独立审核管理员双审。
           required: true
