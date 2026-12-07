@@ -155,7 +155,7 @@ export class LarkApi {
       payload = await response.json().catch(() => undefined);
     } catch {
       cancelled(signal);
-      throw unavailable("无法连接 Lark OpenAPI，请稍后重试。");
+      throw unavailable("暂时连不上飞书/Lark。请检查网络或代理设置后重试。");
     }
     cancelled(signal);
 
@@ -163,14 +163,25 @@ export class LarkApi {
     const apiCode = envelope.data?.code;
     if (!response.ok || (apiCode !== undefined && apiCode !== 0)) {
       const status = response.status;
-      const code: VortexErrorCode = status === 401 || TOKEN_EXPIRED_CODES.has(apiCode ?? 0) ? "UNAUTHORIZED"
-        : status === 403 ? "FORBIDDEN" : status === 400 ? "INVALID_ARGUMENT"
+      const isAuthPath = path.includes("tenant_access_token");
+      const isAuthFailure = status === 401 || TOKEN_EXPIRED_CODES.has(apiCode ?? 0)
+        || (isAuthPath && (status === 400 || apiCode === 10003 || apiCode === 10014 || apiCode === 20001));
+      const isPermissionFailure = status === 403 || apiCode === 99991672;
+      const code: VortexErrorCode = isAuthFailure ? "UNAUTHORIZED"
+        : isPermissionFailure ? "FORBIDDEN" : status === 400 ? "INVALID_ARGUMENT"
           : status === 404 ? "NOT_FOUND" : "UNAVAILABLE";
-      const reason = envelope.data?.msg || (payload as { msg?: unknown } | undefined)?.msg;
-      const message = `Lark OpenAPI 请求失败（HTTP ${status}${apiCode ? `，${apiCode}` : ""}）`;
-      throw new VortexError(code,
-        typeof reason === "string" ? `${message}：${redactSecrets(reason, [appSecret, token, this.token?.value])}` : message,
-        { status, apiCode });
+      const friendly = isAuthFailure
+        ? "飞书/Lark 连接失败，App ID 或 App Secret 未通过验证。请在「外部渠道 → Lark → 加密凭据」核对后，再点「测试连接」。"
+        : isPermissionFailure
+          ? "飞书/Lark 拒绝了此操作，应用缺少对应权限。请到飞书开放平台开启所需权限后再试。"
+          : status === 429
+            ? "飞书/Lark 暂时限制了发送频率，请稍后再试。"
+            : "飞书/Lark 服务暂时异常，请稍后重试或检查配置。";
+      throw new VortexError(code, friendly, {
+        status,
+        apiCode,
+        ...(isAuthFailure || isPermissionFailure ? { deliveryUncertain: false } : {}),
+      });
     }
     const result = schema.safeParse(payload);
     if (!envelope.success || !result.success) throw unavailable("Lark OpenAPI 返回了无法识别的响应。");

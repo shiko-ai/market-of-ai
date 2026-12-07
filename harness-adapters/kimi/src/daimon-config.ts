@@ -75,7 +75,11 @@ function isolatedConfig(source: Config, dir: string, cwd: string): Config {
 export async function shareDaimonLogin(sourceRoot: string, profileRoot: string): Promise<void> {
   const source = await readDaimonConfig(daimonConfigPath(sourceRoot));
   if (!source || !asRecord(source.model)) {
-    throw failedPrecondition("Configure or log in with the selected Kimi Desktop before sharing credentials.", { code: "LOGIN_REQUIRED" });
+    throw failedPrecondition("Configure or log in with the selected Kimi Desktop before sharing credentials.", {
+      code: "LOGIN_REQUIRED",
+      engineName: "Kimi",
+      shareLogin: true,
+    });
   }
   const dir = await profileDaimonDir(profileRoot);
   if (await realpath(daimonConfigPath(sourceRoot)) === join(dir, "config.json")) return;

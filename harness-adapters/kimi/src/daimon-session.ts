@@ -58,7 +58,7 @@ export class KimiDaimonSession implements HarnessSession {
   }
 
   private async run(active: ActiveTurn, args: string[], configPath: string) {
-    if (active.cancelled || this.closed) throw unavailable("Kimi Daimon turn was cancelled before sending.");
+    if (active.cancelled || this.closed) throw unavailable("Kimi Daimon turn was cancelled before sending.", { deliveryUncertain: false });
     const child = await spawnOwned(this.plan.command, args, {
       cwd: this.plan.cwd,
       env: { ...this.plan.env, DAIMON_CONFIG_PATH: configPath },
@@ -75,14 +75,20 @@ export class KimiDaimonSession implements HarnessSession {
     if (active.cancelled || this.closed) void stopOwned(child).catch(() => {});
     const code = await exited;
     if (active.cancelled || this.closed) throw unavailable("Kimi Daimon turn was interrupted.");
-    if (code !== 0) throw unavailable(`kimi-daimon run exited with code ${code ?? "unknown"}.`, { exitCode: code });
+    if (code !== 0) {
+      throw unavailable(`kimi-daimon run exited with code ${code ?? "unknown"}.`, {
+        code: "PROCESS_EXITED",
+        engineName: "Kimi",
+        exitCode: code,
+      });
+    }
   }
 
   async send(text: string, options: HarnessSendOptions = {}): Promise<HarnessTurnResult> {
     options.signal?.throwIfAborted();
     const prompt = text.trim();
     if (!prompt) throw invalidArgument("Message text must not be empty.");
-    if (this.closed) throw unavailable("Kimi session is closed.");
+    if (this.closed) throw unavailable("Kimi session is closed.", { code: "PROCESS_EXITED", engineName: "Kimi", deliveryUncertain: false });
     if (this.active) throw conflict("Kimi session already has an active turn.");
     const messageId = options.messageId ?? randomUUID();
     const active: ActiveTurn = { cancelled: false };
@@ -95,8 +101,15 @@ export class KimiDaimonSession implements HarnessSession {
     try {
       const { env, cwd } = this.plan;
       const config = await readDaimonConfig(env.DAIMON_CONFIG_PATH);
+      const modelSection = config && typeof config.model === "object" && config.model !== null
+        ? config.model as { current?: unknown }
+        : null;
+      const hasModel = Boolean(this.model || (typeof modelSection?.current === "string" && modelSection.current.trim()));
       if (!config || !daimonHasLogin(config, env, this.model)) {
-        throw failedPrecondition("Configure the selected Kimi Desktop model before sending.", { code: "LOGIN_REQUIRED" });
+        throw failedPrecondition(
+          "Configure the selected Kimi Desktop model before sending.",
+          { code: hasModel ? "LOGIN_REQUIRED" : "MODEL_REQUIRED", engineName: "Kimi", deliveryUncertain: false },
+        );
       }
       const previous = this.conversation && await readDaimonWire(this.conversation);
       if (this.conversation && !previous) throw unavailable("Could not confirm the existing Kimi Daimon turn history.");
@@ -123,7 +136,13 @@ export class KimiDaimonSession implements HarnessSession {
         const turn = wire && findSubmittedTurn(wire, prompt, previous);
         if (turn) matches.push({ conversation, turn });
       }
-      if (matches.length !== 1) throw unavailable("Could not confirm a single completed reply for this Kimi Daimon prompt.");
+      if (matches.length !== 1) {
+        throw unavailable("Could not confirm a single completed reply for this Kimi Daimon prompt.", {
+          code: "REPLY_UNVERIFIED",
+          engineName: "Kimi",
+          deliveryUncertain: true,
+        });
+      }
       if (active.cancelled || this.closed) throw unavailable("Kimi Daimon turn was interrupted.");
       const [{ conversation, turn }] = matches;
       if (!this.conversation) {

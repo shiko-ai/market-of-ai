@@ -200,11 +200,15 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
   const qrStatus = await fQr.get();
   assert.equal(qrStatus.state, "connecting");
   assert.deepEqual(qrStatus.authFlow?.qr, qrMatrix("qr-1"));
-  for (const [reason, code, state] of [["lost", 405, "error"], ["loggedOut", 401, "stopped"], ["invalidAuth", 401, "stopped"]] as const) {
+  for (const [reason, code, state, expected] of [
+    ["lost", 405, "error", /暂时连不上 WhatsApp/],
+    ["loggedOut", 401, "stopped", /WhatsApp 设备关联已失效/],
+    ["invalidAuth", 401, "stopped", /WhatsApp 设备关联已失效/],
+  ] as const) {
     const failed = await fixture(t, ev => setImmediate(() => ev.onDisconnected(reason, { statusCode: code, message: "Connection Failure" })));
-    await assert.rejects(failed.call("channel.auth.action", { action: "startQr" }), new RegExp(String(code)));
+    await assert.rejects(failed.call("channel.auth.action", { action: "startQr" }), expected);
     const status = await failed.get();
-    assert.deepEqual([status.state, status.lastError?.includes(String(code))], [state, true]);
+    assert.deepEqual([status.state, expected.test(status.lastError ?? ""), !status.lastError?.includes(String(code))], [state, true, true]);
   }
   for (const stallConnect of [true, false]) {
     const conn = new WhatsAppConnection({ async connect(_store, _events, signal) {

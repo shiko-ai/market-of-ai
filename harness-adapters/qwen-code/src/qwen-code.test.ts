@@ -82,7 +82,7 @@ test("Qwen isolates home and shares only matching auth, provider models and cred
   for (const env of ["", "OPENAI_API_KEY=unmatched\n"]) {
     await writeFile(dotenv, env);
     assert.equal(await state(nativeDir), "logged-out");
-    await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED" } });
+    await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED", engineName: "Qwen Code", shareLogin: true } });
   }
   const openai = [{ id: "model-a", envKey: "KEY_A" }, { id: "model-b", envKey: "KEY_B" }, { id: "implicit" }]
     .map(model => ({ ...model, baseUrl: "http://localhost/" + model.id }));
@@ -127,7 +127,7 @@ test("Qwen route-specific login handles duplicate models and revokes only manage
   assert.deepEqual([model, env], [{ maxSessionTurns: 7 }, { MEMBER_ONLY: "keep", OPENAI_API_KEY: "fixture", OPENAI_MODEL: "new-model" }]);
   await writeFile(dotenv, "QWENCLOUD_API_KEY=fixture\n");
   assert.equal(await state(nativeDir), "logged-out");
-  await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED" } });
+  await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED", engineName: "Qwen Code", shareLogin: true } });
 });
 
 test("Qwen permits unambiguous configured MCP names and rejects truncation and ambiguity", () => {

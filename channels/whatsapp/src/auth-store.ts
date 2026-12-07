@@ -6,7 +6,7 @@ import { failedPrecondition, isVortexError } from "@vortex-of-ai/ai-law-contract
 import { readJsonFile, SerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { AUTH_KEY_SECRET_NAME } from "./contract.js";
 
-export const AUTH_RELINK_NOTICE = "本机 WhatsApp 认证状态不可用，请重新关联设备。";
+export const AUTH_RELINK_NOTICE = "WhatsApp 设备关联已失效。请在「外部渠道 → WhatsApp」重新扫码或输入配对码关联设备。";
 
 interface Credentials {
   registered?: boolean;

@@ -14,9 +14,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import {
   HARNESS_STEER_REASONS,
+  VortexError,
   conflict,
   failedPrecondition,
   invalidArgument,
+  isVortexError,
   notSupported,
   timeoutError,
   unavailable,
@@ -255,7 +257,11 @@ export class OpenCodeHttpSession implements HarnessSession {
     timeoutMs = this.requestTimeoutMs,
   ): Promise<T> {
     if (this.closed || this.child.exitCode !== null) {
-      throw unavailable("OpenCode session server is closed.");
+      throw unavailable("消息没发出，因为 OpenCode 服务已退出。请先重启该成员或会话，再重新发送。", {
+        code: "PROCESS_EXITED",
+        engineName: "OpenCode",
+        deliveryUncertain: false,
+      });
     }
     signal?.throwIfAborted();
     const url = new URL(path, `${this.baseUrl}/`);
@@ -515,9 +521,25 @@ export class OpenCodeHttpSession implements HarnessSession {
     } catch (error) {
       this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
       this.flushMetrics();
-      const message = error instanceof Error ? error.message : String(error);
-      this.emit({ type: "turn-failed", messageId, error: message });
-      throw error;
+      const wrapped = isVortexError(error)
+        ? new VortexError(error.code, error.message, {
+          ...error.details,
+          ...(turn.submitted
+            ? error.details?.deliveryUncertain === false
+              ? {}
+              : { code: error.details?.code ?? "DELIVERY_UNVERIFIED", engineName: "OpenCode", deliveryUncertain: true }
+            : { deliveryUncertain: false }),
+        })
+        : unavailable(
+          turn.submitted
+            ? "OpenCode 没有返回确认，暂时无法判断消息是否送达。请先查看 OpenCode 会话记录，确认没收到再重发。"
+            : "消息没发出，OpenCode 服务未能接收请求。请先检查或重启该成员，再重新发送。",
+          turn.submitted
+            ? { code: "DELIVERY_UNVERIFIED", engineName: "OpenCode", deliveryUncertain: true }
+            : { deliveryUncertain: false },
+        );
+      this.emit({ type: "turn-failed", messageId, error: wrapped.message });
+      throw wrapped;
     } finally {
       try {
         await unsubscribe?.();

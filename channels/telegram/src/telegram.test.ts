@@ -83,7 +83,13 @@ test("RPC permissions, Vault-only token and redacted feedback", async (t) => {
     for (const method of [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS]) await assert.rejects(f.call(method, {}, { callerKind, callerId }), { code: "FORBIDDEN" });
   assert.deepEqual(await f.call("channel.secret.reveal", { key: "botToken" }), { key: "botToken", value: TOKEN });
   f.state.rejectBot = true;
-  await assert.rejects(f.call("channel.auth.action", { action: "test" }), { code: "UNAUTHORIZED", message: /\/bot<redacted>\/getMe/ });
+  await assert.rejects(f.call("channel.auth.action", { action: "test" }), (error: unknown) => {
+    const err = error as { code?: string; message?: string };
+    assert.equal(err.code, "UNAUTHORIZED");
+    assert.match(err.message ?? "", /Telegram 拒绝了当前 Bot Token/);
+    assert.ok(!(err.message ?? "").includes(TOKEN));
+    return true;
+  });
   assert.deepEqual((await f.snapshot()).fields[0], { key: "botToken", label: "Bot Token", kind: "secret", required: true, configured: true });
   await f.call("channel.config.save", { secrets: { botToken: null } });
   await assert.rejects(f.call("channel.secret.reveal", { key: "botToken" }), { code: "NOT_FOUND" });

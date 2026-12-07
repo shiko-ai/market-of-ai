@@ -330,6 +330,8 @@ export async function shareCodebuddyLogin({
   if (!source) {
     throw failedPrecondition("Log in with CodeBuddy Code (`codebuddy`) before sharing credentials.", {
       code: "LOGIN_REQUIRED",
+      engineName: "CodeBuddy Code",
+      shareLogin: true,
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }

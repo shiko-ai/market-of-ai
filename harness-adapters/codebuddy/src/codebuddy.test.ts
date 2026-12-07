@@ -74,7 +74,7 @@ test("CodeBuddy isolates the matching product or enterprise account and rejects 
   const status = async () => adapter.loginStatus({ installation: install, environment: (await adapter.resolveLocation({ installation: install, harnessDir })).environment });
   const unrelated = join(authDir, "workbuddy-desktop.info"), selected = join(authDir, productId + ".info");
   await writeFile(unrelated, "unrelated");
-  await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED" } });
+  await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED", engineName: "CodeBuddy Code", shareLogin: true } });
   await writeFile(selected, "matching");
   await utimes(selected, 0, 1);
   await share();

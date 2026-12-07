@@ -90,6 +90,8 @@ export async function shareZcodeLogin({ nativeDir, harnessDir, identityProfileDi
   if (!(await hasProviderConfig(target))) {
     throw failedPrecondition("Log in with ZCode (`zcode login`) before sharing credentials.", {
       code: "LOGIN_REQUIRED",
+      engineName: "ZCode",
+      shareLogin: true,
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }

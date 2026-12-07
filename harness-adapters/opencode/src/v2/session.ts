@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  HARNESS_STEER_REASONS, conflict, invalidArgument, timeoutError, unavailable,
+  HARNESS_STEER_REASONS, VortexError, conflict, invalidArgument, isVortexError, timeoutError, unavailable,
   type HarnessHistoryOptions, type HarnessReadHistoryOptions, type HarnessSendOptions, type HarnessSession,
   type HarnessSessionStatus, type HarnessSteerOptions, type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
@@ -74,7 +74,13 @@ export class OpenCodeAcpSession implements HarnessSession {
     options.signal?.throwIfAborted();
     if (!text.trim()) throw invalidArgument("Message text must not be empty.");
     if (this.activeTurn) throw conflict("OpenCode session already has an active turn.");
-    if (this.closing || this.connection.peer.isClosed) throw unavailable("OpenCode session is closed.");
+    if (this.closing || this.connection.peer.isClosed) {
+      throw unavailable("消息没发出，因为 OpenCode 服务已退出。请先重启该成员或会话，再重新发送。", {
+        code: "PROCESS_EXITED",
+        engineName: "OpenCode",
+        deliveryUncertain: false,
+      });
+    }
     const messageId = options.messageId ?? randomUUID();
     const stream = new OpenCodeAcpTurn(messageId, event => this.emit(event));
     const before = exportOpenCodeV2Turn(this.historyOptions).catch(() => undefined);
@@ -108,9 +114,26 @@ export class OpenCodeAcpSession implements HarnessSession {
       this.emit(error ? { type: "turn-failed", messageId, error } : { type: "turn-completed", result });
       return result;
     } catch (error) {
-      this.emit({ type: "turn-failed", messageId, error: error instanceof Error ? error.message : String(error) });
+      const wrapped = isVortexError(error)
+        ? new VortexError(error.code, error.message, {
+          ...error.details,
+          ...(turn.submitted
+            ? error.details?.deliveryUncertain === false
+              ? {}
+              : { code: error.details?.code ?? "DELIVERY_UNVERIFIED", engineName: "OpenCode", deliveryUncertain: true }
+            : { deliveryUncertain: false }),
+        })
+        : unavailable(
+          turn.submitted
+            ? "OpenCode 没有返回确认，暂时无法判断消息是否送达。请先查看 OpenCode 会话记录，确认没收到再重发。"
+            : "消息没发出，OpenCode 服务未能接收请求。请先检查或重启该成员，再重新发送。",
+          turn.submitted
+            ? { code: "DELIVERY_UNVERIFIED", engineName: "OpenCode", deliveryUncertain: true }
+            : { deliveryUncertain: false },
+        );
+      this.emit({ type: "turn-failed", messageId, error: wrapped.message });
       if ((error as { code?: string })?.code === "TIMEOUT") await this.connection.stop();
-      throw error;
+      throw wrapped;
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
       this.activeTurn = undefined;

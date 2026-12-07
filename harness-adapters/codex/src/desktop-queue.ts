@@ -124,5 +124,9 @@ export async function readQueuedTurn(
     return { result, interrupted };
   }
 
-  throw unavailable("Could not match the queued turn in Codex Desktop; delivery status is unverified.");
+  throw unavailable("Could not match the queued turn in Codex Desktop; delivery status is unverified.", {
+    code: "DELIVERY_UNVERIFIED",
+    engineName: "Codex",
+    deliveryUncertain: true,
+  });
 }

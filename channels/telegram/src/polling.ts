@@ -76,7 +76,7 @@ export async function pollUpdates({
     } catch (error) {
       if (signal.aborted) return;
       const reason = errorMessage(error, token);
-      if (isVortexError(error) && error.code === "UNAUTHORIZED") {
+      if (isVortexError(error) && (error.code === "UNAUTHORIZED" || error.code === "CONFLICT")) {
         setState("error", reason);
         return;
       }

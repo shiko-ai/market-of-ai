@@ -149,17 +149,22 @@ export class LineApi {
       payload = await response.json().catch(() => undefined);
     } catch {
       if (signal.aborted) throw failedPrecondition("LINE 请求已取消。");
-      throw unavailable("无法连接 LINE API，请稍后重试。");
+      throw unavailable("暂时连不上 LINE。请检查当前网络或代理设置后重试。");
     }
 
     if (response.ok || (retryKey && response.status === 409 && response.headers.has("x-line-accepted-request-id"))) {
       return payload;
     }
     const status = response.status;
-    const message = (payload as { message?: unknown } | undefined)?.message;
     const code: VortexErrorCode = status === 401 ? "UNAUTHORIZED" : status === 403 ? "FORBIDDEN"
       : status === 400 ? "INVALID_ARGUMENT" : status === 404 ? "NOT_FOUND" : "UNAVAILABLE";
-    const reason = typeof message === "string" ? `：${redactSecrets(message, auth)}` : "。";
-    throw new VortexError(code, `LINE API 请求失败（HTTP ${status}）${reason}`, { status });
+    const friendly = status === 401 || status === 403
+      ? "LINE 拒绝了连接，可能是密钥无效或应用权限不足。请在「外部渠道 → LINE → 加密凭据」核对配置，并检查 LINE 开发者后台权限后再点「测试连接」。"
+      : status === 429
+        ? "LINE 暂时限制了发送频率，请稍后再试。"
+        : status === 404
+          ? "LINE 未找到对应的接口或聊天对象，请核对配置后重试。"
+          : "LINE 服务暂时异常，请稍后重试。";
+    throw new VortexError(code, friendly, { status, ...(status === 401 || status === 403 ? { deliveryUncertain: false } : {}) });
   }
 }

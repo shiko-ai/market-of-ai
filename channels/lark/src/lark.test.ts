@@ -91,7 +91,12 @@ test("S-8, S-9 and long-connection rotation on domain and Secret changes", async
   assert.deepEqual(f.closed, ["https://open.larksuite.com", "https://open.feishu.cn"]);
   assert.deepEqual(f.grants.at(-1), ["open.feishu.cn", "fixture-lark-other-secret"]);
   f.rejectBot();
-  await assert.rejects(f.call("channel.auth.action", { action: "test" }), { message: /<redacted> <redacted> <redacted>/ });
+  await assert.rejects(f.call("channel.auth.action", { action: "test" }), (error: unknown) => {
+    const err = error as { message?: string };
+    assert.match(err.message ?? "", /飞书\/Lark/);
+    assert.doesNotMatch(err.message ?? "", /fixture-lark-/);
+    return true;
+  });
   await f.call("channel.config.save", { secrets: { appSecret: null } });
   await assert.rejects(f.call("channel.secret.reveal", { key: "appSecret" }), { code: "NOT_FOUND" });
   assert.deepEqual([f.secret(), (await f.snapshot()).state], [undefined, "stopped"]);

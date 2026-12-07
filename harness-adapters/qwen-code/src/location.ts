@@ -614,6 +614,8 @@ export async function shareQwenLogin({
   if (!projection.canShare) {
     throw failedPrecondition("Log in or configure Qwen Code (`qwen`) credentials before sharing login.", {
       code: "LOGIN_REQUIRED",
+      engineName: "Qwen Code",
+      shareLogin: true,
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }

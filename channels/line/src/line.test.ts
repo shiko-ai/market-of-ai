@@ -92,7 +92,13 @@ test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
   }
   assert.doesNotMatch(JSON.stringify(await f.snapshot()), /fixture-(access|channel)/);
   assert.doesNotMatch(await readFile(join(f.home, "channels/line.json"), "utf8"), /fixture-(access|channel)/);
-  await assert.rejects(f.call("channel.auth.action", { action: "test" }), { message: /<redacted> <redacted> <redacted>/ });
+  await assert.rejects(f.call("channel.auth.action", { action: "test" }), (error: unknown) => {
+    const err = error as { code?: string; message?: string };
+    assert.equal(err.code, "UNAUTHORIZED");
+    assert.match(err.message ?? "", /LINE 拒绝了连接/);
+    assert.doesNotMatch(err.message ?? "", /fixture-(access|channel)/);
+    return true;
+  });
   await f.call("channel.config.save", { secrets: { channelSecret: null } });
   await assert.rejects(f.call("channel.secret.reveal", { key: "channelSecret" }), { code: "NOT_FOUND" });
   assert.deepEqual(await f.call("channel.secret.reveal", { key: "accessToken" }), { key: "accessToken", value: accessToken });

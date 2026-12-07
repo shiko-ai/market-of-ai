@@ -147,6 +147,8 @@ export async function shareTraeLogin({
   if (!linked) {
     throw failedPrecondition("Log in with Trae CLI (`traecli login`) before sharing credentials.", {
       code: "LOGIN_REQUIRED",
+      engineName: "Trae CLI",
+      shareLogin: true,
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }

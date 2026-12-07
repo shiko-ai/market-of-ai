@@ -190,13 +190,10 @@ export class WhatsAppConnection {
   }
 
   private formatDisconnectError(reason: DisconnectReason, detail?: DisconnectDetail): string {
-    const codeSuffix = detail?.statusCode !== undefined
-      ? `（状态码 ${detail.statusCode}${detail.message ? `：${detail.message}` : ""}）` : "";
-    if (reason === "restricted") return `设备协议不兼容或账号受限${codeSuffix}，请重新关联。`;
-    if (reason === "loggedOut" || reason === "invalidAuth") return AUTH_RELINK_NOTICE + codeSuffix;
-    if (detail?.statusCode !== undefined) return `WhatsApp 连接被拒绝${codeSuffix}，请检查网络或代理后重试。`;
-    if (detail?.message) return detail.message;
-    return "WhatsApp 设备关联未完成，请重试。";
+    if (reason === "restricted") return "WhatsApp 设备关联受限或协议不兼容。请在「外部渠道 → WhatsApp」重新扫码或输入配对码关联设备。";
+    if (reason === "loggedOut" || reason === "invalidAuth") return AUTH_RELINK_NOTICE;
+    if (detail?.statusCode === undefined && detail?.message && /[\u4e00-\u9fff]/.test(detail.message)) return detail.message;
+    return "暂时连不上 WhatsApp。请检查网络或代理设置后重试。";
   }
 
   private disconnected(attempt: Attempt, reason: DisconnectReason, detail?: DisconnectDetail): Promise<void> {

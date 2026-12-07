@@ -42,7 +42,7 @@ test("Trae isolates login and refreshes managed config for modern and legacy mem
   for (const credentials of [null, '{"auth_mode":"account"}']) {
     if (credentials) await writeFile(auth(cli), credentials);
     assert.equal(await status(nativeDir), "logged-out");
-    await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED" } });
+    await assert.rejects(share(), { details: { code: "LOGIN_REQUIRED", engineName: "Trae CLI", shareLogin: true } });
   }
   await writeFile(auth(cli), '{"auth_mode":"account","access_token":"fixture"}');
   await share();

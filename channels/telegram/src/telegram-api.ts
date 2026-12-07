@@ -101,7 +101,10 @@ export class TelegramApi {
         if (isVortexError(error) && !externalMessageIds.length) throw error;
         const code = isVortexError(error) ? error.code : "UNAVAILABLE";
         const reason = error instanceof Error || isVortexError(error) ? error.message : String(error);
-        const details = externalMessageIds.length ? { deliveredExternalMessageIds: externalMessageIds } : undefined;
+        const existingDetails = isVortexError(error) ? error.details : undefined;
+        const details = externalMessageIds.length
+          ? { ...existingDetails, deliveredExternalMessageIds: externalMessageIds }
+          : existingDetails;
         throw new VortexError(code, redactToken(reason, token), details);
       }
     }
@@ -116,8 +119,7 @@ export class TelegramApi {
     timeoutMs = 15_000,
   ): Promise<T> {
     const deadline = AbortSignal.timeout(timeoutMs);
-    let response: Response | undefined;
-    let payload: TelegramResponse<T>;
+    let response: Response;
     try {
       const tokenPath = encodeURIComponent(token).replaceAll("%3A", ":");
       response = await this.requestFetch(`${this.apiBaseUrl.replace(/\/$/, "")}/bot${tokenPath}/${method}`, {
@@ -127,24 +129,69 @@ export class TelegramApi {
         redirect: "error",
         signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       });
+    } catch {
+      const code = deadline.aborted ? "TIMEOUT" : "UNAVAILABLE";
+      throw new VortexError(
+        code,
+        "Shiko 暂时连不上 Telegram。请检查当前网络或「归属与连接」中的出口代理，再点「测试连接」。",
+      );
+    }
+
+    let payload: TelegramResponse<T> | undefined;
+    try {
       payload = await response.json() as TelegramResponse<T>;
-    } catch (error) {
-      const code = response?.status === 401 ? "UNAUTHORIZED" : deadline.aborted ? "TIMEOUT" : "UNAVAILABLE";
-      const message = error instanceof Error ? error.message : String(error);
-      throw new VortexError(code, redactToken(`Telegram ${method}: ${message}`, token));
+    } catch {
+      payload = undefined;
     }
 
     if (response.ok && payload?.ok === true && payload.result !== undefined) return payload.result;
-    const unauthorized = response.status === 401 || (payload?.ok === false && payload.error_code === 401);
-    const description = payload?.ok === false ? payload.description : response.statusText;
-    const retryAfter = response.status === 429 && payload?.ok === false ? payload.parameters?.retry_after : undefined;
-    const details = typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter > 0
-      ? { retryAfterMs: Math.min(60, retryAfter) * 1000 }
+    const status = response.status;
+    const errCode = payload?.ok === false ? payload.error_code : undefined;
+    const retryAfter = status === 429 && payload?.ok === false ? payload.parameters?.retry_after : undefined;
+    const retryAfterMs = typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(60, retryAfter) * 1000
       : undefined;
-    throw new VortexError(
-      unauthorized ? "UNAUTHORIZED" : "UNAVAILABLE",
-      redactToken(`Telegram ${method}: ${description || `HTTP ${response.status}`}`, token),
-      details,
-    );
+    const baseDetails = {
+      httpStatus: status,
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    };
+
+    if (status === 401 || errCode === 401) {
+      throw new VortexError(
+        "UNAUTHORIZED",
+        "Telegram 拒绝了当前 Bot Token。请在「外部渠道 → Telegram → 加密凭据」核对或更新 Token，再点「测试连接」。",
+        { ...baseDetails, deliveryUncertain: false },
+      );
+    }
+    if (status === 403 || errCode === 403) {
+      throw new VortexError(
+        "FORBIDDEN",
+        "Telegram 消息未能发出，对方可能已停用或拉黑该机器人，或机器人无权向该聊天发消息。",
+        { ...baseDetails, deliveryUncertain: false },
+      );
+    }
+    if (status === 409 || errCode === 409) {
+      throw new VortexError(
+        "CONFLICT",
+        "Telegram 连接冲突，这个机器人正在另一处被同时使用。请停用其他设备或程序中的同一个 Bot Token，再回来点「测试连接」。",
+        { ...baseDetails, code: "TELEGRAM_CONFLICT", deliveryUncertain: false },
+      );
+    }
+    if (status === 429 || errCode === 429) {
+      const waitText = retryAfter ? `${Math.ceil(retryAfter)} 秒` : "片刻";
+      throw new VortexError(
+        "UNAVAILABLE",
+        `Telegram 暂时限制发送频率，请约 ${waitText} 后再试。`,
+        baseDetails,
+      );
+    }
+    if (response.ok && !payload) {
+      throw new VortexError(
+        "UNAVAILABLE",
+        "Telegram 返回了无法识别的内容，请检查网络出口或代理设置后再试。",
+        baseDetails,
+      );
+    }
+    throw new VortexError("UNAVAILABLE", "Telegram 服务暂时异常，请稍后重试。", baseDetails);
   }
 }

@@ -66,6 +66,8 @@ export async function shareKimiLogin({ nativeDir, harnessDir, identityProfileDir
   if (!info?.isFile()) {
     throw failedPrecondition("Configure or log in with Kimi before sharing credentials.", {
       code: "LOGIN_REQUIRED",
+      engineName: "Kimi",
+      shareLogin: true,
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }
