@@ -6,6 +6,48 @@ import { test } from "node:test";
 import { CodexAdapter } from "./index.js";
 import { appServer, temporary } from "./test/fixture.js";
 
+test("Codex app-server archives a thread and saved history cursors survive the move", async (t) => {
+  const root = await temporary(t), file = "rollout-fixture-example-thread.jsonl";
+  const sessions = join(root, "sessions"), destination = join(root, "archived_sessions", file);
+  const active = join(sessions, file), calls = join(root, "archive-calls.jsonl");
+  await mkdir(sessions);
+  const original = [
+    { type: "session_meta", payload: { id: "example-thread", cwd: root } },
+    ...["question", "answer"].map((text, index) => ({ type: "response_item", payload: {
+      type: "message", role: index ? "assistant" : "user", content: [{ text }],
+    } })),
+  ].map(row => JSON.stringify(row)).join("\n") + "\n";
+  await writeFile(active, original);
+  const entryPath = await appServer(root, `
+const path = require("node:path");
+read(request => {
+  if (request.id === undefined) return;
+  fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify([request.method, request.params]) + "\\n");
+  if (request.method !== "thread/archive" || request.params.threadId !== "example-thread") {
+    return send({ id: request.id, error: { code: -32601, message: "Unexpected request" } });
+  }
+  const home = process.env.CODEX_HOME;
+  const archived = path.join(home, "archived_sessions");
+  fs.mkdirSync(archived, { recursive: true });
+  fs.renameSync(path.join(home, "sessions", ${JSON.stringify(file)}), path.join(archived, ${JSON.stringify(file)}));
+  reply(request);
+});
+`);
+  const options = { entryPath, cwd: root, nativeSessionId: "example-thread", environment: { configDir: root } };
+  const adapter = new CodexAdapter();
+  const page = await adapter.readHistory({ ...options, limit: 1 });
+  assert.equal(page.truncated, true);
+  assert.deepEqual(await adapter.archiveSession(options), { archived: true });
+  assert.equal(await readFile(destination, "utf8"), original);
+  await assert.rejects(readFile(active), { code: "ENOENT" });
+  assert.deepEqual(JSON.parse((await readFile(calls, "utf8")).trim()), ["thread/archive", { threadId: "example-thread" }]);
+  assert.deepEqual(await adapter.readHistory({ ...options, limit: 1 }), page);
+  const older = await adapter.readHistory({ ...options, limit: 1, beforeId: page.oldestId });
+  assert.deepEqual(older.messages[0].parts, [{ type: "text", text: "question" }]);
+  assert.equal(older.truncated, false);
+  assert.deepEqual(await adapter.listNativeSessions(options), []);
+});
+
 test("Codex accepts steering during a photo send and reads the rollout during and after a failed turn", { timeout: 8_000 }, async (t) => {
   const root = await temporary(t), environment = { configDir: root }, directory = join(root, "sessions", "2026", "11", "28");
   const historyCalls = join(root, "history-calls"), release = join(root, "release"), entryPath = await appServer(root, `

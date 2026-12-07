@@ -178,14 +178,15 @@ export async function findCodexRolloutFile(home: string, nativeSessionId: string
     }
     return null;
   }
-  return find(join(home, "sessions"));
+  return await find(join(home, "sessions")) ?? find(join(home, "archived_sessions"));
 }
 
 export async function codexTurnModels(home: string, path: unknown, threadId: string, start = 0) {
   if (!path) {
     try {
       const suffix = "-" + checkNativeSessionId(threadId) + ".jsonl";
-      const candidates = await rollouts(join(home, "sessions"), suffix);
+      const active = await rollouts(join(home, "sessions"), suffix);
+      const candidates = active.length ? active : await rollouts(join(home, "archived_sessions"), suffix);
       if (candidates.length === 1) path = candidates[0];
     } catch {
       // Native history is optional, including for sessions that cannot be rediscovered.
@@ -195,7 +196,7 @@ export async function codexTurnModels(home: string, path: unknown, threadId: str
 }
 
 export async function readCodexRollout(home: string, nativeSessionId: string, options: HarnessHistoryOptions) {
-  const file = (await rollouts(join(home, "sessions"), "-" + checkNativeSessionId(nativeSessionId) + ".jsonl"))[0];
+  const file = await findCodexRolloutFile(home, nativeSessionId);
   if (!file) return pageHistory([], options);
   const models = await readCodexTurnModels(home, file, nativeSessionId);
   const fd = await open(file, "r");

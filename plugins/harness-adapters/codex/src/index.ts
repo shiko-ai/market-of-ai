@@ -1,6 +1,6 @@
 import { discoverCodexNativeAssets } from "./native.js";
 import { CodexAuth } from "./auth.js";
-import { adapterMethods, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, checkNativeSessionId, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexHistoryHome, listCodexRollouts, readCodexRollout } from "./history.js";
 import {
   CODEX_APP_ENTRY_RELS,
@@ -25,6 +25,8 @@ import {
   notSupported,
   unavailable,
   type HarnessAdapter,
+  type HarnessArchiveSessionOptions,
+  type HarnessArchiveSessionResult,
   type HarnessCapabilities,
   type HarnessInstallation,
   type HarnessLaunchPlan,
@@ -70,6 +72,7 @@ const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   resume: true,
   interrupt: true,
   history: true,
+  archiveSession: true,
   mcp: true,
   skills: true,
   modelOverride: true,
@@ -234,6 +237,22 @@ export class CodexAdapter implements HarnessAdapter {
 
   readHistory(options: HarnessReadHistoryOptions) {
     return readCodexRollout(codexHistoryHome(options.environment), options.nativeSessionId, options);
+  }
+
+  async archiveSession({ entryPath, nativeSessionId, cwd, environment }: HarnessArchiveSessionOptions): Promise<HarnessArchiveSessionResult> {
+    const threadId = checkNativeSessionId(nativeSessionId);
+    const launch = await this.prepareLaunch({
+      entryPath, environment, action: "new",
+      cwd: cwd && (await stat(cwd).catch(() => undefined))?.isDirectory() ? cwd : environment?.env?.HOME ?? homedir(),
+    });
+    const { child, peer } = await spawnCodexAppServer({ launch, configuredMcpServers: new Set(), timeoutMs: 5_000 });
+    try {
+      await peer.call("thread/archive", { threadId });
+      return { archived: true };
+    } finally {
+      peer.close();
+      await stopOwned(child);
+    }
   }
 
   async listNativeSessions(options: HarnessListNativeSessionsOptions) {
@@ -540,7 +559,7 @@ export const codexAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize", "adapter.session.command"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.session.quota.read", "adapter.quota.readOffline", "adapter.session.fileSize", "adapter.session.command", "adapter.session.archive"],
       },
     ],
   },
@@ -553,6 +572,10 @@ export const codexAdapterPlugin: PluginModule = {
     const originalDispose = instance.dispose;
     return {
       ...instance,
+      methods: {
+        ...instance.methods,
+        "adapter.session.archive": (params) => adapter.archiveSession(params as unknown as HarnessArchiveSessionOptions),
+      },
       async dispose() {
         try {
           await originalDispose?.();
