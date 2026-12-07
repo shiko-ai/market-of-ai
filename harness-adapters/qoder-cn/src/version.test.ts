@@ -38,9 +38,15 @@ test("qoder-cn reads the model list from its selected CLI configuration", async 
   });
 });
 
-test("qoder-cn sends model and reasoning options to the ACP launcher", async () => {
-  const { args } = await createQoderCnAdapter().prepareLaunch({
-    entryPath: process.execPath, cwd: process.cwd(), action: "new", model: "fixture", reasoningEffort: "high",
+test("qoder-cn sends the selected profile, model and reasoning options to the ACP launcher", async t => {
+  const configDir = await mkdtemp(join(tmpdir(), "qodercn-profile-"));
+  t.after(() => rm(configDir, { recursive: true, force: true }));
+  const { args, env } = await createQoderCnAdapter().prepareLaunch({
+    entryPath: process.execPath, cwd: configDir, action: "new", model: "fixture", reasoningEffort: "high",
+    environment: { configDir },
   });
-  assert.deepEqual(args, ["--acp", "--model", "fixture", "--reasoning-effort", "high"]);
+  assert.ok(args.includes("--acp"));
+  for (const [flag, value] of [["--config-dir", configDir], ["--model", "fixture"], ["--reasoning-effort", "high"]])
+    assert.equal(args[args.indexOf(flag) + 1], value);
+  assert.equal(env.QODERCN_CONFIG_DIR, configDir);
 });
