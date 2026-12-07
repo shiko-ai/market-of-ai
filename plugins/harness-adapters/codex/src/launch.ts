@@ -17,6 +17,9 @@ export async function syncCodexSkills(codexHome: string, skills: HarnessSkillMat
   const skillsDir = await ensureDir(join(codexHome, "skills"));
   const linked: string[] = [];
   for (const skill of skills) {
+    if (!skill.name || /[\\/]|^\.\.?$/.test(skill.name)) {
+      throw invalidArgument("Codex received an invalid Skill name.");
+    }
     const linkPath = join(skillsDir, skill.name);
     const existing = await lstat(linkPath).catch(() => undefined);
     if (existing?.isSymbolicLink() && replaceLinks) await rm(linkPath, { force: true });

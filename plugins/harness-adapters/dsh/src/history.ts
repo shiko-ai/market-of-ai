@@ -19,32 +19,57 @@ export function dshSessionId(value: unknown): string {
   return id;
 }
 
+// Node's Zstandard decoder stops at the first frame. Read frame and block lengths
+// per RFC 8878 so a magic sequence inside a block cannot split the transcript.
+export function zstdFrameEnd(bytes: Buffer, start: number): number {
+  if (bytes.readUInt32LE(start) !== 0xfd2fb528) throw new Error("Invalid Zstandard frame");
+  const descriptor = bytes.readUInt8(start + 4);
+  const singleSegment = (descriptor & 0x20) !== 0;
+  const sizeFlag = descriptor >> 6;
+  const contentSizeBytes = sizeFlag === 0 ? Number(singleSegment) : 1 << sizeFlag;
+  const dictionaryIdBytes = [0, 1, 2, 4][descriptor & 3];
+  let offset = start + 5 + Number(!singleSegment) + dictionaryIdBytes + contentSizeBytes;
+  let lastBlock = false;
+  while (!lastBlock) {
+    const block = bytes.readUIntLE(offset, 3);
+    const type = (block >> 1) & 3;
+    if (type === 3) throw new Error("Invalid Zstandard block");
+    offset += 3 + (type === 1 ? 1 : block >> 3);
+    lastBlock = (block & 1) !== 0;
+  }
+  if (descriptor & 4) offset += 4;
+  if (offset > bytes.length) throw new Error("Incomplete Zstandard frame");
+  return offset;
+}
+
 export function decodeZstdJsonl(buffer: Buffer, maxFrames?: number): unknown[] {
   const decompress = (zlib as typeof zlib & { zstdDecompressSync?: (buf: Buffer) => Buffer }).zstdDecompressSync;
   if (typeof decompress !== "function") {
     throw unavailable("Compressed DeepSeek Harness history requires Node.js 22.15 or newer.");
   }
-  const offsets: number[] = [];
-  for (let pos = 0; pos < buffer.length;) {
-    const idx = buffer.indexOf(ZSTD_MAGIC, pos);
-    if (idx === -1) break;
-    offsets.push(idx);
-    if (maxFrames !== undefined && offsets.length > maxFrames) break;
-    pos = idx + 4;
-  }
-
   const events: unknown[] = [];
   let totalBytes = 0;
-  const count = maxFrames !== undefined ? Math.min(offsets.length, maxFrames) : offsets.length;
-  for (let i = 0; i < count; i++) {
-    const start = offsets[i];
-    const end = i + 1 < offsets.length ? offsets[i + 1] : buffer.length;
+  let framesRead = 0;
+  for (let start = 0; start < buffer.length;) {
+    if (maxFrames !== undefined && framesRead >= maxFrames) break;
+    let end: number;
+    try {
+      end = zstdFrameEnd(buffer, start);
+    } catch {
+      const next = buffer.indexOf(ZSTD_MAGIC, start + 4);
+      if (next === -1) break;
+      start = next;
+      continue;
+    }
+    framesRead += 1;
     let chunk: Buffer;
     try {
       chunk = decompress(buffer.subarray(start, end));
     } catch {
+      start = end;
       continue;
     }
+    start = end;
     totalBytes += chunk.length;
     if (totalBytes > MAX_DECODED_BYTES) {
       throw unavailable("DeepSeek Harness session log exceeded 32 MiB.");

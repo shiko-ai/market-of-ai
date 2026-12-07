@@ -48,6 +48,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
@@ -70,9 +71,9 @@ export function isSupportedQoderCnVersion(version: string): boolean {
 }
 
 function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
-  const configDir = environment?.env?.[CONFIG_DIR_ENV] ?? environment?.configDir ?? environment?.dataDir ??
-    (environment?.homeDir && environment.homeDir !== homedir() ? join(environment.homeDir, ".qoder-cn") : undefined) ??
-    process.env[CONFIG_DIR_ENV]?.trim() ?? NATIVE_DIR;
+  const configDir = environment?.env?.[CONFIG_DIR_ENV]?.trim() || environment?.configDir || environment?.dataDir ||
+    (environment?.homeDir && environment.homeDir !== homedir() ? join(environment.homeDir, ".qoder-cn") : undefined) ||
+    process.env[CONFIG_DIR_ENV]?.trim() || NATIVE_DIR;
   return buildIsolatedEnv(process.env, {
     HOME: environment?.homeDir ?? homedir(), ...environment?.env, [CONFIG_DIR_ENV]: resolve(configDir), NO_COLOR: "1",
   });
@@ -168,7 +169,8 @@ export class QoderCnAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[CONFIG_DIR_ENV], "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
-      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 })
+      .catch(async error => { await cleanup(); throw error; });
     try {
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {

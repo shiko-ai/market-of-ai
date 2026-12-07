@@ -86,6 +86,7 @@
       "archiveSession": true,
       "mcp": true,
       "skills": true,
+      "skillInjection": "native-directory",
       "modelOverride": true,
       "isolatedProfile": true,
       "identityLogin": true,

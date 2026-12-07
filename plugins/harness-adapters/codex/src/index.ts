@@ -77,6 +77,7 @@ const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   archiveSession: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: true,

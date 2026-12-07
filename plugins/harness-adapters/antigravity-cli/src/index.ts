@@ -51,6 +51,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
@@ -151,7 +152,7 @@ export class AntigravityCliAdapter implements HarnessAdapter {
     if (!profile) return Promise.resolve(null);
     const selected = environment ?? (extraDirs?.length === 1 ? { configDir: profile } : undefined);
     const home = selected?.homeDir ?? selected?.env?.HOME ?? selected?.configDir ?? selected?.dataDir ?? homedir();
-    const env = buildIsolatedEnv(process.env, { HOME: home });
+    const env = buildIsolatedEnv(process.env, { ...selected?.env, HOME: home });
     return this.readManualQuota(options, resolve(profile), env, null);
   }
   discoverNativeAssets() {
@@ -226,7 +227,8 @@ export class AntigravityCliAdapter implements HarnessAdapter {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.HOME, ".agents", "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
-      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 });
+      onStop: cleanup, label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000 })
+      .catch(async error => { await cleanup(); throw error; });
     try {
       const selection = options.model ? splitAntigravityModelEffort(options.model) : undefined;
       const effort = options.reasoningEffort && options.reasoningEffort !== "default"

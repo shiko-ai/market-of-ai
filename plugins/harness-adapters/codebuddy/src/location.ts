@@ -109,7 +109,7 @@ export async function listCodebuddyModels({ environment }: HarnessListModelsOpti
         names.set(row.id, typeof row.name === "string" && row.name ? row.name : row.id);
     }
   }
-  const allowed = Array.isArray(config?.availableModels) ? config.availableModels : undefined;
+  const allowed = Array.isArray(config?.availableModels) && config.availableModels.length > 0 ? config.availableModels : undefined;
   const candidates = allowed ?? [...names.keys()];
   if (!allowed && !candidates.length) {
     const settings = await readJsonSafe<{ model?: unknown }>(join(dir, "settings.json"));

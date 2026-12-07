@@ -8,6 +8,8 @@ import {
   PLUGIN_PROTOCOL_MAJOR,
   type HarnessAdapter,
   type HarnessCapabilities,
+  type HarnessConfigureGatewayOptions,
+  type HarnessConfigureGatewayResult,
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
@@ -20,8 +22,8 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission, listAcpNativeSessions, openAcpSession,
-  readAcpHistory, serveHarnessAdapter,
+  adapterMethods, configureModelsJsonGateway, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission,
+  listAcpNativeSessions, mountHarnessSkills, openAcpSession, openCodebuddyHeadlessSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
@@ -31,8 +33,8 @@ export { CODEBUDDY_TARGET_ID };
 
 const CLI_VERSION_RANGE = ">=2.188.0";
 
-// CodeBuddy Code's ACP server unconditionally requires Tencent account authentication before session/new;
-// it does not accept unauthenticated Shiko gateway endpoints.
+// Official account sessions use ACP stdio; Shiko gateway (`modelEndpoint`) sessions use the headless
+// `stream-json` dual path with isolated `${SHIKO_CODEBUDDY_GATEWAY_KEY}` env-referenced `models.json`.
 const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   releaseTier: "beta",
   detect: true,
@@ -41,7 +43,8 @@ const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabil
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
@@ -49,7 +52,7 @@ const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabil
   subscriptionOAuth: false,
   steer: false,
   externalKeyConfig: "codebuddy-models-json",
-  supportedModelProtocols: [],
+  supportedModelProtocols: ["openai-chat", "openai-responses"],
 });
 
 export function parseCodebuddyVersion(output: string): string | null {
@@ -133,6 +136,9 @@ async function readEffectiveCodebuddyMode(plan: HarnessLaunchPlan): Promise<stri
 export class CodebuddyAdapter implements HarnessAdapter {
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeCodebuddyConfigDir(), options);
+  }
+  configureGateway(options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> {
+    return configureModelsJsonGateway(nativeCodebuddyConfigDir(), options);
   }
   discoverNativeAssets() {
     const nativeDir = nativeCodebuddyConfigDir();
@@ -243,13 +249,29 @@ export class CodebuddyAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    if (options.modelEndpoint) {
+      const env = codebuddyEnv(options.environment);
+      const baseDir = env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir();
+      const profileDir = resolve(baseDir).endsWith("shiko-profile") ? resolve(baseDir) : join(resolve(baseDir), "shiko-profile");
+      return openCodebuddyHeadlessSession({
+        targetId: this.targetId,
+        entryPath: resolve(options.entryPath),
+        profileDir,
+        configEnvKey: "CODEBUDDY_CONFIG_DIR",
+        sessionOptions: options,
+        endpoint: options.modelEndpoint,
+      });
+    }
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
     const mode = await readEffectiveCodebuddyMode(plan);
+    const skillRoot = join(plan.env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir(), "skills");
+    const cleanup = await mountHarnessSkills(skillRoot, options.skills);
     const connection = await connectAcpStdio(plan, {
+      onStop: cleanup,
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
-    });
+    }).catch(async error => { await cleanup(); throw error; });
     return openAcpSession(connection, {
       label: this.displayName,
       targetId: this.targetId,
@@ -259,12 +281,10 @@ export class CodebuddyAdapter implements HarnessAdapter {
       rawMcpServers: options.mcpServers,
       mcpEnv: plan.env,
       mcpExtraDirs: codebuddyExtraDirs(),
-      systemPrompt: options.systemPrompt,
-      extraDirs: options.extraDirs,
       model: resolveTargetModel(options),
       reasoningEffort: mapEffort(options.reasoningEffort),
       mode,
-      usingGateway: Boolean(options.modelEndpoint),
+      usingGateway: false,
       approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
     });
   }
@@ -315,7 +335,7 @@ export const codebuddyAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.gateway.configure"],
       },
     ],
   },

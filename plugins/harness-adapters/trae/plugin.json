@@ -26,7 +26,10 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.session.fileSize"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover",
+        "adapter.session.fileSize",
+        "adapter.usage.read"
       ]
     }
   ],

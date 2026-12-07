@@ -54,7 +54,7 @@ test("CodeBuddy version, help and discovery reject other CLIs and unsupported re
   assert.deepEqual(["1.9.0", "2.0.0", "2.187.9", "2.188.0", version].map(isSupportedCodebuddyVersion), [false, false, false, true, true]);
   assert.deepEqual([help, "Usage: node [options] script.js"].map(isSupportedCodebuddyHelp), [true, false]);
   const adapter = createCodebuddyAdapter();
-  assert.deepEqual(adapter.capabilities.supportedModelProtocols, []);
+  assert.deepEqual(adapter.capabilities.supportedModelProtocols, ["openai-chat", "openai-responses"]);
   assert.equal((await adapter.probe(process.execPath)).available, false);
 });
 

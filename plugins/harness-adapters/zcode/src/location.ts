@@ -1,4 +1,4 @@
-import { lstat, stat, writeFile } from "node:fs/promises";
+import { lstat, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
@@ -8,7 +8,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
-import { ZCODE_TARGET_ID, zcodeEnv } from "./shared.js";
+import { asRecord, asString, ZCODE_TARGET_ID, zcodeEnv } from "./shared.js";
 
 export async function zcodeLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== ZCODE_TARGET_ID) {
@@ -82,12 +82,14 @@ export async function shareZcodeLogin({ nativeDir, harnessDir, identityProfileDi
   const targetBase = join(harnessDir, ".zcode");
   await prepareZcodeProfile(targetBase);
   await ensureProfileDirectory(join(targetBase, "v2"));
-  const source = join(sourceBase, "v2", "provider_config.json");
-  const target = join(targetBase, "v2", "provider_config.json");
-  if (source !== target && (await optionalStat(source, true))?.isFile()) {
-    await linkLoginFile(source, target, { replaceSymlink: true });
+  for (const name of ["provider_config.json", "credentials.json", "config.json"]) {
+    const source = join(sourceBase, "v2", name);
+    const target = join(targetBase, "v2", name);
+    if (source !== target && (await optionalStat(source, true))?.isFile()) {
+      await linkLoginFile(source, target, { replaceSymlink: true });
+    }
   }
-  if (!(await hasProviderConfig(target))) {
+  if (!(await hasZcodeLogin(targetBase))) {
     throw failedPrecondition("Log in with ZCode (`zcode login`) before sharing credentials.", {
       code: "LOGIN_REQUIRED",
       engineName: "ZCode",
@@ -102,10 +104,47 @@ async function hasProviderConfig(path: string): Promise<boolean> {
   return Boolean(info?.isFile() && info.size > 0);
 }
 
+async function hasCredentialsFile(path: string): Promise<boolean> {
+  const info = await optionalStat(path, true);
+  if (!info?.isFile() || info.size === 0) return false;
+  try {
+    const raw: unknown = JSON.parse(await readFile(path, "utf8"));
+    if (Array.isArray(raw)) return raw.length > 0;
+    const obj = asRecord(raw);
+    return Boolean(obj && Object.keys(obj).length > 0);
+  } catch {
+    return false;
+  }
+}
+
+async function hasDesktopProviderKey(path: string): Promise<boolean> {
+  const info = await optionalStat(path, true);
+  if (!info?.isFile() || info.size === 0) return false;
+  try {
+    const cfg = asRecord(JSON.parse(await readFile(path, "utf8")));
+    const providers = asRecord(cfg?.provider);
+    if (!providers) return false;
+    return Object.entries(providers).some(([id, raw]) => {
+      if (id === "shiko-gateway") return false;
+      const entry = asRecord(raw);
+      return Boolean(entry && entry.enabled !== false && asString(asRecord(entry.options)?.apiKey));
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function hasZcodeLogin(storageDir: string, personalProviderConfig?: string): Promise<boolean> {
+  const providerFile = personalProviderConfig ?? join(storageDir, "v2", "provider_config.json");
+  if (await hasProviderConfig(providerFile)) return true;
+  if (await hasCredentialsFile(join(storageDir, "v2", "credentials.json"))) return true;
+  return hasDesktopProviderKey(join(storageDir, "v2", "config.json"));
+}
+
 export async function zcodeLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") {
     throw invalidArgument("Expected a login environment.");
   }
   const env = zcodeEnv(installation?.entryPath ?? "zcode", environment);
-  return { state: await hasProviderConfig(env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE) ? "logged-in" : "logged-out" };
+  return { state: await hasZcodeLogin(env.ZCODE_STORAGE_DIR, env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE) ? "logged-in" : "logged-out" };
 }

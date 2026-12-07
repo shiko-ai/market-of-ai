@@ -32,18 +32,22 @@ test("the standard plugin package installs an executable, signed accessibility h
   await run("/usr/bin/codesign", ["--verify", "--strict", binary]);
   const entry = join(install, "dist", "index.js");
   assert.equal((await stat(entry)).mode & 0o777, 0o644);
-  const { createTraeworkAdapter, createTraeworkCnAdapter } = await import(pathToFileURL(entry).href);
-  const createAdapter = createTraeworkAdapter ?? createTraeworkCnAdapter;
+  const loaded = await import(pathToFileURL(entry).href);
+  const createTrae = loaded.createTraeworkAdapter ?? loaded.createTraeworkCnAdapter;
+  const createWorkbuddy = loaded.createWorkbuddyAdapter ?? loaded.createWorkbuddyAiAdapter;
+  const createAdapter = createTrae ?? createWorkbuddy;
+  assert.equal(typeof createAdapter, "function");
   // The installed code locates its own binary. Treat the target as absent to avoid touching live apps.
   const execution = join(root, "verify-installed.mjs");
   await writeFile(execution, [
     'import * as plugin from ' + JSON.stringify(pathToFileURL(entry).href) + ';',
-    'const factory = plugin.createTraeworkAdapter ?? plugin.createTraeworkCnAdapter;',
-    'const adapter = factory(undefined, { findProcess: async () => 0 });',
+    'const factory = plugin.createTraeworkAdapter ?? plugin.createTraeworkCnAdapter ?? plugin.createWorkbuddyAdapter ?? plugin.createWorkbuddyAiAdapter;',
+    'const isTrae = Boolean(plugin.createTraeworkAdapter || plugin.createTraeworkCnAdapter);',
+    'const adapter = isTrae ? factory(undefined, { findProcess: async () => 0 }) : factory();',
     'const result = await adapter.configureGateway({ phase: "probe", probeToken: "shiko-loopback-probe-" + "a".repeat(24), baseUrl: "http://127.0.0.1:18321/v1", modelId: "fixture" });',
     'console.log(JSON.stringify(result));',
   ].join("\n"));
-  assert.equal(typeof createAdapter, "function");
   const probe = await run(process.execPath, [execution], { env: { ...process.env, HOME: root } });
-  assert.equal(JSON.parse(probe.stdout).stage, "window");
+  const expectedStage = createTrae ? "window" : "probe";
+  assert.equal(JSON.parse(probe.stdout).stage, expectedStage);
 });

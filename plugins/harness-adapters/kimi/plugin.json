@@ -27,6 +27,7 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.models.list",
+        "adapter.usage.read",
         "adapter.nativeAssets.discover"
       ]
     }
@@ -58,6 +59,7 @@
       "history": true,
       "mcp": true,
       "skills": true,
+      "skillInjection": "native-directory",
       "modelOverride": true,
       "isolatedProfile": true,
       "identityLogin": false,

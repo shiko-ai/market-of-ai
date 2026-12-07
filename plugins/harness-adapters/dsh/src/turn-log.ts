@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import type { HarnessReadHistoryOptions } from "@vortex-of-ai/ai-law-contracts";
 import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
-import { dshSessionId, sessionsRoot } from "./history.js";
+import { dshSessionId, sessionsRoot, zstdFrameEnd } from "./history.js";
 import { asRecord } from "./shared.js";
 
 const MAX_LOG_BYTES = 32 * 1024 * 1024;
@@ -38,34 +38,11 @@ export interface DshLogBaseline {
   ino: number;
 }
 
-// Node's Zstandard decoder stops at the first frame. Read frame and block lengths
-// per RFC 8878 so a magic sequence inside a block cannot split the transcript.
-function frameEnd(bytes: Buffer, start: number): number {
-  if (bytes.readUInt32LE(start) !== 0xfd2fb528) throw new Error("Invalid Zstandard frame");
-  const descriptor = bytes.readUInt8(start + 4);
-  const singleSegment = (descriptor & 0x20) !== 0;
-  const sizeFlag = descriptor >> 6;
-  const contentSizeBytes = sizeFlag === 0 ? Number(singleSegment) : 1 << sizeFlag;
-  const dictionaryIdBytes = [0, 1, 2, 4][descriptor & 3];
-  let offset = start + 5 + Number(!singleSegment) + dictionaryIdBytes + contentSizeBytes;
-  let lastBlock = false;
-  while (!lastBlock) {
-    const block = bytes.readUIntLE(offset, 3);
-    const type = (block >> 1) & 3;
-    if (type === 3) throw new Error("Invalid Zstandard block");
-    offset += 3 + (type === 1 ? 1 : block >> 3);
-    lastBlock = (block & 1) !== 0;
-  }
-  if (descriptor & 4) offset += 4;
-  if (offset > bytes.length) throw new Error("Incomplete Zstandard frame");
-  return offset;
-}
-
 export function decompressDshLines(bytes: Buffer): string[] {
   const frames: Buffer[] = [];
   let remaining = MAX_LOG_BYTES;
   for (let start = 0; start < bytes.length;) {
-    const end = frameEnd(bytes, start);
+    const end = zstdFrameEnd(bytes, start);
     if (!remaining) throw new Error("DeepSeek Harness log exceeded the decode limit");
     const frame = zstdDecompressSync(bytes.subarray(start, end), { maxOutputLength: remaining });
     remaining -= frame.length;

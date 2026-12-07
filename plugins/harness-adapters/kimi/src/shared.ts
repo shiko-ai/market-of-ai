@@ -83,7 +83,7 @@ export function kimiEnv(entryPath: string, environment?: HarnessEnvironmentSpec)
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),
-    ...(shareDir ? { KIMI_SHARE_DIR: shareDir } : {}),
+    ...(shareDir ? { KIMI_SHARE_DIR: shareDir, ...(!daimon && { KIMI_CODE_HOME: shareDir }) } : {}),
     ...(daimonDir ? { KIMI_SHARE_DIR: daimonDir,
       DAIMON_CONFIG_PATH: environment?.env?.DAIMON_CONFIG_PATH ?? daimonConfigPath(daimonDir) } : {}),
     ...(nodeBin ? { DAIMON_BUNDLE_NODE_BIN: nodeBin } : {}),

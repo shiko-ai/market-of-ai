@@ -109,7 +109,7 @@ export async function listCodebuddyModels({ environment }: HarnessListModelsOpti
         names.set(row.id, typeof row.name === "string" && row.name ? row.name : row.id);
     }
   }
-  const allowed = Array.isArray(config?.availableModels) ? config.availableModels : undefined;
+  const allowed = Array.isArray(config?.availableModels) && config.availableModels.length > 0 ? config.availableModels : undefined;
   const candidates = allowed ?? [...names.keys()];
   if (!allowed && !candidates.length) {
     const settings = await readJsonSafe<{ model?: unknown }>(join(dir, "settings.json"));
@@ -269,6 +269,7 @@ export async function codebuddyLocation({
         env: {
           HOME: home,
           CODEBUDDY_CONFIG_DIR: nativeDir,
+          CODEBUDDY_INTERNET_ENVIRONMENT: "internal",
           ...(nativeAuthPath ? { CODEBUDDY_AUTH_FILE_PATH: nativeAuthPath } : {}),
         },
       },
@@ -292,6 +293,7 @@ export async function codebuddyLocation({
       env: {
         HOME: home,
         CODEBUDDY_CONFIG_DIR: harnessDir,
+        CODEBUDDY_INTERNET_ENVIRONMENT: "internal",
         CODEBUDDY_AUTH_FILE_PATH: authFile,
         TMPDIR: tempDir,
       },

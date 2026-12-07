@@ -60,6 +60,7 @@
       "history": true,
       "mcp": true,
       "skills": true,
+      "skillInjection": "native-directory",
       "modelOverride": true,
       "reasoningEfforts": [
         "low",

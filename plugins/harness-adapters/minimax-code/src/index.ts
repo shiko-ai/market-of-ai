@@ -55,6 +55,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,

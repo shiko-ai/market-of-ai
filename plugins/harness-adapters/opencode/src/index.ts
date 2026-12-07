@@ -65,6 +65,7 @@ const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabili
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: true,

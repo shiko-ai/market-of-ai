@@ -1,6 +1,6 @@
-import { realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
@@ -23,13 +23,14 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, discoverStandardNativeAssets, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
 import { listZcodeModels, prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
 import { ZcodeSession } from "./session.js";
 import { mapZcodeMessages } from "./transcript.js";
+import { readZcodeUsage } from "./usage.js";
 import {
   asRecord,
   asString,
@@ -54,14 +55,15 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,
   identityLogin: false,
   subscriptionOAuth: false,
   steer: false,
-  supportedModelProtocols: ["openai-chat", "anthropic-messages"],
+  supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
   appBundleEntries: [ZCODE_APP_ENTRY_REL],
 });
 
@@ -99,6 +101,9 @@ function selectModel(result: Record<string, unknown> | null, { model, reasoningE
     throw invalidArgument("The selected ZCode model does not support this reasoning level.");
   }
   const reasoningLevel = effort ?? asString(picked.reasoning?.defaultLevel);
+  const alreadySelected = picked.providerId === current?.providerId && picked.modelId === current?.modelId
+    && (!effort || effort === asString(picked.reasoning?.currentLevel));
+  if (alreadySelected) return undefined;
   return { providerId: picked.providerId, modelId: picked.modelId, ...(reasoningLevel && { options: { reasoningLevel } }) };
 }
 
@@ -113,6 +118,7 @@ export class ZcodeAdapter implements HarnessAdapter {
   resolveLocation = zcodeLocation;
   shareLogin = shareZcodeLogin;
   loginStatus = zcodeLoginStatus;
+  readUsage = readZcodeUsage;
 
   discoverNativeAssets() {
     const nativeDir = join(homedir(), ".zcode");
@@ -191,9 +197,30 @@ export class ZcodeAdapter implements HarnessAdapter {
     const gateway = options.modelEndpoint
       ? await prepareZcodeGatewayConfig(plan.env.ZCODE_STORAGE_DIR, options.modelEndpoint, options.model)
       : undefined;
-    if (!gateway) await seedZcodeCliConfig(plan.env.ZCODE_STORAGE_DIR, [plan.env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode")]);
-    const client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000).catch(async (error) => {
+    let skillCleanup: (() => Promise<void>) | undefined;
+    let shortTmpDir: string | undefined;
+    const cleanup = async () => {
+      await skillCleanup?.();
+      if (shortTmpDir) await rm(shortTmpDir, { recursive: true, force: true }).catch(() => undefined);
       await gateway?.restore();
+    };
+    try {
+      // macOS Unix socket paths (sun_path) cap at 104 bytes; ZCode binds `$TMPDIR/znr-<uuid>.sock` (~46 bytes).
+      const candidateTmp = plan.env.TMPDIR || tmpdir();
+      if (process.platform === "darwin" && !options.environment?.env?.SHIKO_SANDBOX_TMP_ROOT && Buffer.byteLength(candidateTmp) > 54) {
+        shortTmpDir = await mkdtemp("/tmp/shiko-zc-");
+        plan.env.TMPDIR = shortTmpDir;
+      }
+      if (options.skills?.length) {
+        skillCleanup = await mountHarnessSkills(join(plan.env.ZCODE_STORAGE_DIR, "skills"), options.skills);
+      }
+      if (!gateway) await seedZcodeCliConfig(plan.env.ZCODE_STORAGE_DIR, [plan.env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode")]);
+    } catch (error) {
+      await cleanup();
+      throw error;
+    }
+    const client = await connectZcodeAppServer(plan, options.timeoutMs ?? 15_000).catch(async (error) => {
+      await cleanup();
       throw error;
     });
     try {
@@ -216,10 +243,10 @@ export class ZcodeAdapter implements HarnessAdapter {
         sessionId: nativeSessionId,
         deliveryKind: "desktop-continuous",
       });
-      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), gateway?.restore);
+      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), cleanup);
     } catch (error) {
       await client.stop();
-      await gateway?.restore();
+      await cleanup();
       throw error;
     }
   }
@@ -287,7 +314,7 @@ export const zcodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },

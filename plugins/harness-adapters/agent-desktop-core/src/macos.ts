@@ -14,12 +14,29 @@ on raiseExactWindow(processId, wanted)
     if not (exists (first application process whose unix id is processId)) then return false
     tell (first application process whose unix id is processId)
       considering case
-        set matchingWindows to every window whose name is wanted
+        set matchingWindows to every window whose name is wanted and subrole is "AXStandardWindow"
       end considering
-      if (count of matchingWindows) is not 1 then return false
-      set targetWindow to item 1 of matchingWindows
-      if (subrole of targetWindow) is not "AXStandardWindow" then return false
-      if (count of sheets of targetWindow) > 0 then return false
+      set eligibleWindows to {}
+      repeat with w in matchingWindows
+        if (count of sheets of w) is 0 then
+          set end of eligibleWindows to w
+        end if
+      end repeat
+      if (count of eligibleWindows) is 0 then return false
+      set targetWindow to item 1 of eligibleWindows
+      if (count of eligibleWindows) > 1 then
+        set bestArea to -1
+        repeat with w in eligibleWindows
+          try
+            set sz to size of w
+            set area to (item 1 of sz) * (item 2 of sz)
+            if area > bestArea then
+              set bestArea to area
+              set targetWindow to w
+            end if
+          end try
+        end repeat
+      end if
       set frontmost to true
       perform action "AXRaise" of targetWindow
       return true
@@ -180,7 +197,11 @@ export async function listDesktopWindows(processId: number): Promise<string[]> {
     tell (first application process whose unix id is processId)
       set out to ""
       repeat with w in windows
-        set out to out & (name of w) & linefeed
+        try
+          if (subrole of w) is "AXStandardWindow" then
+            set out to out & (name of w) & linefeed
+          end if
+        end try
       end repeat
       return out
     end tell
@@ -189,7 +210,7 @@ end run`, [String(processId)]).catch((error: unknown) => {
     if (isVortexError(error) && error.details?.code === "MACOS_PERMISSION_DENIED") throw error;
     return "";
   });
-  return result.split("\n").map(value => value.trim()).filter(Boolean);
+  return [...new Set(result.split("\n").map(value => value.trim()).filter(Boolean))];
 }
 
 export async function focusDesktopWindow(processId: number, title: string): Promise<boolean> {
@@ -244,8 +265,20 @@ export function quitDesktopApp(appNameOrPath: string): Promise<boolean> {
   return quitMacApp(appNameOrPath, { byBundleId: false });
 }
 
-export async function openDesktopApp(appPath: string): Promise<void> {
-  const result = await runProcess("/usr/bin/open", ["-a", appPath], { timeoutMs: 15_000 });
+export async function openDesktopApp(
+  appPath: string,
+  options: { args?: string[]; env?: Record<string, string>; newInstance?: boolean } = {},
+): Promise<void> {
+  const openArgs = [
+    ...(options.newInstance ? ["-n"] : []),
+    "-a",
+    appPath,
+    ...(options.args?.length ? ["--args", ...options.args] : []),
+  ];
+  const result = await runProcess("/usr/bin/open", openArgs, {
+    timeoutMs: 15_000,
+    ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
+  });
   if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open the desktop app.");
 }
 

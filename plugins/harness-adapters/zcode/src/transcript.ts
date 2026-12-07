@@ -44,7 +44,7 @@ export function mapZcodeMessages(rawMessages: unknown[]): HarnessMessage[] {
         id,
         role,
         createdAt: dateTime(asRecord(info?.time)?.created ?? info?.createdAt),
-        ...(model && { model, observedModel: model }),
+        ...(model && { modelId: model, observedModel: model }),
         parts,
       });
     }

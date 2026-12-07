@@ -12,11 +12,16 @@ export interface TraeWizardWindow {
   subrole: string;
   hasSheet: boolean;
   focused: boolean;
+  visible?: boolean;
+  width?: number;
+  height?: number;
 }
 
 export function selectDesktopWizardWindow(windows: TraeWizardWindow[]) {
-  const eligible = windows.filter(window => window.subrole === "AXStandardWindow" && !window.hasSheet);
-  const agent = eligible.filter(window => /^(?:Agent|智能体)(?:$|[ :—-])/i.test(window.title));
+  const standard = windows.filter(window => window.subrole === "AXStandardWindow" && !window.hasSheet);
+  const visible = standard.filter(window => window.visible !== false);
+  const eligible = visible.length ? visible : standard;
+  const agent = eligible.filter(window => /(?:^|[\s—:-])(?:Agent|智能体)(?:$|[\s—:-])/i.test(window.title));
   const choices = agent.length ? agent : eligible;
   const focused = choices.filter(window => window.focused);
   return focused.length === 1 ? focused[0] : choices.length === 1 ? choices[0] : undefined;

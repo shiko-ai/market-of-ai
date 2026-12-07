@@ -14,21 +14,60 @@ func attribute(_ element: AXUIElement, _ name: String) -> String? {
     return value as? String
 }
 
+func nonEmpty(_ value: String?) -> String? {
+    guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+    return trimmed
+}
+
+func labelOf(_ element: AXUIElement) -> String {
+    if let s = nonEmpty(attribute(element, kAXTitleAttribute)) { return s }
+    if let s = nonEmpty(attribute(element, kAXDescriptionAttribute)) { return s }
+    if let s = nonEmpty(attribute(element, kAXPlaceholderValueAttribute)) { return s }
+    if let s = nonEmpty(attribute(element, kAXHelpAttribute)) { return s }
+    if attribute(element, kAXRoleAttribute) == kAXStaticTextRole,
+       let s = nonEmpty(attribute(element, kAXValueAttribute)) { return s }
+    return ""
+}
+
+func windowSize(_ window: AXUIElement) -> (Double, Double) {
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &raw) == .success,
+          let raw, CFGetTypeID(raw) == AXValueGetTypeID() else { return (0, 0) }
+    var size = CGSize.zero
+    guard AXValueGetValue(raw as! AXValue, .cgSize, &size) else { return (0, 0) }
+    return (Double(size.width), Double(size.height))
+}
+
 func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return [] }
     return value as? [AXUIElement] ?? []
 }
 
-func controls(_ root: AXUIElement, named names: Set<String>) -> [AXUIElement] {
-    var pending = [root], result: [AXUIElement] = []
-    for _ in 0..<800 {
-        guard let node = pending.popLast() else { break }
-        let label = attribute(node, kAXTitleAttribute) ?? attribute(node, kAXDescriptionAttribute) ?? ""
-        if names.contains(label) {
-            result.append(node)
+func controls(_ root: AXUIElement, named names: Set<String>, substring: Bool = false) -> [AXUIElement] {
+    let loweredNames = substring ? names.map { $0.lowercased() } : []
+    var queue: [AXUIElement] = [root]
+    var cursor = 0
+    var result: [AXUIElement] = []
+    while cursor < queue.count && cursor < 3000 {
+        let node = queue[cursor]
+        cursor += 1
+        let label = labelOf(node)
+        if !label.isEmpty {
+            if substring {
+                let lower = label.lowercased()
+                if loweredNames.contains(where: { lower.contains($0) }) { result.append(node) }
+            } else if names.contains(label) {
+                result.append(node)
+            }
         }
-        pending.append(contentsOf: elements(node, kAXChildrenAttribute).prefix(100))
+        if queue.count < 3000 {
+            let kids = elements(node, kAXChildrenAttribute)
+            if !kids.isEmpty {
+                let remaining = 3000 - queue.count
+                queue.append(contentsOf: kids.prefix(min(120, remaining)))
+            }
+        }
     }
     return result
 }
@@ -37,6 +76,7 @@ guard CommandLine.arguments.count == 4, let pid = Int32(CommandLine.arguments[2]
       AXIsProcessTrusted(),
       NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == CommandLine.arguments[3] else { exit(1) }
 let app = AXUIElementCreateApplication(pid)
+
 func activeSecureField() -> AXUIElement? {
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           let field = focusedField(app), attribute(field, kAXSubroleAttribute) == kAXSecureTextFieldSubrole else { return nil }
@@ -54,8 +94,8 @@ func wizardWindow() -> AXUIElement? {
           let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
     return (raw as! AXUIElement)
 }
-func wizardControl(_ root: AXUIElement, _ labels: Set<String>, roles: Set<String>) -> AXUIElement? {
-    let hits = controls(root, named: labels).filter { roles.contains(attribute($0, kAXRoleAttribute) ?? "") }
+func wizardControl(_ root: AXUIElement, _ labels: Set<String>, roles: Set<String>, substring: Bool = false) -> AXUIElement? {
+    let hits = controls(root, named: labels, substring: substring).filter { roles.contains(attribute($0, kAXRoleAttribute) ?? "") }
     return hits.count == 1 ? hits[0] : nil
 }
 func wizardFields(_ root: AXUIElement) -> (base: AXUIElement, model: AXUIElement, key: AXUIElement)? {
@@ -71,7 +111,7 @@ func openWizardFields() -> (base: AXUIElement, model: AXUIElement, key: AXUIElem
     if let fields = wizardFields(window) { return fields }
     guard let add = wizardControl(window, ["Add Model", "Add Custom Model", "添加自定义模型", "添加模型"], roles: [kAXButtonRole]),
           AXUIElementPerformAction(add, kAXPressAction as CFString) == .success else { return nil }
-    for _ in 0..<8 {
+    for _ in 0..<10 {
         Thread.sleep(forTimeInterval: 0.1)
         if let current = wizardWindow(), let fields = wizardFields(current) { return fields }
     }
@@ -97,38 +137,64 @@ func hasWizardModel(_ window: AXUIElement, _ model: String) -> Bool {
 func hasSheet(_ window: AXUIElement) -> Bool {
     elements(window, kAXChildrenAttribute).contains { attribute($0, kAXRoleAttribute) == kAXSheetRole }
 }
+
 switch CommandLine.arguments[1] {
 case "enable":
-    guard AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success else { exit(2) }
+    let manual = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+    _ = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+    guard manual else { exit(2) }
 case "snapshot":
     var focused: CFTypeRef?
     AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused)
     let windows = elements(app, kAXWindowsAttribute)
-    let result: [[String: Any]] = windows.map { window in
+    let result: [[String: Any]] = windows.enumerated().map { (idx, window) in
         let title = attribute(window, kAXTitleAttribute) ?? ""
+        let (w, h) = windowSize(window)
         return [
+            "index": idx,
             "id": title,
             "title": title,
             "subrole": attribute(window, kAXSubroleAttribute) ?? "",
             "hasSheet": hasSheet(window),
-            "focused": focused.map { CFEqual(window, $0) } ?? false
+            "focused": focused.map { CFEqual(window, $0) } ?? false,
+            "width": Int(w),
+            "height": Int(h),
+            "visible": w > 0 && h > 0
         ]
     }
     let output = try JSONSerialization.data(withJSONObject: result)
     FileHandle.standardOutput.write(output)
     exit(0)
 case "focus":
-    guard let title = wizardPayload()?["title"], !title.isEmpty,
+    guard let payload = wizardPayload(), let title = payload["title"], !title.isEmpty,
           let running = NSRunningApplication(processIdentifier: pid) else { exit(2) }
-    let candidates = elements(app, kAXWindowsAttribute).filter { attribute($0, kAXTitleAttribute) == title }
-    guard candidates.count == 1, let candidate = candidates.first,
-          attribute(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole, !hasSheet(candidate),
+    var focusedWin: CFTypeRef?
+    AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focusedWin)
+    let all = elements(app, kAXWindowsAttribute).filter {
+        attribute($0, kAXTitleAttribute) == title &&
+        attribute($0, kAXSubroleAttribute) == kAXStandardWindowSubrole &&
+        !hasSheet($0)
+    }
+    let visible = all.filter { let (w, h) = windowSize($0); return w > 0 && h > 0 }
+    let pool = visible.isEmpty ? all : visible
+    let candidate: AXUIElement?
+    if pool.count == 1 {
+        candidate = pool.first
+    } else if let f = focusedWin, let hit = pool.first(where: { CFEqual($0, f) }) {
+        candidate = hit
+    } else {
+        candidate = pool.max { a, b in
+            let sa = windowSize(a), sb = windowSize(b)
+            return (sa.0 * sa.1) < (sb.0 * sb.1)
+        }
+    }
+    guard let targetWindow = candidate,
           running.activate(options: [.activateIgnoringOtherApps]),
-          AXUIElementPerformAction(candidate, kAXRaiseAction as CFString) == .success else { exit(2) }
-    _ = AXUIElementSetAttributeValue(candidate, kAXMainAttribute as CFString, kCFBooleanTrue)
-    _ = AXUIElementSetAttributeValue(app, kAXFocusedWindowAttribute as CFString, candidate)
+          AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString) == .success else { exit(2) }
+    _ = AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
+    _ = AXUIElementSetAttributeValue(app, kAXFocusedWindowAttribute as CFString, targetWindow)
     for _ in 0..<12 {
-        if let window = wizardWindow(), CFEqual(window, candidate), !hasSheet(window) { print("ready"); exit(0) }
+        if let window = wizardWindow(), CFEqual(window, targetWindow), !hasSheet(window) { print("ready"); exit(0) }
         Thread.sleep(forTimeInterval: 0.05)
     }
     exit(2)
@@ -143,12 +209,15 @@ case "models":
 case "login":
     let roots = elements(app, kAXWindowsAttribute)
     guard !roots.isEmpty else { exit(2) }
-    let signIn = roots.flatMap { controls($0, named: ["Sign in", "Log in", "登录", "请先登录"]) }
+    let loginRoles: Set<String> = [kAXButtonRole, kAXStaticTextRole, "AXLink"]
+    let signIn = roots.flatMap { controls($0, named: ["sign in", "log in", "请先登录", "立即登录", "登录"], substring: true) }
+        .filter { loginRoles.contains(attribute($0, kAXRoleAttribute) ?? "") }
     if !signIn.isEmpty { exit(3) }
 case "select-models":
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(2) }
-    let matches = elements(app, kAXWindowsAttribute).flatMap { controls($0, named: ["Models", "模型"]) }
-        .filter { [kAXButtonRole, kAXRadioButtonRole, "AXLink", kAXRowRole].contains(attribute($0, kAXRoleAttribute) ?? "") }
+    let roles: Set<String> = [kAXButtonRole, kAXRadioButtonRole, "AXLink", kAXRowRole, "AXTab", kAXStaticTextRole, kAXMenuItemRole]
+    let matches = elements(app, kAXWindowsAttribute).flatMap { controls($0, named: ["Models", "模型", "模型管理", "Model Management"]) }
+        .filter { roles.contains(attribute($0, kAXRoleAttribute) ?? "") }
     guard matches.count == 1, AXUIElementPerformAction(matches[0], kAXPressAction as CFString) == .success else { exit(2) }
 case "inspect":
     let payload = wizardPayload()
@@ -162,14 +231,14 @@ case "inspect":
           setWizardValue(fields.key, token) else { print("unknown"); exit(0) }
     var outcome = "unknown"
     if AXUIElementPerformAction(test, kAXPressAction as CFString) == .success {
-        for _ in 0..<16 {
+        for _ in 0..<20 {
             Thread.sleep(forTimeInterval: 0.15)
             guard let active = wizardWindow() else { break }
-            if !controls(active, named: ["拒绝回环", "Cloud Proxy", "云端中转", "Loopback is blocked"]).isEmpty {
+            if !controls(active, named: ["拒绝回环", "cloud proxy", "云端中转", "loopback is blocked", "loopback denied"], substring: true).isEmpty {
                 outcome = "rejected"
                 break
             }
-            if !controls(active, named: ["401", "HTTP 401", "Invalid API Key", "Unauthorized", "鉴权失败", "密钥无效"]).isEmpty {
+            if !controls(active, named: ["401", "http 401", "invalid api key", "unauthorized", "鉴权失败", "密钥无效"], substring: true).isEmpty {
                 outcome = "direct"
                 break
             }
@@ -186,7 +255,7 @@ case "submit":
 case "readback":
     guard let model = wizardPayload()?["model"], !model.isEmpty else { print("unknown"); exit(0) }
     var outcome = "unknown"
-    for _ in 0..<14 {
+    for _ in 0..<20 {
         guard let window = wizardWindow() else { break }
         if wizardFields(window) == nil {
             if hasWizardModel(window, model) { outcome = "saved"; break }

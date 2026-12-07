@@ -9,6 +9,7 @@ import { configureTraeGateway, createAgentDesktopAdapter, type DesktopAppProfile
 export const profile: DesktopAppProfile = {
   targetId: "traework-desktop",
   displayName: "TRAE",
+  releaseTier: "beta",
   appPaths: ["/Applications/Trae.app", "~/Applications/Trae.app",
     "/Applications/TraeWork.app", "~/Applications/TraeWork.app",
     "/Applications/TRAE SOLO.app", "~/Applications/TRAE SOLO.app"],
@@ -19,6 +20,11 @@ export const profile: DesktopAppProfile = {
   nativeDir: "~/Library/Application Support/Trae",
   mcpConfigPaths: ["~/Library/Application Support/Trae/User/mcp.json"],
   nativeSkillDirs: ["~/.trae/skills"],
+  nativeSkillMountDir: "~/.trae/skills",
+  supportsUserDataDir: true,
+  windowPattern: "(?:^|[\\s—:-])(?:Agent|智能体)(?:$|[\\s—:-])",
+  windowMatch: "regex",
+  allowSingleWindowFallback: true,
   legacyConfig: {
     bundleId: "com.trae.solo.app",
     nativeDir: "~/Library/Application Support/TRAE SOLO",

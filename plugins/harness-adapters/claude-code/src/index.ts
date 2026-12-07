@@ -48,6 +48,7 @@ const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabiliti
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   toolFreeSessions: true,
   modelOverride: true,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],

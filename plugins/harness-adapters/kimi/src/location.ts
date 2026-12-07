@@ -6,7 +6,7 @@ import {
   type HarnessLocation, type HarnessLocationOptions,
   type HarnessLoginShareOptions, type HarnessLoginStatus, type HarnessLoginStatusOptions,
 } from "@vortex-of-ai/ai-law-contracts";
-import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
+import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 import { daimonHasLogin, readDaimonConfig, shareDaimonLogin } from "./daimon-config.js";
 import { daimonConfigPath, isKimiDaimonEntry, KIMI_TARGET_ID, kimiEnv, nativeKimiDir, resolveKimiEntryPath } from "./shared.js";
 
@@ -42,6 +42,7 @@ export async function kimiLocation({ installation, harnessDir, identityProfileDi
       env: {
         HOME: home,
         KIMI_SHARE_DIR: harnessDir,
+        ...(!daimon && { KIMI_CODE_HOME: harnessDir }),
         ...(daimon && { DAIMON_CONFIG_PATH: daimonConfigPath(harnessDir) }),
         TMPDIR: tempDir,
       },
@@ -72,6 +73,7 @@ export async function shareKimiLogin({ nativeDir, harnessDir, identityProfileDir
     });
   }
   await linkLoginFile(source, join(harnessDir, CONFIG_FILE));
+  await syncNativeExtensionLinks(sourceDir, harnessDir, ["oauth", "credentials"], true);
 }
 
 export async function kimiLoginStatus({ installation, environment, model }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {

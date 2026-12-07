@@ -46,7 +46,7 @@ export function kimiGatewayConfig(
     `api_key = ${tomlString(endpoint.apiKey)}`, `base_url = ${tomlString(baseUrl)}`, ""];
   for (const [alias, requestModel] of byAlias) {
     body.push(`[models.${tomlString(`${PROVIDER}/${alias}`)}]`, `provider = "${PROVIDER}"`, `model = ${tomlString(requestModel)}`,
-      'capabilities = [ "tool_use" ]', `display_name = ${tomlString(alias)}`, "");
+      "max_context_size = 131072", 'capabilities = [ "tool_use" ]', `display_name = ${tomlString(alias)}`, "");
   }
   return { model, config: body.join("\n") };
 }

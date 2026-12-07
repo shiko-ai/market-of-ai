@@ -7,7 +7,8 @@ import {
   type HarnessAuthStartOptions, type HarnessEnvironmentSpec, type HarnessInstallation, type HarnessLoginShareOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, runProcess, KeyedSerialQueue } from "@vortex-of-ai/ai-tide-core";
-import { isolatedAuthDirectory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { isolatedAuthDirectory, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
+import { openCodeConfigDir } from "../native.js";
 import { asRecord, asString, openCodeEnv } from "../shared.js";
 import { nativeOpenCodeEnv } from "./location.js";
 
@@ -99,10 +100,14 @@ export async function logoutOpenCodeV2(installation: HarnessInstallation, enviro
   });
 }
 
-export async function shareOpenCodeV2Login({ nativeDir, harnessDir, identityProfileDir }: HarnessLoginShareOptions, installation: HarnessInstallation) {
+export async function shareOpenCodeV2Login({ nativeDir, harnessDir, identityProfileDir, nativeExtensions }: HarnessLoginShareOptions, installation: HarnessInstallation) {
   if (!isAbsolute(nativeDir) || !isAbsolute(harnessDir) || (identityProfileDir && !isAbsolute(identityProfileDir)))
     throw invalidArgument("Login paths must be absolute.");
   if (identityProfileDir === harnessDir) return;
+  if (!identityProfileDir) {
+    await syncNativeExtensionLinks(openCodeConfigDir(), harnessDir, ["opencode.json", "opencode.jsonc", "plugins", "agents", "commands", "skills"],
+      nativeExtensions !== false, ["config", "opencode"]);
+  }
   const targetData = await ensureDir(join(harnessDir, "data"));
   await isolatedData({ dataDir: targetData }, dirname(nativeDir));
   const sourceEnv = identityProfileDir

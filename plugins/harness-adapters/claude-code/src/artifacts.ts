@@ -171,6 +171,9 @@ export async function prepareSessionArtifacts(
       );
       const skillsRoot = await ensureDir(join(pluginDir, "skills"));
       for (const skill of options.skills as HarnessSkillMaterial[]) {
+        if (!skill.name || /[\\/]|^\.\.?$/.test(skill.name)) {
+          throw invalidArgument("Claude Code received an invalid Skill name.");
+        }
         await symlink(resolve(skill.dirPath), join(skillsRoot, skill.name));
       }
     }

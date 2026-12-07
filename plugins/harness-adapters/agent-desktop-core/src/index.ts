@@ -3,20 +3,24 @@ import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import {
   failedPrecondition, notSupported, unavailable,
-  type HarnessAdapter, type HarnessCapabilities, type HarnessDiscoverNativeAssetsOptions, type HarnessInstallation, type HarnessLaunchPlan,
-  type HarnessLocationOptions, type HarnessOpenDesktopOptions, type HarnessOpenDesktopResult, type HarnessRecoverOptions,
-  type HarnessRecoverResult, type HarnessSession, type HarnessSessionOptions, type HarnessSessionStatus,
-  type HarnessTurnEvent, type HarnessTurnResult,
+  type GatewayProtocol, type HarnessAdapter, type HarnessCapabilities, type HarnessDiscoverNativeAssetsOptions,
+  type HarnessInstallation, type HarnessLaunchPlan, type HarnessLocationOptions, type HarnessOpenDesktopOptions,
+  type HarnessOpenDesktopResult, type HarnessRecoverOptions, type HarnessRecoverResult, type HarnessReleaseTier,
+  type HarnessSession, type HarnessSessionOptions, type HarnessSessionStatus, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { discoverStandardNativeAssets } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildIsolatedEnv, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { discoverStandardNativeAssets, mountHarnessSkills, openCodebuddyHeadlessSession } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   dispatchDesktopPrompt, focusDesktopWindow, findDesktopProcess, listDesktopWindows, openDesktopApp, quitDesktopApp,
 } from "./macos.js";
 import { prepareDesktopMcpConfig } from "./mcp-config.js";
 import { loadDesktopProfile } from "./profile.js";
+import { enableManualAccessibility } from "./trae-wizard.js";
+
+const AX_HELPER_PATH = fileURLToPath(new URL("./shiko-ax-helper", import.meta.url));
 
 export interface DesktopAppProfile {
   targetId: string;
@@ -48,6 +52,24 @@ export interface DesktopAppProfile {
   mcpConfigPaths?: string[];
   /** Extra native user skills directories to scan in discoverNativeAssets (besides `<nativeDir>/skills`). */
   nativeSkillDirs?: string[];
+  /** Primary native user skills directory mounted during sessions via `mountHarnessSkills`. */
+  nativeSkillMountDir?: string;
+  /** Optional environment variable used to isolate app configuration directory (e.g. `WORKBUDDY_CONFIG_DIR`). */
+  configDirEnv?: string;
+  /** Whether the Electron app accepts `--user-data-dir <dir>` for isolated profile launches. */
+  supportsUserDataDir?: boolean;
+  /** Optional relative path inside the `.app` bundle to an embedded headless CLI (e.g. WorkBuddy `@genie/agent-cli`). */
+  bundledCliRelPath?: string;
+  /** Extra environment variables required when invoking the embedded headless CLI. */
+  bundledCliEnv?: Record<string, string>;
+  /** Config dir env variable passed to the embedded headless CLI. */
+  bundledCliConfigEnv?: "WORKBUDDY_CONFIG_DIR" | "CODEBUDDY_CONFIG_DIR";
+  /** Direct gateway protocols supported via the embedded headless CLI. */
+  supportedModelProtocols?: GatewayProtocol[];
+  /** Reasoning efforts supported when driving the embedded headless CLI. */
+  reasoningEfforts?: readonly string[];
+  /** Public release tier for this desktop adapter. Defaults to `"beta"`. */
+  releaseTier?: HarnessReleaseTier;
   description?: string;
 }
 
@@ -110,9 +132,10 @@ class DesktopSession implements HarnessSession {
     readonly nativeSessionId: string,
     options: HarnessSessionOptions,
     private readonly cleanup: () => Promise<void> = async () => {},
+    private readonly bundleId?: string,
   ) {
     this.targetId = profile.targetId;
-    this.promptPrefix = [options.systemPrompt?.trim(), skillPrompt(options)].filter(Boolean).join("\n\n");
+    this.promptPrefix = [options.systemPrompt?.trim(), profile.nativeSkillMountDir ? "" : skillPrompt(options)].filter(Boolean).join("\n\n");
     queueMicrotask(() => { for (const listener of this.nativeListeners) listener(this.nativeSessionId); });
   }
 
@@ -126,6 +149,9 @@ class DesktopSession implements HarnessSession {
     if (this.closed) throw unavailable("Desktop session is closed.");
     const messageId = options.messageId ?? randomUUID();
     this.emit({ type: "turn-started", messageId });
+    if (this.bundleId && await isExecutableFile(AX_HELPER_PATH)) {
+      await enableManualAccessibility(AX_HELPER_PATH, { pid: this.processId, bundleId: this.bundleId }).catch(() => undefined);
+    }
     const payload = [this.profile.promptPreamble, this.promptPrefix, trimmed].filter(Boolean).join("\n\n");
     await dispatchDesktopPrompt(this.processId, this.windowTitle, payload, this.profile.submitKey ?? "return", {
       restoreFocus: this.profile.restoreFocus !== false,
@@ -184,19 +210,24 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     this.profile = defaults;
     this.targetId = defaults.targetId;
     this.displayName = defaults.displayName;
+    const hasNativeSkills = Boolean(defaults.nativeSkillMountDir);
+    const hasIsolation = Boolean(defaults.configDirEnv || defaults.supportsUserDataDir);
+    const protocols = defaults.supportedModelProtocols ?? [];
     this.capabilities = Object.freeze<HarnessCapabilities>({
-      releaseTier: "launcher-only",
+      releaseTier: defaults.releaseTier ?? "beta",
       detect: true,
       launch: true,
       resume: true,
-      interrupt: false,
+      interrupt: Boolean(defaults.bundledCliRelPath),
       history: false,
       mcp: Boolean(defaults.mcpConfigPaths?.length),
-      skills: false,
+      skills: hasNativeSkills,
+      ...(hasNativeSkills ? { skillInjection: "native-directory" as const } : {}),
       ...(defaults.externalKeyConfig && { externalKeyConfig: defaults.externalKeyConfig }),
-      modelOverride: false,
+      modelOverride: protocols.length > 0,
+      ...(defaults.reasoningEfforts?.length ? { reasoningEfforts: defaults.reasoningEfforts } : {}),
       dispatchOnly: true,
-      isolatedProfile: false,
+      isolatedProfile: hasIsolation,
       identityLogin: false,
       subscriptionOAuth: false,
       steer: false,
@@ -204,7 +235,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       openDesktopPlatforms: ["darwin"],
       openDesktopDirectory: false,
       recoveryActions: Object.freeze(["reopen-desktop"] as const),
-      supportedModelProtocols: [],
+      supportedModelProtocols: protocols,
       toolFreeSessions: false,
       assessmentWorkspace: false,
     });
@@ -220,8 +251,30 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   async resolveLocation(options?: HarnessLocationOptions) {
     await this.ensureProfile();
     const bundleId = await this.bundleIdFor(options?.installation.entryPath);
-    return { nativeDir: expand(this.configFor(bundleId).nativeDir),
-      environment: { homeDir: homedir(), env: { HOME: homedir() } } };
+    const active = this.configFor(bundleId);
+    const nativeDir = expand(active.nativeDir);
+    const envOverride = this.profile.configDirEnv ? process.env[this.profile.configDirEnv]?.trim() : undefined;
+    const baseDir = envOverride ? expand(envOverride) : nativeDir;
+    if (options?.isolatedConfig && options.harnessDir && (this.profile.configDirEnv || this.profile.supportsUserDataDir)) {
+      const isolatedDir = resolve(options.harnessDir);
+      const env: Record<string, string> = { HOME: homedir() };
+      if (this.profile.configDirEnv) {
+        env[this.profile.configDirEnv] = isolatedDir;
+        if (this.profile.bundledCliConfigEnv) env[this.profile.bundledCliConfigEnv] = isolatedDir;
+      }
+      return {
+        nativeDir: baseDir,
+        environment: { homeDir: homedir(), configDir: isolatedDir, dataDir: isolatedDir, tempDir: join(isolatedDir, "tmp"), env },
+      };
+    }
+    return {
+      nativeDir: baseDir,
+      environment: {
+        homeDir: homedir(),
+        configDir: baseDir,
+        env: { HOME: homedir(), ...(this.profile.configDirEnv ? { [this.profile.configDirEnv]: baseDir } : {}) },
+      },
+    };
   }
 
   async shareLogin(): Promise<void> {}
@@ -271,41 +324,86 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
     await this.ensureProfile();
     const app = await this.appPath(options.entryPath);
-    return { command: "/usr/bin/open", args: ["-a", app], cwd: resolve(options.cwd),
+    const isolatedArgs = this.profile.supportsUserDataDir && options.environment?.configDir
+      ? ["-n", "-a", app, "--args", `--user-data-dir=${resolve(options.environment.configDir)}`]
+      : ["-a", app];
+    return { command: "/usr/bin/open", args: isolatedArgs, cwd: resolve(options.cwd),
       env: buildIsolatedEnv(process.env, { HOME: homedir(), ...options.environment?.env }) };
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    if (process.platform !== "darwin")
-      throw notSupported("The Agent Desktop adapter currently requires macOS Accessibility automation.");
     if (options.omitTools)
       throw notSupported("A closed desktop app cannot guarantee a tool-free native session.", { code: "ADAPTER_TOOL_FREE_UNSUPPORTED" });
     await this.ensureProfile();
     const path = await this.appPath(options.entryPath);
+    if (options.modelEndpoint && this.profile.bundledCliRelPath) {
+      const cliEntry = join(path, this.profile.bundledCliRelPath);
+      if (await isExecutableFile(cliEntry)) {
+        const configEnvKey = this.profile.bundledCliConfigEnv ?? "WORKBUDDY_CONFIG_DIR";
+        const baseConfigDir = options.environment?.configDir
+          ?? options.environment?.env?.[configEnvKey]
+          ?? (this.profile.configDirEnv ? options.environment?.env?.[this.profile.configDirEnv] : undefined)
+          ?? expand(this.profile.nativeDir);
+        const profileDir = basename(resolve(baseConfigDir)) === "shiko-profile"
+          ? resolve(baseConfigDir)
+          : join(resolve(baseConfigDir), "shiko-profile");
+        return openCodebuddyHeadlessSession({
+          targetId: this.targetId,
+          entryPath: cliEntry,
+          profileDir,
+          configEnvKey,
+          extraEnv: this.profile.bundledCliEnv,
+          sessionOptions: options,
+          endpoint: options.modelEndpoint,
+        });
+      }
+    }
+    if (process.platform !== "darwin")
+      throw notSupported("The Agent Desktop adapter currently requires macOS Accessibility automation.");
     const bundleId = await this.bundleIdFor(path);
-    const mcp = await prepareDesktopMcpConfig(this.configFor(bundleId), options.mcpServers);
+    const activeConfig = this.configFor(bundleId);
+    const mcp = await prepareDesktopMcpConfig(activeConfig, options.mcpServers);
+    let cleanupSkills: (() => Promise<void>) | undefined;
     try {
-      return await this.openPreparedSession(options, path, bundleId, mcp.cleanup);
+      if (this.profile.nativeSkillMountDir && options.skills?.length) {
+        const mountDir = options.environment?.configDir && this.profile.configDirEnv
+          ? join(resolve(options.environment.configDir), "skills")
+          : expand(this.profile.nativeSkillMountDir);
+        cleanupSkills = await mountHarnessSkills(mountDir, options.skills);
+      }
+      const cleanupAll = async () => {
+        await cleanupSkills?.().catch(() => undefined);
+        await mcp.cleanup().catch(() => undefined);
+      };
+      return await this.openPreparedSession(options, path, bundleId, cleanupAll);
     } catch (error) {
+      await cleanupSkills?.().catch(() => undefined);
       await mcp.cleanup().catch(() => undefined);
       throw error;
     }
   }
 
   private async openPreparedSession(options: HarnessSessionOptions, path: string, bundleId: string | undefined, cleanup: () => Promise<void>) {
-    const processId = await this.ensureRunning(path, bundleId);
+    const processId = await this.ensureRunning(path, bundleId, options.environment);
+    if (bundleId && await isExecutableFile(AX_HELPER_PATH)) {
+      await enableManualAccessibility(AX_HELPER_PATH, { pid: processId, bundleId }).catch(() => undefined);
+    }
     const requested = options.action === "resume" ? options.nativeSessionId?.trim()
       : this.profile.windowPattern ? undefined : options.title?.trim();
     const selected = selectDesktopWindow(await listDesktopWindows(processId), this.profile, requested);
     if (!await focusDesktopWindow(processId, selected)) {
       throw failedPrecondition(`Could not focus the ${this.displayName} window "${selected}".`, { code: "DESKTOP_WINDOW_NOT_FOCUSED" });
     }
-    return new DesktopSession(this.profile, processId, selected, selected, options, cleanup);
+    return new DesktopSession(this.profile, processId, selected, selected, options, cleanup, bundleId);
   }
 
   async openDesktop(options: HarnessOpenDesktopOptions): Promise<HarnessOpenDesktopResult> {
     await this.ensureProfile();
-    await openDesktopApp(await this.appPath(options.installation.entryPath));
+    const app = await this.appPath(options.installation.entryPath);
+    const isolatedDir = options.environment?.configDir;
+    const args = this.profile.supportsUserDataDir && isolatedDir ? [`--user-data-dir=${resolve(isolatedDir)}`] : undefined;
+    const env = options.environment?.env;
+    await openDesktopApp(app, { args, env, newInstance: Boolean(args?.length) });
     return { opened: true };
   }
 
@@ -364,10 +462,12 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     return findDesktopProcess(bundleId ? [bundleId] : this.profile.bundleIds ?? [], this.profile.processNames);
   }
 
-  private async ensureRunning(path: string, bundleId?: string) {
+  private async ensureRunning(path: string, bundleId?: string, environment?: HarnessSessionOptions["environment"]) {
     const running = await this.findProcess(bundleId);
     if (running) return running;
-    await openDesktopApp(path);
+    const isolatedDir = environment?.configDir;
+    const args = this.profile.supportsUserDataDir && isolatedDir ? [`--user-data-dir=${resolve(isolatedDir)}`] : undefined;
+    await openDesktopApp(path, { args, env: environment?.env, newInstance: Boolean(args?.length) });
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
       await delay(300);

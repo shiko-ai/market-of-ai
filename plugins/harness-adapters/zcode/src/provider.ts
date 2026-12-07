@@ -13,7 +13,8 @@ const activeGatewayProfiles = new Set<string>();
 
 function kind(protocol: HarnessModelEndpoint["protocol"]) {
   if (protocol === "anthropic-messages") return "anthropic";
-  if (protocol === "openai-chat") return "openai";
+  if (protocol === "openai-responses") return "openai";
+  if (protocol === "openai-chat") return "openai-compatible";
   throw notSupported(`ZCode does not support the ${protocol ?? "selected"} gateway protocol.`);
 }
 
@@ -76,12 +77,15 @@ export async function prepareZcodeGatewayConfig(
       name: "Shiko Gateway",
       kind: kind(endpoint.protocol),
       options: {
-        baseURL: gatewayBaseUrl(endpoint.baseUrl, endpoint.protocol !== "anthropic-messages"),
+        baseURL: gatewayBaseUrl(endpoint.baseUrl, true),
         apiKey: endpoint.apiKey,
         apiKeyRequired: true,
       },
       enabled: true,
-      models: Object.fromEntries([...models.keys()].map(id => [id, { name: id }])),
+      models: Object.fromEntries([...models.keys()].map(id => [id, {
+        name: id,
+        reasoning: { variants: { off: {}, low: {}, high: {}, max: {} } },
+      }])),
     },
   };
   if (activeGatewayProfiles.has(storageDir)) throw busy("ZCode gateway profile is already in use.");

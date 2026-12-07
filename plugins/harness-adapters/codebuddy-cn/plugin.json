@@ -28,7 +28,8 @@
         "adapter.history.list",
         "adapter.models.list",
         "adapter.nativeAssets.discover",
-        "adapter.usage.read"
+        "adapter.usage.read",
+        "adapter.gateway.configure"
       ]
     }
   ],
@@ -58,7 +59,8 @@
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
+      "skillInjection": "native-directory",
       "modelOverride": true,
       "reasoningEfforts": [
         "minimal",
@@ -73,7 +75,10 @@
       "subscriptionOAuth": false,
       "steer": false,
       "externalKeyConfig": "codebuddy-models-json",
-      "supportedModelProtocols": [],
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses"
+      ],
       "workspaceSandboxLaunch": true
     }
   }

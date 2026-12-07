@@ -4,6 +4,8 @@ import { isAbsolute, join } from "node:path";
 import {
   failedPrecondition,
   invalidArgument,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessLocation,
   type HarnessLocationOptions,
   type HarnessLoginShareOptions,
@@ -678,4 +680,3 @@ export async function qwenLoginStatus({
   }
   return { state: "logged-out" };
 }
-import type { HarnessListModelsOptions, HarnessListModelsResult } from "@vortex-of-ai/ai-law-contracts";

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { type HarnessSessionOptions, type HarnessLaunchPlan } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir } from "@vortex-of-ai/ai-tide-core";
+import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 import { buildOpenCodeMcpConfig } from "../mcp-config.js";
 import { asRecord, MODEL_KEY_ENV, openCodeEnv } from "../shared.js";
 
@@ -39,7 +40,7 @@ export async function prepareOpenCodeV2(options: HarnessSessionOptions): Promise
       [providerId]: {
         name: providerId,
         package: packages[endpoint.protocol ?? "openai-chat"],
-        settings: { baseURL: endpoint.baseUrl, apiKey: `{env:${MODEL_KEY_ENV}}` },
+        settings: { baseURL: gatewayBaseUrl(endpoint.baseUrl, true), apiKey: `{env:${MODEL_KEY_ENV}}` },
         models: Object.fromEntries([...modelNames].map(id => [id, {
           name: id,
           capabilities: {

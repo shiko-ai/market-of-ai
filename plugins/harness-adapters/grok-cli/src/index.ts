@@ -53,6 +53,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
@@ -80,7 +81,12 @@ export function isSupportedGrokVersion(version: string): boolean {
   return Number.isFinite(major) && Number.isFinite(minor) && (major > 0 || minor >= 1);
 }
 
-async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdio>>, apiKey?: string) {
+async function hasCustomModelConfig(dir: string): Promise<boolean> {
+  const text = await readFile(join(dir, "config.toml"), "utf8").catch(() => "");
+  return /^\s*\[model\.[^\]]+\]/m.test(text);
+}
+
+async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdio>>, apiKey?: string, profileDir?: string) {
   const methods = (connection.authMethods ?? []).flatMap((entry) => {
     const row = asRecord(entry);
     const id = asString(row?.id);
@@ -92,6 +98,7 @@ async function authenticate(connection: Awaited<ReturnType<typeof connectAcpStdi
   try {
     await connection.peer.call("authenticate", { methodId, _meta: { headless: true } }, 20_000);
   } catch {
+    if (profileDir && await hasCustomModelConfig(profileDir)) return;
     throw unavailable("Grok authentication failed. Run `grok login` or set XAI_API_KEY.");
   }
 }
@@ -254,7 +261,7 @@ export class GrokAdapter implements HarnessAdapter {
       return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
     })().catch(async error => { await cleanup(); throw error; });
     try {
-      if (!options.modelEndpoint) await authenticate(connection, plan.env[AUTH_ENV]);
+      if (!options.modelEndpoint) await authenticate(connection, plan.env[AUTH_ENV], profile);
       const { [MODEL_KEY]: _gatewayKey, ...mcpEnv } = plan.env;
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
       return await openAcpSession(connection, {

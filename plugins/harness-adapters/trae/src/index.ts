@@ -13,6 +13,8 @@ import {
   type HarnessHistoryResult,
   type HarnessInstallation,
   type HarnessLaunchPlan,
+  type HarnessListModelsOptions,
+  type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
@@ -20,14 +22,15 @@ import {
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
-  mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
+  adapterMethods, connectAcpStdio, discoverStandardNativeAssets, gatewayBaseUrl, isConfiguredAcpMcpPermission, linkLoginFile,
+  listAcpNativeSessions, mergeNativeSessionLists, mountHarnessSkills, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
-import { TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
+import { nativeTraeCliHome, nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
+import { readUsage } from "./usage.js";
 
 export { TRAE_TARGET_ID };
 
@@ -94,6 +97,7 @@ function buildGatewayConfigArgs(params: {
   envKey: string;
 }): string[] {
   return [
+    "-c", "features.shell_snapshot=false",
     "-c", `model=${JSON.stringify(params.model)}`,
     "-c", 'model_provider="shiko_gateway"',
     "-c", 'model_providers.shiko_gateway.name="Shiko Gateway"',
@@ -104,13 +108,23 @@ function buildGatewayConfigArgs(params: {
 }
 
 export class TraeAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeTraeCliHome(), options);
+  }
+  discoverNativeAssets() {
+    const home = nativeTraeHome();
+    const cliHome = nativeTraeCliHome();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(home, "skills"), join(cliHome, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(home, "mcp.json"), join(cliHome, "mcp.json")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = TRAE_TARGET_ID;
   readonly displayName = "Trae CLI";
   readonly kind = "cli" as const;
   readonly capabilities = { ...TRAE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
-  private readonly resumeRollouts = new Map<string, string>();
 
   resolveLocation = traeLocation;
   shareLogin = shareTraeLogin;
@@ -125,7 +139,23 @@ export class TraeAdapter implements HarnessAdapter {
       version: null, available: false, reason: "TRAE_INTERNATIONAL_DISTRIBUTION_UNVERIFIED" };
   }
 
-  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+  async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
+    const env = traeEnv(environment);
+    const result = await runProcess(resolve(entryPath), ["models", "--json"], { cwd: env.HOME, env, timeoutMs });
+    if (result.code !== 0 || result.timedOut || result.stdoutTruncated) return { models: [], source: "cli" };
+    let data: unknown;
+    try { data = JSON.parse(result.stdout); } catch { return { models: [], source: "cli" }; }
+    const models = new Map<string, { id: string; label?: string }>();
+    if (Array.isArray(data)) for (const row of data) {
+      const id = typeof row === "string" ? row : typeof row?.id === "string" ? row.id : undefined;
+      if (!id?.trim()) continue;
+      const label = typeof row?.name === "string" && row.name.trim() ? row.name : undefined;
+      models.set(id, { id, ...(label && { label }) });
+    }
+    return { models: [...models.values()], source: "cli" };
+  }
+
+  private async prepareLaunchInternal(options: HarnessSessionOptions): Promise<{ plan: HarnessLaunchPlan; knownRollout?: string }> {
     const environment = options.environment;
     for (const dir of new Set([
       environment?.homeDir,
@@ -139,8 +169,8 @@ export class TraeAdapter implements HarnessAdapter {
     }
 
     const env = traeEnv(environment);
+    let knownRollout: string | undefined;
     if (options.action === "resume" && options.nativeSessionId) {
-      this.resumeRollouts.delete(options.nativeSessionId);
       const homes = await traeArchiveHomes(env);
       const located = homes.length > 1
         ? await locateTraeArchive(resolve(options.entryPath), env, homes, options.nativeSessionId) : undefined;
@@ -153,8 +183,7 @@ export class TraeAdapter implements HarnessAdapter {
         await linkLoginFile(cliAuth, legacyAuth).catch(() => undefined);
       }
       if (located) {
-        const rollout = await validTraeRollout(located.home, located.rollout);
-        if (rollout) this.resumeRollouts.set(options.nativeSessionId, rollout);
+        knownRollout = (await validTraeRollout(located.home, located.rollout)) ?? undefined;
       }
     }
     const targetModel = resolveTargetModel(options);
@@ -169,7 +198,7 @@ export class TraeAdapter implements HarnessAdapter {
       args.push(
         ...buildGatewayConfigArgs({
           model: modelId,
-          baseUrl: endpoint.baseUrl,
+          baseUrl: gatewayBaseUrl(endpoint.baseUrl, true),
           wireApi,
           envKey: TRAE_MODEL_KEY_ENV,
         }),
@@ -180,7 +209,14 @@ export class TraeAdapter implements HarnessAdapter {
 
     const command = resolve(options.entryPath);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
-    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
+    return {
+      plan: { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv },
+      knownRollout,
+    };
+  }
+
+  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    return (await this.prepareLaunchInternal(options)).plan;
   }
 
   private async prepareOfflineHistoryPlan(options: {
@@ -214,17 +250,16 @@ export class TraeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    const plan = await this.prepareLaunch(options);
-    let knownRollout: string | undefined;
-    if (options.action === "resume" && options.nativeSessionId) {
-      knownRollout = this.resumeRollouts.get(options.nativeSessionId);
-      this.resumeRollouts.delete(options.nativeSessionId);
-    }
+    const prepared = await this.prepareLaunchInternal(options);
+    const plan = prepared.plan;
+    let knownRollout = prepared.knownRollout;
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
+    const cleanup = await mountHarnessSkills(join(plan.env.TRAE_HOME ?? nativeTraeHome(), "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
+      onStop: cleanup,
       label: this.displayName,
       timeoutMs: options.timeoutMs ?? 15_000,
-    });
+    }).catch(async error => { await cleanup(); throw error; });
     return openAcpSession(connection, {
       label: this.displayName,
       targetId: this.targetId,
@@ -296,7 +331,7 @@ export const traeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

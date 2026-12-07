@@ -52,12 +52,15 @@ export class ZcodeSession implements HarnessSession {
   private restoreOnce?: Promise<void>;
   private lastMetrics?: HarnessSessionMetrics;
 
+  private modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } };
+
   constructor(
     private readonly client: ZcodeProtocolClient,
     readonly nativeSessionId: string,
-    private readonly modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } },
+    modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } },
     private readonly restore?: () => Promise<void>,
   ) {
+    this.modelSelection = modelSelection;
     client.onNotification((method, params) => {
       const turn = this.activeTurn;
       if (!turn || turn.terminal || params.sessionId !== this.nativeSessionId) return;
@@ -253,12 +256,37 @@ export class ZcodeSession implements HarnessSession {
     timeout.unref();
     try {
       this.emit({ type: "turn-started", messageId: turn.messageId });
-      const ack = asRecord(await this.client.call("session/send", {
+      const sendPayload = {
         sessionId: this.nativeSessionId,
         inputId: turn.inputId,
         content: text.trim(),
-        ...(this.modelSelection && { modelSelection: this.modelSelection }),
-      }));
+      };
+      let rawAck: unknown;
+      try {
+        rawAck = await this.client.call("session/send", {
+          ...sendPayload,
+          ...(this.modelSelection && { modelSelection: this.modelSelection }),
+        });
+      } catch (err) {
+        if (this.modelSelection && /Unrecognized key.*modelSelection/i.test(err instanceof Error ? err.message : String(err))) {
+          const sel = this.modelSelection;
+          await this.client.call("session/setModel", {
+            sessionId: this.nativeSessionId,
+            model: { providerId: sel.providerId, modelId: sel.modelId },
+          });
+          if (sel.options?.reasoningLevel) {
+            await this.client.call("session/setThoughtLevel", {
+              sessionId: this.nativeSessionId,
+              thoughtLevel: sel.options.reasoningLevel,
+            }).catch(() => undefined);
+          }
+          this.modelSelection = undefined;
+          rawAck = await this.client.call("session/send", sendPayload);
+        } else {
+          throw err;
+        }
+      }
+      const ack = asRecord(rawAck);
       if (this.activeTurn === turn) {
         if (ack?.accepted !== true || ack.sessionId !== this.nativeSessionId) {
           throw unavailable("ZCode did not accept the prompt for this session.");

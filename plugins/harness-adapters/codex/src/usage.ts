@@ -67,8 +67,11 @@ async function readRows(path: string, since: number) {
 }
 
 export async function readUsage({ since = -Infinity, knownFiles = {} }: HarnessReadUsageOptions = {}): Promise<HarnessUsageReadResult> {
-  const root = resolve(process.env.SHIKO_NATIVE_CODEX_DIR ?? join(process.env.CODEX_HOME || codexHistoryHome(), "sessions"));
-  const paths = await walkFiles(root, ".jsonl");
+  const overrideDir = process.env.SHIKO_NATIVE_CODEX_DIR;
+  const home = resolve(process.env.CODEX_HOME || codexHistoryHome());
+  const paths = overrideDir
+    ? await walkFiles(resolve(overrideDir), ".jsonl")
+    : [...(await walkFiles(join(home, "sessions"), ".jsonl")), ...(await walkFiles(join(home, "archived_sessions"), ".jsonl"))];
   const presentFiles: string[] = [], scannedFiles = [];
   let batchRecords = 0, truncated = false;
   for (const path of paths) {

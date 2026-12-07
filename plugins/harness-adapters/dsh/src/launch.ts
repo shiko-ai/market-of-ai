@@ -3,7 +3,7 @@ import { lstat, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import {
-  failedPrecondition, isSecretRef,
+  failedPrecondition, isSecretRef, notSupported,
   type HarnessLaunchPlan, type HarnessSessionOptions,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables } from "@vortex-of-ai/ai-tide-core";
@@ -149,6 +149,8 @@ export async function buildDshMcpServers(
         url: server.url,
         headers,
       });
+    } else if (server.transport === "sse") {
+      throw notSupported(`DeepSeek Harness (dsh) does not support SSE MCP server "${server.name}".`);
     }
   }
   return result;

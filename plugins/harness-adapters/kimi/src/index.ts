@@ -34,6 +34,7 @@ import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import { readDaimonConfig } from "./daimon-config.js";
+import { readKimiUsage } from "./usage.js";
 import {
   asRecord,
   asString,
@@ -60,6 +61,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
@@ -96,6 +98,7 @@ export class KimiAdapter implements HarnessAdapter {
   resolveLocation = kimiLocation;
   shareLogin = shareKimiLogin;
   loginStatus = kimiLoginStatus;
+  readUsage = readKimiUsage;
 
   discoverNativeAssets() {
     const nativeDir = nativeKimiDir();
@@ -294,8 +297,11 @@ export class KimiAdapter implements HarnessAdapter {
       if (!options.modelEndpoint) {
         const model = asString(options.model);
         if (model && await setOption("model", model)) initialUsage = undefined;
-        const effort = asString(options.reasoningEffort);
-        if (effort && effort !== "default") await setOption("thinking", effort);
+      }
+      const effort = asString(options.reasoningEffort);
+      if (effort && effort !== "default") {
+        const hasThinking = configOptions.map(asRecord).some(row => row?.id === "thinking");
+        if (!options.modelEndpoint || hasThinking) await setOption("thinking", effort);
       }
       return new KimiAcpSession(connection, nativeSessionId, {
         model: options.model,
@@ -346,7 +352,7 @@ export const kimiAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },

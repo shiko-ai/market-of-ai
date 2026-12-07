@@ -1,6 +1,7 @@
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { unavailable, type HarnessSessionOptions } from "@vortex-of-ai/ai-law-contracts";
+import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 import { buildOpenCodeMcpConfig } from "./mcp-config.js";
 
 export const LOOPBACK_HOST = "127.0.0.1";
@@ -57,7 +58,7 @@ export function buildOpenCodeConfigContent(
               ? "@ai-sdk/openai"
               : "@ai-sdk/openai-compatible",
         options: {
-          baseURL: options.modelEndpoint.baseUrl,
+          baseURL: gatewayBaseUrl(options.modelEndpoint.baseUrl, true),
           apiKey: `{env:${MODEL_KEY_ENV}}`,
         },
         models: modelsMap,

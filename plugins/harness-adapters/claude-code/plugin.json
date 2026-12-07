@@ -65,6 +65,7 @@
       "history": true,
       "mcp": true,
       "skills": true,
+      "skillInjection": "native-directory",
       "toolFreeSessions": true,
       "modelOverride": true,
       "reasoningEfforts": [

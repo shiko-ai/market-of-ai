@@ -4,7 +4,7 @@
   "id": "vortex.adapter.workbuddy-ai",
   "name": "WorkBuddy AI Desktop Adapter",
   "version": "0.1.2",
-  "description": "Harness adapter plugin for Tencent WorkBuddy AI desktop (launch, MCP, models.json & local usage).",
+  "description": "Harness adapter plugin for Tencent WorkBuddy AI desktop (macOS AX, MCP, native skills, models.json, bundled CLI & local usage).",
   "kind": "harness-adapter",
   "capabilities": [
     {
@@ -22,11 +22,13 @@
         "adapter.session.open",
         "adapter.session.status",
         "adapter.session.send",
+        "adapter.session.interrupt",
         "adapter.session.history",
         "adapter.session.close",
         "adapter.history.list",
         "adapter.nativeAssets.discover",
-        "adapter.usage.read"
+        "adapter.usage.read",
+        "adapter.gateway.configure"
       ]
     }
   ],
@@ -48,18 +50,27 @@
     "kind": "desktop",
     "loginSharing": "relogin",
     "capabilities": {
-      "releaseTier": "launcher-only",
+      "releaseTier": "beta",
       "detect": true,
       "launch": true,
       "resume": true,
-      "interrupt": false,
+      "interrupt": true,
       "history": false,
       "mcp": true,
-      "skills": false,
+      "skills": true,
+      "skillInjection": "native-directory",
       "externalKeyConfig": "workbuddy-models-json",
-      "modelOverride": false,
+      "modelOverride": true,
+      "reasoningEfforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
       "dispatchOnly": true,
-      "isolatedProfile": false,
+      "isolatedProfile": true,
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
@@ -71,7 +82,10 @@
       "recoveryActions": [
         "reopen-desktop"
       ],
-      "supportedModelProtocols": [],
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses"
+      ],
       "toolFreeSessions": false,
       "assessmentWorkspace": false
     }

@@ -96,13 +96,14 @@ test("Trae launch routes OpenAI and Anthropic and opens, reads and resumes an AC
   const base = { entryPath, cwd, environment: { env: { TRAE_HOME: cwd, TRAECLI_HOME: modern } } };
   const archive = join(modern, "sessions"), rollout = join(modern, "archived_sessions", "rollout-1.jsonl");
   const model = "example-org/shiko-test-model";
-  for (const [protocol, wire, baseUrl] of [
-    ["openai-chat", "chat_completions", "http://127.0.0.1:4001/v1"], ["anthropic-messages", "anthropic_messages", "http://127.0.0.1:4002"],
+  for (const [protocol, wire, baseUrl, expectedUrl] of [
+    ["openai-chat", "chat_completions", "http://127.0.0.1:4001/v1", "http://127.0.0.1:4001/v1"],
+    ["anthropic-messages", "anthropic_messages", "http://127.0.0.1:4002", "http://127.0.0.1:4002/v1"],
   ] as const) {
     const { args, env } = await adapter.prepareLaunch({ ...base, action: "new", model,
       modelEndpoint: { protocol, baseUrl, apiKey: "fixture", defaultModelId: model } });
     assert.deepEqual(args.slice(0, 2), ["acp", "serve"]);
-    for (const flag of [`model="${model}"`, `model_providers.shiko_gateway.wire_api="${wire}"`, `model_providers.shiko_gateway.base_url="${baseUrl}"`])
+    for (const flag of [`model="${model}"`, `model_providers.shiko_gateway.wire_api="${wire}"`, `model_providers.shiko_gateway.base_url="${expectedUrl}"`])
       assert.ok(args.includes(flag), flag);
     assert.equal(env.VORTEX_TRAE_MODEL_KEY, "fixture");
   }

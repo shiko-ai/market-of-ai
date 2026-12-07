@@ -109,7 +109,7 @@ async function pathExists(filePath: string): Promise<boolean> {
   );
 }
 
-const nativeExtensionsFiles = ["settings.json", "plugins", "commands", "agents", "hooks", "CLAUDE.md"];
+const nativeExtensionsFiles = ["settings.json", "plugins", "commands", "agents", "hooks", "skills", "CLAUDE.md"];
 
 export async function shareClaudeLogin({ nativeDir, harnessDir, identityProfileDir, nativeExtensions }: HarnessLoginShareOptions): Promise<void> {
   if (typeof nativeDir !== "string" || typeof harnessDir !== "string") {

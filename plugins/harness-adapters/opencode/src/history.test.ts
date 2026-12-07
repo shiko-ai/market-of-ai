@@ -63,7 +63,7 @@ else process.exit(4);
   await mkdir(dirname(path), { recursive: true });
   await Promise.all([writeFile(path, data), writeFile(join(root, "opencode.db"), "SQLite format 3\0")]);
   const { parserVersion, scannedFiles: [{ records, mtimeMs, size }] } = await adapter.readUsage({ since: created });
-  assert.deepEqual([parserVersion, records], [2, [{ id: "reply", ts: new Date(created).toISOString(), model: "gpt-5", upstreamModel: "openai/gpt-5",
+  assert.deepEqual([parserVersion, records], [3, [{ id: "reply", ts: new Date(created).toISOString(), model: "gpt-5", upstreamModel: "openai/gpt-5",
     workspacePath: root, freshInputTokens: 80, outputTokens: 30, reasoningTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 2 }]]);
   const warm = await adapter.readUsage({ knownFiles: { [path]: { mtimeMs, size, parserVersion } } });
   assert.deepEqual([warm.presentFiles, warm.scannedFiles, warm.notices], [[path], [], undefined]);

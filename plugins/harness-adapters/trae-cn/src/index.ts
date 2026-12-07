@@ -52,6 +52,7 @@ const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
@@ -127,7 +128,6 @@ export class TraeAdapter implements HarnessAdapter {
   readonly kind = "cli" as const;
   readonly capabilities = { ...TRAE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
-  private readonly resumeRollouts = new Map<string, string>();
 
   resolveLocation = traeLocation;
   shareLogin = shareTraeLogin;
@@ -200,7 +200,7 @@ export class TraeAdapter implements HarnessAdapter {
     return { models: [...models.values()], source: "cli" };
   }
 
-  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+  private async prepareLaunchInternal(options: HarnessSessionOptions): Promise<{ plan: HarnessLaunchPlan; knownRollout?: string }> {
     const environment = options.environment;
     for (const dir of new Set([
       environment?.homeDir,
@@ -214,8 +214,8 @@ export class TraeAdapter implements HarnessAdapter {
     }
 
     const env = traeEnv(environment);
+    let knownRollout: string | undefined;
     if (options.action === "resume" && options.nativeSessionId) {
-      this.resumeRollouts.delete(options.nativeSessionId);
       const homes = await traeArchiveHomes(env);
       const located = homes.length > 1
         ? await locateTraeArchive(resolve(options.entryPath), env, homes, options.nativeSessionId) : undefined;
@@ -228,8 +228,7 @@ export class TraeAdapter implements HarnessAdapter {
         await linkLoginFile(cliAuth, legacyAuth).catch(() => undefined);
       }
       if (located) {
-        const rollout = await validTraeRollout(located.home, located.rollout);
-        if (rollout) this.resumeRollouts.set(options.nativeSessionId, rollout);
+        knownRollout = (await validTraeRollout(located.home, located.rollout)) ?? undefined;
       }
     }
     const targetModel = resolveTargetModel(options);
@@ -255,7 +254,14 @@ export class TraeAdapter implements HarnessAdapter {
 
     const command = resolve(options.entryPath);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
-    return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
+    return {
+      plan: { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv },
+      knownRollout,
+    };
+  }
+
+  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+    return (await this.prepareLaunchInternal(options)).plan;
   }
 
   private async prepareOfflineHistoryPlan(options: {
@@ -289,12 +295,9 @@ export class TraeAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    const plan = await this.prepareLaunch(options);
-    let knownRollout: string | undefined;
-    if (options.action === "resume" && options.nativeSessionId) {
-      knownRollout = this.resumeRollouts.get(options.nativeSessionId);
-      this.resumeRollouts.delete(options.nativeSessionId);
-    }
+    const prepared = await this.prepareLaunchInternal(options);
+    const plan = prepared.plan;
+    let knownRollout = prepared.knownRollout;
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
     const cleanup = await mountHarnessSkills(join(plan.env.TRAE_HOME ?? nativeTraeHome(), "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {

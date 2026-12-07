@@ -44,6 +44,7 @@ const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>
   history: true,
   mcp: true,
   skills: true,
+  skillInjection: "native-directory",
   modelOverride: true,
   reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,

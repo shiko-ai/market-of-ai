@@ -19,8 +19,9 @@ function nativeDriver(options: GatewayOptions, runtime: TraeGatewayRuntime, prev
   let target: Target | undefined;
   const invoke = async (method: string, signal: AbortSignal, input?: object) => {
     if (!target) return;
+    const timeoutMs = method === "inspect" || method === "readback" ? 8_000 : 3_500;
     return runProcess(helper, [method, String(target.pid), target.bundleId],
-      { signal, stdin: input && JSON.stringify(input), timeoutMs: 3500, maxOutputBytes: 64 * 1024 });
+      { signal, stdin: input && JSON.stringify(input), timeoutMs, maxOutputBytes: 64 * 1024 });
   };
   const windows = async (signal: AbortSignal): Promise<TraeWizardWindow[]> => {
     const result = await invoke("snapshot", signal);

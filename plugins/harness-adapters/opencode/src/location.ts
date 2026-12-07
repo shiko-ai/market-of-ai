@@ -32,7 +32,7 @@ export async function shareOpenCodeLogin({ nativeDir, harnessDir, identityProfil
     await reconcileOpenCodeAccountAuth(identityProfileDir, join(harnessDir, "data"));
     return;
   }
-  await syncNativeExtensionLinks(openCodeConfigDir(), harnessDir, ["opencode.json", "plugins", "agents", "commands", "skills"],
+  await syncNativeExtensionLinks(openCodeConfigDir(), harnessDir, ["opencode.json", "opencode.jsonc", "plugins", "agents", "commands", "skills"],
     nativeExtensions !== false, ["config", "opencode"]);
   await linkLoginFile(join(nativeDir, "auth.json"), target);
 }
