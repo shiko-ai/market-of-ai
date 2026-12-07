@@ -28,7 +28,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  gatewayBaseUrl, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -45,6 +45,7 @@ const AUTH_METHODS: string[] = ["xai.api_key", "cached_token"];
 const AUTH_ENV = "XAI_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -151,6 +152,13 @@ export class GrokAdapter implements HarnessAdapter {
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeProfileDir(), options);
   }
+  discoverNativeAssets() {
+    const nativeDir = nativeProfileDir();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = GROK_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -186,8 +194,17 @@ export class GrokAdapter implements HarnessAdapter {
       return { ...base, version: null, available: false,
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
     }
-    return { ...base, configDir: nativeProfileDir(), version, available: isSupportedGrokVersion(version),
-      ...(!isSupportedGrokVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
+    if (!isSupportedGrokVersion(version)) {
+      return { ...base, configDir: nativeProfileDir(), version, available: false,
+        reason: "Supported CLI versions: " + this.cliVersionRange };
+    }
+    const acp = await runProcess(target, ["agent", "stdio", "--help"], { timeoutMs: 4_000 });
+    const acpText = `${acp.stdout}\n${acp.stderr}`;
+    if (acp.timedOut) return { ...base, configDir: nativeProfileDir(), version, available: false, reason: "ACP_PROBE_TIMEOUT" };
+    if (acp.code !== 0 || !/\b(?:stdio|agent)\b/i.test(acpText)) {
+      return { ...base, configDir: nativeProfileDir(), version, available: false, reason: "ACP_UNSUPPORTED" };
+    }
+    return { ...base, configDir: nativeProfileDir(), version, available: true };
   }
 
   async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {

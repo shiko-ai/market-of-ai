@@ -27,7 +27,9 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.models.list",
-        "adapter.session.fileSize"
+        "adapter.session.fileSize",
+        "adapter.nativeAssets.discover",
+        "adapter.usage.read"
       ]
     }
   ],
@@ -46,9 +48,11 @@
     },
     "targetId": "dsh-cli",
     "displayName": "DeepSeek Harness (dsh)",
+    "cliVersionRange": ">=0.2.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -71,9 +75,8 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
-    },
-    "cliVersionRange": ">=0.2.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

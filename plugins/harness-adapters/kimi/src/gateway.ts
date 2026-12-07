@@ -6,6 +6,7 @@ import {
   type HarnessEnvironmentSpec, type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir } from "@vortex-of-ai/ai-tide-core";
+import { gatewayBaseUrl as normalizeGatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 const PROVIDER = "shiko-gateway";
 
 function tomlString(value: string) {
@@ -21,7 +22,7 @@ function providerType(protocol: HarnessModelEndpoint["protocol"]) {
 function gatewayBaseUrl(endpoint: HarnessModelEndpoint) {
   const value = endpoint.baseUrl.trim();
   if (!/^https?:\/\/[^/\s]+/i.test(value)) throw failedPrecondition("The gateway base URL is invalid.");
-  return value.replace(/\/+$/, "");
+  return normalizeGatewayBaseUrl(value, endpoint.protocol !== "anthropic-messages");
 }
 
 export function kimiGatewayConfig(

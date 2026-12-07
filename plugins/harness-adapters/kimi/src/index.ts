@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
@@ -25,7 +25,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, buildAcpMcpServers, captureAcpCommands, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, buildAcpMcpServers, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
@@ -52,6 +52,7 @@ export { KIMI_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -95,6 +96,14 @@ export class KimiAdapter implements HarnessAdapter {
   resolveLocation = kimiLocation;
   shareLogin = shareKimiLogin;
   loginStatus = kimiLoginStatus;
+
+  discoverNativeAssets() {
+    const nativeDir = nativeKimiDir();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json"), join(nativeDir, "daimon", "runtime", "kimi-code", "home", "mcp.json")],
+    });
+  }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
     const command = resolveKimiEntryPath(entryPath);

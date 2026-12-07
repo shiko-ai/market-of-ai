@@ -1,4 +1,4 @@
-import { lstat, open } from "node:fs/promises";
+import { lstat, open, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createRequire } from "node:module";
 import { readUsage } from "./usage.js";
@@ -29,7 +29,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import {
-  gatewayBaseUrl, reserveGatewayProfile,
+  discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, reserveGatewayProfile,
   AcpReplayCollector, AcpStdioSession, adapterMethods, buildAcpMcpServers, captureAcpCommands,
   classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, readAcpHistory, serveHarnessAdapter, type AcpUsageUpdate,
@@ -47,13 +47,14 @@ const ACP_ARGS = ["acp"];
 const AUTH_ENV = "MINIMAX_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
   interrupt: true,
   history: true,
   mcp: true,
-  skills: false,
+  skills: true,
   modelOverride: true,
   isolatedProfile: true,
   identityLogin: false,
@@ -79,14 +80,28 @@ type MiniMaxAcpSession = { sessionId?: string; configOptions?: MiniMaxConfigOpti
 function selectMiniMaxModel(target: string, option?: MiniMaxConfigOption): string {
   const candidates = option?.options ?? [];
   const slashAt = target.indexOf("/");
-  const variants = target.startsWith("m:") ? candidates.filter(({ value }) => value === target)
+  const modernBase = (value: string) => value.split("#")[0];
+  const legacyBase = (value: string) => value.split(":").slice(0, 3).join(":");
+  const variants = target.startsWith("m:")
+    ? candidates.filter(({ value }) => value === target)
     : slashAt > 0
-      ? candidates.filter(({ value }) => value.startsWith(`m:${encodeURIComponent(target.slice(0, slashAt))}:${encodeURIComponent(target.slice(slashAt + 1))}:`))
-      : candidates.filter(({ value, name }) => name === target || value.split(":")[2] === encodeURIComponent(target));
-  const models = new Set(variants.map(({ value }) => value.split(":").slice(0, 3).join(":")));
+      ? candidates.filter(({ value }) =>
+          value === target ||
+          value.startsWith(`${target}#`) ||
+          value.startsWith(`m:${encodeURIComponent(target.slice(0, slashAt))}:${encodeURIComponent(target.slice(slashAt + 1))}:`),
+        )
+      : candidates.filter(({ value, name }) =>
+          name === target ||
+          value === target ||
+          modernBase(value).endsWith(`/${target}`) ||
+          value.split(":")[2] === encodeURIComponent(target),
+        );
+  const models = new Set(variants.map(({ value }) => (value.startsWith("m:") ? legacyBase(value) : modernBase(value))));
   if (models.size !== 1) throw failedPrecondition("Choose an available, unambiguous MiniMax Code model.");
   return variants.find(({ value }) => value === option?.currentValue)?.value
-    ?? variants.find(({ value }) => value.endsWith(":u"))?.value ?? variants[0].value;
+    ?? variants.find(({ value }) => value === target)?.value
+    ?? variants.find(({ value }) => value.endsWith(":u"))?.value
+    ?? variants[0].value;
 }
 
 const GATEWAY_PROVIDER = "shiko";
@@ -153,6 +168,14 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeProfileDir(), options);
   }
+  discoverNativeAssets() {
+    const nativeDir = nativeProfileDir();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json")],
+      pluginDirs: [join(nativeDir, "plugins")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = MINIMAX_CODE_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -188,8 +211,17 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       return { ...base, version: null, available: false,
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
     }
-    return { ...base, configDir: nativeProfileDir(), version, available: isSupportedMiniMaxCodeVersion(version),
-      ...(!isSupportedMiniMaxCodeVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
+    if (!isSupportedMiniMaxCodeVersion(version)) {
+      return { ...base, configDir: nativeProfileDir(), version, available: false,
+        reason: "Supported CLI versions: " + this.cliVersionRange };
+    }
+    const acp = await runProcess(target, ["acp", "--help"], { timeoutMs: 4_000 });
+    const acpText = `${acp.stdout}\n${acp.stderr}`;
+    if (acp.timedOut) return { ...base, configDir: nativeProfileDir(), version, available: false, reason: "ACP_PROBE_TIMEOUT" };
+    if (acp.code !== 0 || !/\b(?:acp|Agent Client Protocol)\b/i.test(acpText)) {
+      return { ...base, configDir: nativeProfileDir(), version, available: false, reason: "ACP_UNSUPPORTED" };
+    }
+    return { ...base, configDir: nativeProfileDir(), version, available: true };
   }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
@@ -228,9 +260,15 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
     const endpoint = options.modelEndpoint, profile = plan.env[PROFILE_ENV];
     const config = join(profile, "config.yaml");
     const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+    const cleanups: Array<() => Promise<void>> = [];
     const cleanup = async () => {
-      try { if (endpoint) await secureConfig(config); }
-      finally { release?.(); }
+      await Promise.allSettled(cleanups.splice(0).map(fn => fn()));
+      try {
+        if (endpoint && basename(profile) === SHIKO_PROFILE) {
+          await secureConfig(config).catch(() => undefined);
+          await rm(config, { force: true }).catch(() => undefined);
+        }
+      } finally { release?.(); }
     };
     const connection = await (async () => {
       if (endpoint) {
@@ -238,6 +276,7 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
         if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
         await configureGateway(profile, endpoint, model);
       }
+      cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
       return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
     })().catch(async error => { await cleanup().catch(() => undefined); throw error; });
     const { peer, agentCapabilities } = connection;
@@ -295,7 +334,7 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       };
       if (model && await setOption("model", selectMiniMaxModel(model, findOption("model")))) initialUsage = undefined;
       const effort = options.reasoningEffort?.trim();
-      if (effort && effort !== "default") await setOption("thinkingEffort", effort);
+      if (effort && effort !== "default" && findOption("thinkingEffort")) await setOption("thinkingEffort", effort);
       return new AcpStdioSession({
         label: this.displayName, targetId: this.targetId, connection, nativeSessionId, configOptions,
         usingGateway: Boolean(options.modelEndpoint),

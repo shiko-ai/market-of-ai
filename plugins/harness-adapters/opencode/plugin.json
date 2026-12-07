@@ -52,9 +52,19 @@
     },
     "targetId": "opencode-cli",
     "displayName": "OpenCode CLI",
+    "cliVersionRange": "1.19.x || >=2.3.2 <3.0.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
+      "nativeCommands": [
+        {
+          "name": "compact",
+          "description": "压缩当前 OpenCode 会话",
+          "dispatch": "rpc",
+          "source": "builtin"
+        }
+      ],
       "detect": true,
       "launch": true,
       "resume": true,
@@ -72,16 +82,7 @@
         "openai-responses",
         "anthropic-messages"
       ],
-      "nativeCommands": [
-        {
-          "name": "compact",
-          "description": "压缩当前 OpenCode 会话",
-          "dispatch": "rpc",
-          "source": "builtin"
-        }
-      ]
-    },
-    "cliVersionRange": "1.19.x || >=2.3.2 <3.0.0",
-    "loginSharing": "link"
+      "workspaceSandboxLaunch": true
+    }
   }
 }

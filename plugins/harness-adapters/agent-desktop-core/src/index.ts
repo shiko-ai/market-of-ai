@@ -5,12 +5,13 @@ import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   failedPrecondition, notSupported, unavailable,
-  type HarnessAdapter, type HarnessCapabilities, type HarnessInstallation, type HarnessLaunchPlan,
+  type HarnessAdapter, type HarnessCapabilities, type HarnessDiscoverNativeAssetsOptions, type HarnessInstallation, type HarnessLaunchPlan,
   type HarnessLocationOptions, type HarnessOpenDesktopOptions, type HarnessOpenDesktopResult, type HarnessRecoverOptions,
   type HarnessRecoverResult, type HarnessSession, type HarnessSessionOptions, type HarnessSessionStatus,
   type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { discoverStandardNativeAssets } from "@vortex-of-ai/ai-tide-core/adapter";
 import {
   dispatchDesktopPrompt, focusDesktopWindow, findDesktopProcess, listDesktopWindows, openDesktopApp, quitDesktopApp,
 } from "./macos.js";
@@ -45,6 +46,8 @@ export interface DesktopAppProfile {
   submitDelayMs?: number;
   /** App user-level MCP config files. Existing files win; otherwise the first is created. */
   mcpConfigPaths?: string[];
+  /** Extra native user skills directories to scan in discoverNativeAssets (besides `<nativeDir>/skills`). */
+  nativeSkillDirs?: string[];
   description?: string;
 }
 
@@ -182,14 +185,14 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     this.targetId = defaults.targetId;
     this.displayName = defaults.displayName;
     this.capabilities = Object.freeze<HarnessCapabilities>({
+      releaseTier: "launcher-only",
       detect: true,
       launch: true,
       resume: true,
       interrupt: false,
       history: false,
       mcp: Boolean(defaults.mcpConfigPaths?.length),
-      skills: true,
-      skillInjection: "prompt",
+      skills: false,
       ...(defaults.externalKeyConfig && { externalKeyConfig: defaults.externalKeyConfig }),
       modelOverride: false,
       dispatchOnly: true,
@@ -226,6 +229,19 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   async loginStatus() {
     await this.ensureProfile();
     return { state: "unknown" as const };
+  }
+
+  async discoverNativeAssets(options?: HarnessDiscoverNativeAssetsOptions) {
+    await this.ensureProfile();
+    const bundleId = await this.bundleIdFor(options?.entryPath);
+    const active = this.configFor(bundleId);
+    const nativeDir = expand(active.nativeDir);
+    const skillDirs = [join(nativeDir, "skills"), ...(this.profile.nativeSkillDirs ?? []).map(expand)];
+    const mcpFiles = (active.mcpConfigPaths ?? []).map(path => ({
+      path: expand(path),
+      keys: ["mcpServers", "servers"] as const,
+    }));
+    return discoverStandardNativeAssets({ skillDirs, mcpFiles });
   }
 
   async discover(): Promise<HarnessInstallation[]> {

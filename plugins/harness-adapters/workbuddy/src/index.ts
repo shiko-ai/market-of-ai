@@ -38,7 +38,7 @@ export const adapterPlugin: PluginModule = {
     id: "vortex.adapter.workbuddy",
     name: "WorkBuddy Desktop Adapter",
     version: createRequire(import.meta.url)("../plugin.json").version,
-    description: "Harness adapter plugin for Tencent WorkBuddy desktop via macOS Accessibility automation.",
+    description: "Harness adapter plugin for Tencent WorkBuddy desktop (launch, MCP, models.json & local usage).",
     kind: "harness-adapter",
     capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.usage.read"] }],
   },

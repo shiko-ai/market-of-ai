@@ -20,7 +20,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
+  discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
@@ -33,6 +33,7 @@ export { QWEN_CODE_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.29.0";
 
 const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -192,6 +193,14 @@ export class QwenCodeAdapter implements HarnessAdapter {
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeQwenHome(), options);
   }
+  discoverNativeAssets() {
+    const nativeDir = nativeQwenHome();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "settings.json"), join(nativeDir, "mcp.json")],
+      pluginDirs: [join(nativeDir, "extensions")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   listModels = listQwenModels;
   readonly targetId = QWEN_CODE_TARGET_ID;
@@ -285,7 +294,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       } else {
         args.push("--auth-type", endpoint.protocol === "openai-responses" ? "openai-responses" : "openai");
         env.OPENAI_API_KEY = endpoint.apiKey;
-        if (endpoint.baseUrl) env.OPENAI_BASE_URL = endpoint.baseUrl;
+        if (endpoint.baseUrl) env.OPENAI_BASE_URL = gatewayBaseUrl(endpoint.baseUrl, true);
         if (targetModel?.model) env.OPENAI_MODEL = targetModel.model;
       }
     }

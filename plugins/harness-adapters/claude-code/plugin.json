@@ -51,9 +51,12 @@
     },
     "targetId": "claude-code-cli",
     "displayName": "Claude (Desktop / CLI)",
+    "cliVersionRange": ">=2.0.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
+      "quotaMode": "offline",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -76,9 +79,8 @@
       "subscriptionOAuth": false,
       "supportedModelProtocols": [
         "anthropic-messages"
-      ]
-    },
-    "cliVersionRange": ">=2.0.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

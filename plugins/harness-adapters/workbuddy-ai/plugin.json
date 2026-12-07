@@ -4,7 +4,7 @@
   "id": "vortex.adapter.workbuddy-ai",
   "name": "WorkBuddy AI Desktop Adapter",
   "version": "0.1.2",
-  "description": "Harness adapter plugin for Tencent WorkBuddy AI desktop via macOS Accessibility automation.",
+  "description": "Harness adapter plugin for Tencent WorkBuddy AI desktop (launch, MCP, models.json & local usage).",
   "kind": "harness-adapter",
   "capabilities": [
     {
@@ -24,7 +24,9 @@
         "adapter.session.send",
         "adapter.session.history",
         "adapter.session.close",
-        "adapter.history.list"
+        "adapter.history.list",
+        "adapter.nativeAssets.discover",
+        "adapter.usage.read"
       ]
     }
   ],
@@ -42,15 +44,19 @@
     },
     "targetId": "workbuddy-ai-desktop",
     "displayName": "WorkBuddy AI",
+    "cliVersionRange": ">=1.0.0",
     "kind": "desktop",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "launcher-only",
       "detect": true,
       "launch": true,
       "resume": true,
       "interrupt": false,
       "history": false,
       "mcp": true,
-      "skills": true,
+      "skills": false,
+      "externalKeyConfig": "workbuddy-models-json",
       "modelOverride": false,
       "dispatchOnly": true,
       "isolatedProfile": false,
@@ -67,11 +73,7 @@
       ],
       "supportedModelProtocols": [],
       "toolFreeSessions": false,
-      "assessmentWorkspace": false,
-      "skillInjection": "prompt",
-      "externalKeyConfig": "workbuddy-models-json"
-    },
-    "cliVersionRange": ">=1.0.0",
-    "loginSharing": "relogin"
+      "assessmentWorkspace": false
+    }
   }
 }

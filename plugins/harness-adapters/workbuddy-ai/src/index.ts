@@ -1,4 +1,7 @@
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { readUsage } from "./usage.js";
 import {
   HARNESS_ADAPTER_CAPABILITY, PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR,
   type PluginModule,
@@ -22,7 +25,10 @@ export const profile: DesktopAppProfile = {
 };
 
 export function createWorkbuddyAiAdapter() {
-  return createAgentDesktopAdapter(profile);
+  return Object.assign(createAgentDesktopAdapter(profile), {
+    readUsage: (options?: Parameters<typeof readUsage>[2]) =>
+      readUsage(profile.targetId, process.env.WORKBUDDY_AI_CONFIG_DIR?.trim() || join(homedir(), ".workbuddy-ai"), options),
+  });
 }
 
 export const adapterPlugin: PluginModule = {
@@ -32,9 +38,9 @@ export const adapterPlugin: PluginModule = {
     id: "vortex.adapter.workbuddy-ai",
     name: "WorkBuddy AI Desktop Adapter",
     version: createRequire(import.meta.url)("../plugin.json").version,
-    description: "Harness adapter plugin for Tencent WorkBuddy AI desktop via macOS Accessibility automation.",
+    description: "Harness adapter plugin for Tencent WorkBuddy AI desktop (launch, MCP, models.json & local usage).",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: adapterMethods }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createWorkbuddyAiAdapter(), context);

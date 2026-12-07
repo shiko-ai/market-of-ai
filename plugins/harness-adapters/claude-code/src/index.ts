@@ -38,6 +38,8 @@ import { readClaudeOfflineQuota } from "./quota.js";
 export { CLAUDE_TARGET_ID };
 
 const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
+  quotaMode: "offline",
   detect: true,
   launch: true,
   resume: true,

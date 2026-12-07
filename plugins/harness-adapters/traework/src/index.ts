@@ -8,7 +8,7 @@ import { configureTraeGateway, createAgentDesktopAdapter, type DesktopAppProfile
 
 export const profile: DesktopAppProfile = {
   targetId: "traework-desktop",
-  displayName: "TraeWork",
+  displayName: "TRAE",
   appPaths: ["/Applications/Trae.app", "~/Applications/Trae.app",
     "/Applications/TraeWork.app", "~/Applications/TraeWork.app",
     "/Applications/TRAE SOLO.app", "~/Applications/TRAE SOLO.app"],
@@ -18,6 +18,7 @@ export const profile: DesktopAppProfile = {
   appNames: ["Trae", "TraeWork", "TRAE SOLO"],
   nativeDir: "~/Library/Application Support/Trae",
   mcpConfigPaths: ["~/Library/Application Support/Trae/User/mcp.json"],
+  nativeSkillDirs: ["~/.trae/skills"],
   legacyConfig: {
     bundleId: "com.trae.solo.app",
     nativeDir: "~/Library/Application Support/TRAE SOLO",
@@ -41,9 +42,9 @@ export const adapterPlugin: PluginModule = {
     manifestVersion: PLUGIN_MANIFEST_VERSION,
     protocolMajor: PLUGIN_PROTOCOL_MAJOR,
     id: "vortex.adapter.traework",
-    name: "TraeWork Desktop Adapter",
+    name: "TRAE Desktop Adapter",
     version: createRequire(import.meta.url)("../plugin.json").version,
-    description: "Harness adapter plugin for TraeWork desktop via macOS Accessibility automation.",
+    description: "Harness adapter plugin for ByteDance TRAE desktop (launch, recovery, MCP & native assets).",
     kind: "harness-adapter",
     capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.gateway.configure"] }],
   },

@@ -26,7 +26,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -45,9 +46,11 @@
     },
     "targetId": "kimi-cli",
     "displayName": "Kimi (Desktop / CLI)",
+    "cliVersionRange": ">=0.1.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -66,9 +69,8 @@
       ],
       "appBundleEntries": [
         "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon"
-      ]
-    },
-    "cliVersionRange": ">=0.1.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

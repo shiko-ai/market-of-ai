@@ -61,7 +61,7 @@ function frameEnd(bytes: Buffer, start: number): number {
   return offset;
 }
 
-function decompressLines(bytes: Buffer): string[] {
+export function decompressDshLines(bytes: Buffer): string[] {
   const frames: Buffer[] = [];
   let remaining = MAX_LOG_BYTES;
   for (let start = 0; start < bytes.length;) {
@@ -78,7 +78,7 @@ function decompressLines(bytes: Buffer): string[] {
 }
 
 function decodeSession(bytes: Buffer, sessionId: string): DshLogEvent[] {
-  const [header, ...rows] = decompressLines(bytes);
+  const [header, ...rows] = decompressDshLines(bytes);
   const session = asRecord(JSON.parse(header));
   if (session?.type !== "session" || session.version !== 4 || session.id !== sessionId) {
     throw new Error("DeepSeek Harness log identity does not match");
@@ -167,5 +167,5 @@ export async function readDshLogAppend(options: HarnessReadHistoryOptions, befor
   }
   if (log.dev !== before.dev || log.ino !== before.ino || log.bytes.length <= before.size ||
       sha256(log.bytes.subarray(0, before.size)) !== before.digest) return;
-  return { prior: before.prior, appended: decodeEvents(decompressLines(log.bytes.subarray(before.size)), before.eventCount) };
+  return { prior: before.prior, appended: decodeEvents(decompressDshLines(log.bytes.subarray(before.size)), before.eventCount) };
 }

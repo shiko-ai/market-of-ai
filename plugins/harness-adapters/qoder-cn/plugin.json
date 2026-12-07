@@ -27,7 +27,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -46,8 +47,11 @@
     },
     "targetId": "qoder-cn-cli",
     "displayName": "Qoder CLI CN",
+    "cliVersionRange": ">=0.1.0",
     "kind": "cli",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "beta",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -56,14 +60,19 @@
       "mcp": true,
       "skills": true,
       "modelOverride": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
       "isolatedProfile": true,
+      "externalKeyConfig": "qoder-pty-wizard",
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": [],
-      "externalKeyConfig": "qoder-pty-wizard"
-    },
-    "cliVersionRange": ">=0.1.0",
-    "loginSharing": "relogin"
+      "supportedModelProtocols": []
+    }
   }
 }

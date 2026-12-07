@@ -10,6 +10,7 @@ import {
   type HarnessSkillMaterial,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, isPathWithin } from "@vortex-of-ai/ai-tide-core";
+import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 
 const STALE_UNOWNED_MS = 24 * 60 * 60 * 1000;
 
@@ -145,7 +146,7 @@ export async function prepareSessionArtifacts(
     let settingsPath: string | undefined;
     if (options.modelEndpoint) {
       const env: Record<string, string> = {};
-      if (options.modelEndpoint.baseUrl) env.ANTHROPIC_BASE_URL = options.modelEndpoint.baseUrl;
+      if (options.modelEndpoint.baseUrl) env.ANTHROPIC_BASE_URL = gatewayBaseUrl(options.modelEndpoint.baseUrl, false);
       if (options.modelEndpoint.apiKey) env.ANTHROPIC_AUTH_TOKEN = "";
       if (Object.keys(env).length > 0) {
         settingsPath = join(tempDir, "settings.json");
@@ -190,7 +191,7 @@ export function buildClaudeEnv(options: HarnessSessionOptions): Record<string, s
     overrides.CLAUDE_CODE_TMPDIR = overrides.TMPDIR;
   if (options.modelEndpoint?.baseUrl) {
     overrides.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = "1";
-    overrides.ANTHROPIC_BASE_URL = options.modelEndpoint.baseUrl;
+    overrides.ANTHROPIC_BASE_URL = gatewayBaseUrl(options.modelEndpoint.baseUrl, false);
     // The host marker covers settings files. Provider switches in the launch environment still take precedence.
     for (const providerSwitch of [
       "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_VERTEX",

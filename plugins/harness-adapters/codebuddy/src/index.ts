@@ -20,11 +20,12 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, openAcpSession,
+  adapterMethods, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission, listAcpNativeSessions, openAcpSession,
   readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
+import { readUsage } from "./usage.js";
 
 export { CODEBUDDY_TARGET_ID };
 
@@ -33,6 +34,7 @@ const CLI_VERSION_RANGE = ">=2.188.0";
 // CodeBuddy Code's ACP server unconditionally requires Tencent account authentication before session/new;
 // it does not accept unauthenticated Shiko gateway endpoints.
 const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "beta",
   detect: true,
   launch: true,
   resume: true,
@@ -129,6 +131,17 @@ async function readEffectiveCodebuddyMode(plan: HarnessLaunchPlan): Promise<stri
 }
 
 export class CodebuddyAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeCodebuddyConfigDir(), options);
+  }
+  discoverNativeAssets() {
+    const nativeDir = nativeCodebuddyConfigDir();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json"), join(nativeDir, ".mcp.json"), join(nativeDir, "settings.json")],
+      pluginDirs: [join(nativeDir, "plugins")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   listModels = listCodebuddyModels;
   readonly targetId = CODEBUDDY_TARGET_ID;
@@ -302,7 +315,7 @@ export const codebuddyAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },

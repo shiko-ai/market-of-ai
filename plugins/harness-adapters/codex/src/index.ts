@@ -63,6 +63,8 @@ export { CODEX_TARGET_ID };
 
 const CODEX_BUNDLE_ID = "com.openai.codex";
 const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
+  quotaMode: "offline",
   nativeCommands: [
     { name: "compact", description: "压缩当前 Codex 会话", dispatch: "rpc", source: "builtin" },
     { name: "review", description: "审阅当前工作区改动", argHint: "[审阅要求]", dispatch: "rpc", source: "builtin" },

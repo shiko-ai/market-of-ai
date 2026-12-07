@@ -11,6 +11,7 @@ import { buildDshPatchEntries } from "./launch.js";
 import { completedDshTurn } from "./turn-evidence.js";
 import { readDshLogAppend, readDshLogBaseline } from "./turn-log.js";
 import { mapDshSessionEvents } from "./transcript.js";
+import { readUsage as readDshUsage } from "./usage.js";
 
 const version = "0.2.1-rc.2";
 async function temporary(t: TestContext) {
@@ -46,11 +47,14 @@ test("dsh discovery accepts supported releases and rejects other CLIs and old ve
   const root = await temporary(t), adapter = createDshAdapter();
   for (const [release, available] of [[version, true], ["0.1.5", false]] as const) {
     const entry = join(root, "dsh-" + release);
-    await writeFile(entry, `#!${process.execPath}\nconsole.log(${JSON.stringify(release)});\n`, { mode: 0o755 });
+    await writeFile(entry, `#!${process.execPath}\nif (process.argv.includes("--help")) console.log("Usage: dsh --profile acp"); else console.log(${JSON.stringify(release)});\n`, { mode: 0o755 });
     const result = await adapter.probe(entry);
     assert.deepEqual([result.targetId, result.version, result.available], [DSH_TARGET_ID, release, available]);
     if (!available) assert.match(result.reason ?? "", />=0\.2\.0/);
   }
+  const nonAcp = join(root, "dsh-other");
+  await writeFile(nonAcp, `#!${process.execPath}\nif (process.argv.includes("--help")) process.exit(1); else console.log(${JSON.stringify(version)});\n`, { mode: 0o755 });
+  assert.deepEqual([(await adapter.probe(nonAcp)).available, (await adapter.probe(nonAcp)).reason], [false, "ACP_UNSUPPORTED"]);
 });
 
 test("dsh shares isolated login and managed patches while keeping local links and permission mode", async (t) => {
@@ -192,7 +196,7 @@ test("dsh only attributes a new closed v4 turn and treats usage and tool evidenc
       { chunk: { type: "usage", usage } }, { chunk: { type: "finish", reason: { kind: "stop" } } },
     ] }],
     ["step/end", step], ["turn/end", { turn: 1, reason: { kind: "completed" } }],
-  ].map(([type, data], seq) => ({ type, seq, data }));
+  ].map(([type, data], seq) => ({ type, seq, time: 1_750_000_000_000 + seq, data }));
   await appendFile(path, Buffer.concat([frame(rows.slice(0, 3)), frame(rows.slice(3))]));
   const log = await readDshLogAppend(options, before);
   assert.ok(log);
@@ -210,6 +214,10 @@ test("dsh only attributes a new closed v4 turn and treats usage and tool evidenc
   assert.equal(denied.toolObservable, undefined);
   assert.deepEqual(completedDshTurn(log, "another prompt", { usage: [], tools: [], permissionDenied: false }), {});
   assert.equal(await readDshLogAppend(options, await readDshLogBaseline(options)), undefined);
+  const localUsage = await readDshUsage(DSH_TARGET_ID, root);
+  assert.equal(localUsage.scannedFiles.length, 1);
+  assert.equal(localUsage.scannedFiles[0].records[0]?.freshInputTokens, 3);
+  assert.equal(localUsage.scannedFiles[0].records[0]?.outputTokens, 2);
 });
 
 test("dsh history withholds a conflicting model and leaves unverified tool results pending", () => {

@@ -2,9 +2,9 @@
   "manifestVersion": 1,
   "protocolMajor": 1,
   "id": "vortex.adapter.traework",
-  "name": "TraeWork Desktop Adapter",
+  "name": "TRAE Desktop Adapter",
   "version": "0.1.2",
-  "description": "Harness adapter plugin for TraeWork desktop via macOS Accessibility automation.",
+  "description": "Harness adapter plugin for ByteDance TRAE desktop (launch, recovery, MCP & native assets).",
   "kind": "harness-adapter",
   "capabilities": [
     {
@@ -25,7 +25,8 @@
         "adapter.session.send",
         "adapter.session.history",
         "adapter.session.close",
-        "adapter.history.list"
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -42,16 +43,20 @@
       ]
     },
     "targetId": "traework-desktop",
-    "displayName": "TraeWork",
+    "displayName": "TRAE",
+    "cliVersionRange": ">=1.0.0",
     "kind": "desktop",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "launcher-only",
       "detect": true,
       "launch": true,
       "resume": true,
       "interrupt": false,
       "history": false,
       "mcp": true,
-      "skills": true,
+      "skills": false,
+      "externalKeyConfig": "trae-desktop-wizard",
       "modelOverride": false,
       "dispatchOnly": true,
       "isolatedProfile": false,
@@ -68,11 +73,7 @@
       ],
       "supportedModelProtocols": [],
       "toolFreeSessions": false,
-      "assessmentWorkspace": false,
-      "skillInjection": "prompt",
-      "externalKeyConfig": "trae-desktop-wizard"
-    },
-    "cliVersionRange": ">=1.0.0",
-    "loginSharing": "relogin"
+      "assessmentWorkspace": false
+    }
   }
 }

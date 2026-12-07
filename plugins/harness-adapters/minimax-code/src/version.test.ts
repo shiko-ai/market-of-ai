@@ -34,7 +34,7 @@ test("MiniMax Code sets the provider model and thinking effort before its first 
     '  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));',
     '});',
   ].join("\n"), { mode: 0o755 });
-  for (const model of ["m:byok:vendor%2Ffixture:u", "m:byok:vendor%2Ffixture:v:turbo"]) {
+  for (const model of ["m:byok:vendor%2Ffixture:u", "m:byok:vendor%2Ffixture:v:turbo", "byok/vendor/fixture", "byok/vendor/fixture#thinking"]) {
     const session = await createMiniMaxCodeAdapter().openSession({
       entryPath, cwd: root, action: "new", model: "byok/vendor/fixture", reasoningEffort: "high",
       environment: { homeDir: root, env: { MCODE_FIXTURE_MODEL: model } },
@@ -106,6 +106,8 @@ test("MiniMax only writes a private config for the active gateway session", asyn
       assert.equal(JSON.stringify(plan).includes(apiKey), false);
       if (process.platform !== "win32") assert.equal((await lstat(file)).mode & 0o777, 0o600);
     } finally { await first.close(); }
+    const planAfter = await adapter.prepareLaunch(options(protocol));
+    await assert.rejects(lstat(join(planAfter.env.MINIMAX_DATA_DIR, "config.yaml")), { code: "ENOENT" });
   }
   if (process.platform !== "win32") {
     const plan = await adapter.prepareLaunch(options("openai-chat"));

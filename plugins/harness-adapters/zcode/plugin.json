@@ -26,7 +26,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -44,9 +45,11 @@
     },
     "targetId": "zcode-cli",
     "displayName": "ZCode (Desktop / CLI)",
+    "cliVersionRange": ">=0.16.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -71,9 +74,8 @@
       ],
       "appBundleEntries": [
         "Contents/Resources/glm/zcode.cjs"
-      ]
-    },
-    "cliVersionRange": ">=0.16.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

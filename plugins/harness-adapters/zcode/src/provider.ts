@@ -5,6 +5,7 @@ import {
   type HarnessListModelsResult, type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString } from "./shared.js";
 
 const PROVIDER_ID = "shiko-gateway";
@@ -74,7 +75,11 @@ export async function prepareZcodeGatewayConfig(
     [PROVIDER_ID]: {
       name: "Shiko Gateway",
       kind: kind(endpoint.protocol),
-      options: { baseURL: endpoint.baseUrl, apiKey: endpoint.apiKey, apiKeyRequired: true },
+      options: {
+        baseURL: gatewayBaseUrl(endpoint.baseUrl, endpoint.protocol !== "anthropic-messages"),
+        apiKey: endpoint.apiKey,
+        apiKeyRequired: true,
+      },
       enabled: true,
       models: Object.fromEntries([...models.keys()].map(id => [id, { name: id }])),
     },
@@ -84,7 +89,7 @@ export async function prepareZcodeGatewayConfig(
   try {
     await ensureDir(join(storageDir, "cli"));
     const config = await readConfig(file);
-    await writeJsonAtomic(file, { ...config, model: { main: `${PROVIDER_ID}/${main}` }, provider });
+    await writeJsonAtomic(file, { ...config, model: { main: `${PROVIDER_ID}/${main}` }, provider }, { mode: 0o600 });
   } catch (error) {
     activeGatewayProfiles.delete(storageDir);
     throw error;
@@ -96,7 +101,7 @@ export async function prepareZcodeGatewayConfig(
         const current = await readConfig(file);
         delete current.provider;
         delete current.model;
-        await writeJsonAtomic(file, current);
+        await writeJsonAtomic(file, current, { mode: 0o600 });
       } finally {
         activeGatewayProfiles.delete(storageDir);
       }
@@ -135,7 +140,7 @@ export async function seedZcodeCliConfig(storageDir: string, sourceDirs: string[
     config.model = { ...(currentModel ?? {}), main: `${id}/${modelId}` };
     config.provider = { ...providerTable, ...valid };
     await ensureDir(join(storageDir, "cli"));
-    await writeJsonAtomic(file, config);
+    await writeJsonAtomic(file, config, { mode: 0o600 });
     return;
   }
 }

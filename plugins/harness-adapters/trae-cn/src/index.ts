@@ -26,7 +26,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
+  discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
@@ -44,6 +44,7 @@ const TRAE_WIRE_APIS: Record<GatewayProtocol, string> = {
 };
 
 const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -98,6 +99,7 @@ function buildGatewayConfigArgs(params: {
   envKey: string;
 }): string[] {
   return [
+    "-c", "features.shell_snapshot=false",
     "-c", `model=${JSON.stringify(params.model)}`,
     "-c", 'model_provider="shiko_gateway"',
     "-c", 'model_providers.shiko_gateway.name="Shiko Gateway"',
@@ -110,6 +112,14 @@ function buildGatewayConfigArgs(params: {
 export class TraeAdapter implements HarnessAdapter {
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeTraeCliHome(), options);
+  }
+  discoverNativeAssets() {
+    const home = nativeTraeHome();
+    const cliHome = nativeTraeCliHome();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(home, "skills"), join(cliHome, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(home, "mcp.json"), join(cliHome, "mcp.json")],
+    });
   }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = TRAE_TARGET_ID;
@@ -363,7 +373,7 @@ export const traeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.session.fileSize", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

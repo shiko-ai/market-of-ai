@@ -4,7 +4,7 @@
   "id": "vortex.adapter.trae-cn",
   "name": "Trae CN Adapter",
   "version": "0.1.6",
-  "description": "Harness adapter plugin for ByteDance Trae CN CLI via ACP stdio.",
+  "description": "Harness adapter plugin for ByteDance Trae CN via ACP stdio (traecli acp serve).",
   "kind": "harness-adapter",
   "capabilities": [
     {
@@ -28,7 +28,8 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.session.fileSize",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -47,9 +48,11 @@
     },
     "targetId": "trae-cn-cli",
     "displayName": "Trae CN",
+    "cliVersionRange": ">=0.218.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -66,9 +69,8 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
-    },
-    "cliVersionRange": ">=0.218.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { splitFrontmatter } from "@vortex-of-ai/ai-scroll-spec";
 import {
@@ -21,19 +22,21 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, captureAcpCommands, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
 import { connectDshAcp } from "./connection.js";
 import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";
 import { dshLocation, dshLoginStatus, shareDshLogin } from "./location.js";
 import { DshAcpSession } from "./session.js";
 import { asRecord, asString, DSH_TARGET_ID, dshEnv, dshExtraDirs, nativeDshHome } from "./shared.js";
+import { readUsage } from "./usage.js";
 
 export { DSH_TARGET_ID };
 
 const CLI_VERSION_RANGE = ">=0.2.0";
 
 const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -93,6 +96,16 @@ function mapReasoningEffort(effort: string | undefined): string | undefined {
 }
 
 export class DshAdapter implements HarnessAdapter {
+  readUsage(options?: Parameters<typeof readUsage>[2]) {
+    return readUsage(this.targetId, nativeDshHome(), options);
+  }
+  discoverNativeAssets() {
+    const nativeDir = nativeDshHome();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = DSH_TARGET_ID;
   readonly displayName = "DeepSeek Harness (dsh)";
@@ -128,12 +141,27 @@ export class DshAdapter implements HarnessAdapter {
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED",
       };
     }
-    const supported = isSupportedDshVersion(version);
+    if (!isSupportedDshVersion(version)) {
+      return {
+        ...base,
+        version,
+        available: false,
+        reason: "Supported CLI versions: " + this.cliVersionRange,
+        configDir: nativeDshHome(),
+      };
+    }
+    const acp = await runProcess(target, ["--profile", "acp", "--help"], { timeoutMs: 4_000 });
+    const acpText = `${acp.stdout}\n${acp.stderr}`;
+    if (acp.timedOut) {
+      return { ...base, version, available: false, reason: "ACP_PROBE_TIMEOUT", configDir: nativeDshHome() };
+    }
+    if (acp.code !== 0 || !/\bacp\b/i.test(acpText)) {
+      return { ...base, version, available: false, reason: "ACP_UNSUPPORTED", configDir: nativeDshHome() };
+    }
     return {
       ...base,
       version,
-      available: supported,
-      ...(!supported ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}),
+      available: true,
       configDir: nativeDshHome(),
     };
   }
@@ -302,7 +330,7 @@ export const dshAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

@@ -25,7 +25,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, manualQuotaReader,
+  discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, manualQuotaReader,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -41,6 +41,8 @@ const MODEL_ARGS = ["--output-format", "json", "models"];
 const DOCUMENTED_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "beta",
+  quotaMode: "manual-online",
   reasoningEfforts: DOCUMENTED_REASONING_EFFORTS,
   detect: true,
   launch: true,
@@ -68,13 +70,6 @@ function agyEnv(environment?: HarnessListModelsOptions["environment"]) {
   const configDir = environment?.configDir ?? environment?.dataDir;
   const home = environment?.homeDir ?? environment?.env?.HOME ?? configDir ?? homedir();
   return buildIsolatedEnv(process.env, { ...environment?.env, HOME: home });
-}
-
-function agyProfileArgs(environment?: HarnessListModelsOptions["environment"]) {
-  const geminiDir = environment?.configDir ?? (environment?.homeDir && environment.homeDir !== homedir()
-    ? join(environment.homeDir, ".gemini") : undefined);
-  const appDataDir = environment?.dataDir ?? (geminiDir ? join(geminiDir, "antigravity-cli") : undefined);
-  return [...(geminiDir ? ["--gemini-dir", geminiDir] : []), ...(appDataDir ? ["--app-data-dir", appDataDir] : [])];
 }
 
 const quotaBuckets = new Set(["gemini-5h", "gemini-weekly", "gemini-argon-wtu-weekly", "3p-5h", "3p-weekly"]);
@@ -157,7 +152,14 @@ export class AntigravityCliAdapter implements HarnessAdapter {
     const selected = environment ?? (extraDirs?.length === 1 ? { configDir: profile } : undefined);
     const home = selected?.homeDir ?? selected?.env?.HOME ?? selected?.configDir ?? selected?.dataDir ?? homedir();
     const env = buildIsolatedEnv(process.env, { HOME: home });
-    return this.readManualQuota(options, resolve(profile), env, null, agyProfileArgs(selected));
+    return this.readManualQuota(options, resolve(profile), env, null);
+  }
+  discoverNativeAssets() {
+    const home = homedir();
+    return discoverStandardNativeAssets({
+      skillDirs: [join(home, ".agents", "skills"), join(home, ".gemini", "skills")],
+      mcpFiles: [join(home, ".gemini", "config", "mcp_config.json"), join(NATIVE_DIR, "mcp.json")],
+    });
   }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = ANTIGRAVITY_CLI_TARGET_ID;
@@ -203,7 +205,7 @@ export class AntigravityCliAdapter implements HarnessAdapter {
   }
 
   async listModels(options: HarnessListModelsOptions): Promise<HarnessListModelsResult> {
-    const result = await runProcess(resolve(options.entryPath), MODEL_ARGS, {
+    const result = await runProcess(resolve(options.entryPath), [...MODEL_ARGS], {
       env: agyEnv(options.environment), timeoutMs: options.timeoutMs ?? 5_000, maxOutputBytes: 256 * 1024,
     });
     if (result.code !== 0 || result.timedOut || result.stdoutTruncated) return { models: [], source: "cli" };
@@ -215,7 +217,7 @@ export class AntigravityCliAdapter implements HarnessAdapter {
       options.environment?.dataDir, options.environment?.tempDir])) {
       if (dir) await ensureDir(dir);
     }
-    const args = [...ACP_ARGS, ...agyProfileArgs(options.environment)];
+    const args = [...ACP_ARGS];
     const env = agyEnv(options.environment);
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }

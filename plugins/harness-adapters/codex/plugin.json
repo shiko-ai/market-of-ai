@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "protocolMajor": 1,
   "id": "vortex.adapter.codex",
-  "name": "Codex (Desktop / CLI) Adapter",
+  "name": "Codex CLI Adapter",
   "version": "0.2.29",
   "description": "Harness adapter plugin for OpenAI Codex CLI via `codex app-server`.",
   "kind": "harness-adapter",
@@ -57,38 +57,12 @@
     },
     "targetId": "codex-cli",
     "displayName": "Codex (Desktop / CLI)",
+    "cliVersionRange": ">=0.171.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
-      "detect": true,
-      "launch": true,
-      "resume": true,
-      "interrupt": true,
-      "history": true,
-      "archiveSession": true,
-      "mcp": true,
-      "skills": true,
-      "modelOverride": true,
-      "isolatedProfile": true,
-      "assessmentWorkspace": true,
-      "identityLogin": true,
-      "subscriptionOAuth": true,
-      "steer": true,
-      "openDesktop": true,
-      "recoveryActions": [
-        "reload-mcp",
-        "reopen-desktop"
-      ],
-      "supportedModelProtocols": [
-        "openai-responses"
-      ],
-      "openDesktopPlatforms": [
-        "darwin"
-      ],
-      "appBundleEntries": [
-        "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-        "Contents/Resources/codex"
-      ],
+      "releaseTier": "ga",
+      "quotaMode": "offline",
       "nativeCommands": [
         {
           "name": "compact",
@@ -103,7 +77,37 @@
           "dispatch": "rpc",
           "source": "builtin"
         }
-      ]
+      ],
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "archiveSession": true,
+      "mcp": true,
+      "skills": true,
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": true,
+      "steer": true,
+      "openDesktop": true,
+      "openDesktopPlatforms": [
+        "darwin"
+      ],
+      "appBundleEntries": [
+        "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        "Contents/Resources/codex"
+      ],
+      "recoveryActions": [
+        "reload-mcp",
+        "reopen-desktop"
+      ],
+      "supportedModelProtocols": [
+        "openai-responses"
+      ],
+      "assessmentWorkspace": true,
+      "workspaceSandboxLaunch": true
     },
     "subscriptionProfile": {
       "issuer": "https://auth.openai.com",
@@ -126,8 +130,6 @@
       "dynamicClientId": "dynamic_agent_client",
       "clientName": "Shiko",
       "supportsQuota": false
-    },
-    "cliVersionRange": ">=0.171.0",
-    "loginSharing": "link"
+    }
   }
 }

@@ -28,7 +28,8 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.session.fileSize",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -47,9 +48,11 @@
     },
     "targetId": "qwen-code-cli",
     "displayName": "Qwen Code",
+    "cliVersionRange": ">=0.29.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -73,9 +76,8 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
-    },
-    "cliVersionRange": ">=0.29.0",
-    "loginSharing": "link"
+      ],
+      "workspaceSandboxLaunch": true
+    }
   }
 }

@@ -27,7 +27,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -46,8 +47,11 @@
     },
     "targetId": "grok-cli",
     "displayName": "Grok Build (CLI)",
+    "cliVersionRange": ">=0.1.0",
     "kind": "cli",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -74,8 +78,6 @@
         "openai-responses",
         "anthropic-messages"
       ]
-    },
-    "cliVersionRange": ">=0.1.0",
-    "loginSharing": "relogin"
+    }
   }
 }

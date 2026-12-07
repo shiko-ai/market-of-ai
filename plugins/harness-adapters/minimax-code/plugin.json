@@ -27,7 +27,8 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -46,15 +47,18 @@
     },
     "targetId": "minimax-code-cli",
     "displayName": "MiniMax Code",
+    "cliVersionRange": ">=0.1.0",
     "kind": "cli",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "ga",
       "detect": true,
       "launch": true,
       "resume": true,
       "interrupt": true,
       "history": true,
       "mcp": true,
-      "skills": false,
+      "skills": true,
       "modelOverride": true,
       "isolatedProfile": true,
       "identityLogin": false,
@@ -65,8 +69,6 @@
         "openai-responses",
         "anthropic-messages"
       ]
-    },
-    "cliVersionRange": ">=0.1.0",
-    "loginSharing": "relogin"
+    }
   }
 }

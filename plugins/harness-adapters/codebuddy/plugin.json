@@ -26,7 +26,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.nativeAssets.discover",
+        "adapter.usage.read"
       ]
     }
   ],
@@ -45,9 +47,11 @@
     },
     "targetId": "codebuddy-cli",
     "displayName": "CodeBuddy Code",
+    "cliVersionRange": ">=2.188.0",
     "kind": "cli",
+    "loginSharing": "link",
     "capabilities": {
-      "workspaceSandboxLaunch": true,
+      "releaseTier": "beta",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -68,10 +72,9 @@
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
+      "externalKeyConfig": "codebuddy-models-json",
       "supportedModelProtocols": [],
-      "externalKeyConfig": "codebuddy-models-json"
-    },
-    "cliVersionRange": ">=2.188.0",
-    "loginSharing": "link"
+      "workspaceSandboxLaunch": true
+    }
   }
 }

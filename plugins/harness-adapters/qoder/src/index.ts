@@ -25,7 +25,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
@@ -40,6 +40,7 @@ const CONFIG_DIR_ENV = "QODER_CONFIG_DIR";
 const AUTH_ENV = "QODER_PERSONAL_ACCESS_TOKEN";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "beta",
   detect: true,
   launch: true,
   resume: true,
@@ -83,6 +84,13 @@ export class QoderAdapter implements HarnessAdapter {
   configureGateway(options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> {
     return configureQoderGateway("global", options, qoderEnv()[CONFIG_DIR_ENV], this.gatewayDriver);
   }
+  discoverNativeAssets() {
+    const nativeDir = qoderEnv()[CONFIG_DIR_ENV];
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json"), join(nativeDir, "settings.json")],
+    });
+  }
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = QODER_TARGET_ID;
   readonly displayName = DISPLAY_NAME;
@@ -118,8 +126,17 @@ export class QoderAdapter implements HarnessAdapter {
       return { ...base, version: null, available: false,
         reason: result.timedOut ? "VERSION_PROBE_TIMEOUT" : "VERSION_NOT_RECOGNIZED" };
     }
-    return { ...base, version, available: isSupportedQoderVersion(version),
-      ...(!isSupportedQoderVersion(version) ? { reason: "Supported CLI versions: " + this.cliVersionRange } : {}) };
+    const configDir = qoderEnv()[CONFIG_DIR_ENV];
+    if (!isSupportedQoderVersion(version)) {
+      return { ...base, configDir, version, available: false, reason: "Supported CLI versions: " + this.cliVersionRange };
+    }
+    const help = await runProcess(target, ["--help"], { timeoutMs: 4_000 });
+    const helpText = `${help.stdout}\n${help.stderr}`;
+    if (help.timedOut) return { ...base, configDir, version, available: false, reason: "HELP_PROBE_TIMEOUT" };
+    if (help.code !== 0 || /\bqoderclicn\b|\bQoder CLI CN\b/i.test(helpText) || !/\bqoder(?:cli)?\b/i.test(helpText)) {
+      return { ...base, configDir, version, available: false, reason: "Executable is not a supported global Qoder CLI." };
+    }
+    return { ...base, configDir, version, available: true };
   }
 
   async listModels({ entryPath, environment, timeoutMs = 5_000 }: HarnessListModelsOptions): Promise<HarnessListModelsResult> {

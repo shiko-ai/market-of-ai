@@ -27,7 +27,8 @@
         "adapter.session.history",
         "adapter.session.close",
         "adapter.history.read",
-        "adapter.history.list"
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
       ]
     }
   ],
@@ -46,8 +47,19 @@
     },
     "targetId": "antigravity-cli",
     "displayName": "Antigravity CLI",
+    "cliVersionRange": ">=1.5.0",
     "kind": "cli",
+    "loginSharing": "relogin",
     "capabilities": {
+      "releaseTier": "beta",
+      "quotaMode": "manual-online",
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
       "detect": true,
       "launch": true,
       "resume": true,
@@ -60,16 +72,7 @@
       "identityLogin": false,
       "subscriptionOAuth": false,
       "steer": false,
-      "reasoningEfforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
       "supportedModelProtocols": []
-    },
-    "cliVersionRange": ">=1.5.0",
-    "loginSharing": "relogin"
+    }
   }
 }

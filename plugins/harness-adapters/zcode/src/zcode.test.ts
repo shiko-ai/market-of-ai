@@ -112,10 +112,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   t.after(() => gateway.close());
   const gatewayConfig = join(storage, "cli", "config.json");
   const config = JSON.parse(await readFile(gatewayConfig, "utf8"));
+  assert.equal((await lstat(gatewayConfig)).mode & 0o777, 0o600);
   assert.equal(config.provider["shiko-gateway"].options.apiKey, "lease-key");
   assert.equal(config.provider.personal, undefined);
   await gateway.close();
   assert.deepEqual(JSON.parse(await readFile(gatewayConfig, "utf8")), {});
+  assert.equal((await lstat(gatewayConfig)).mode & 0o777, 0o600);
   assert.equal(await readFile(desktopConfig, "utf8"), nativeConfig);
 });
 

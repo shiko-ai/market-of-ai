@@ -23,7 +23,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, discoverStandardNativeAssets, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
@@ -47,6 +47,7 @@ export { ZCODE_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.16.0";
 
 const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  releaseTier: "ga",
   detect: true,
   launch: true,
   resume: true,
@@ -112,6 +113,14 @@ export class ZcodeAdapter implements HarnessAdapter {
   resolveLocation = zcodeLocation;
   shareLogin = shareZcodeLogin;
   loginStatus = zcodeLoginStatus;
+
+  discoverNativeAssets() {
+    const nativeDir = join(homedir(), ".zcode");
+    return discoverStandardNativeAssets({
+      skillDirs: [join(nativeDir, "skills"), join(homedir(), ".agents", "skills")],
+      mcpFiles: [join(nativeDir, "mcp.json"), join(nativeDir, "cli", "mcp.json"), join(nativeDir, "v2", "mcp.json")],
+    });
+  }
 
   async discover(): Promise<HarnessInstallation[]> {
     const candidates = [

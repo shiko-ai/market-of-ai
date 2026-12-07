@@ -29,7 +29,7 @@ test("agy usage refresh runs only on explicit request and projects independent s
   await writeFile(executable, [
     "#!" + process.execPath,
     'import * as fs from "node:fs";',
-    'fs.writeFileSync(' + JSON.stringify(stamp) + ', JSON.stringify(process.argv.slice(2)));',
+    'fs.writeFileSync(' + JSON.stringify(stamp) + ', JSON.stringify({ args: process.argv.slice(2), home: process.env.HOME }));',
     'console.log(' + JSON.stringify(JSON.stringify({ groups })) + ');',
   ].join("\n"), { mode: 0o700 });
   const adapter = createAntigravityCliAdapter();
@@ -39,7 +39,7 @@ test("agy usage refresh runs only on explicit request and projects independent s
   const active = { ...passive, manual: true };
   const quota = await adapter.readQuotaOffline(active);
   assert.deepEqual(quota?.windows?.map(window => [window.key, window.usedPercent]), [["gemini-5h", 25], ["3p-weekly", 87.5]]);
-  assert.deepEqual(JSON.parse(await readFile(stamp, "utf8")), ["--gemini-dir", root, "--app-data-dir", join(root, "antigravity-cli"), "usage", "--json"]);
+  assert.deepEqual(JSON.parse(await readFile(stamp, "utf8")), { args: ["usage", "--json"], home: root });
 });
 
 function fakeScript(argvFile: string, stateFile: string,
