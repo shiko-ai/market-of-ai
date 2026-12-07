@@ -235,6 +235,46 @@
       ],
       "version": "1.0.0",
       "fingerprint": "6f44a5e03118ab8d13eb7620f888286ad0d88f0f2ea6cdaa0a7792a393f3345b"
+    },
+    {
+      "id": "hands-on-lead-squad",
+      "path": "group-templates/hands-on-lead-squad.json",
+      "name": "全能负责人精干小队",
+      "description": "适合小规模、目标明确、以结果为导向的项目。负责人同时承担任务分工、进度推进与核心业务/技术把关，沟通链路最短。",
+      "categories": [
+        "协作管理",
+        "研发",
+        "架构",
+        "审校"
+      ],
+      "tags": [
+        "全能负责人",
+        "精干小队",
+        "结果导向",
+        "快速交付"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "6f59695f4f724ca7636fcfbfcbca535c5f4434d60e7c14259fcbf5575c44f447"
+    },
+    {
+      "id": "dispatch-lead-delivery-team",
+      "path": "group-templates/dispatch-lead-delivery-team.json",
+      "name": "纯调度分权协作组",
+      "description": "适合规模较大、多线并行的项目。将调度权与业务/技术主理权拆给两人：调度负责人专注排期与清障，不参与业务细节；技术主理专注方案与把关。",
+      "categories": [
+        "协作管理",
+        "研发",
+        "架构",
+        "审校"
+      ],
+      "tags": [
+        "纯调度负责人",
+        "职责分权",
+        "多线协作",
+        "前后端分工"
+      ],
+      "version": "1.0.0",
+      "fingerprint": "d83092f720766f89727a37a66ec6c9bcfd8e10cdf1fb9b383377a1e1cd02fa8f"
     }
   ],
   "identityTemplates": [
