@@ -347,16 +347,16 @@ test("native group and secretary payloads validate directly on host without ID r
 
 test("adopter supports full-manifest retry after interruption, rejects conflicting concurrent group saves, and preserves subscriptionTarget", { timeout: 15_000 }, async t => {
   const f = await desktop(t);
-  // 1. Interrupted manifest retry: Sol + MCPs succeed, generic-openai fails missing upstreamUrl; re-running full manifest succeeds.
+  // 1. Interrupted manifest retry: architect-lead + MCPs succeed, generic-openai fails missing upstreamUrl; re-running full manifest succeeds.
   const workspace = join(f.root, "retry-workspace");
   await mkdir(workspace);
-  await f.adopter.identity("identity-templates/sol");
+  await f.adopter.identity("identity-templates/architect-lead");
   await f.adopter.mcp("mcps/filesystem-readonly", { workspace });
   await f.adopter.mcp("mcps/timezone-clock");
   await assert.rejects(f.adopter.modelPreset("provider-presets/generic-openai"), /upstreamUrl/);
   const retry = createAdopter(f.invoke);
-  const reusedSol = await retry.identity("identity-templates/sol");
-  assert.equal(reusedSol.document.harness, "m1-codex-cli");
+  const reusedLead = await retry.identity("identity-templates/architect-lead");
+  assert.equal(reusedLead.document.harness, "m1-codex-cli");
   assert.equal((await retry.mcp("mcps/filesystem-readonly", { workspace })).id, "filesystem-readonly");
   assert.equal((await retry.mcp("mcps/timezone-clock")).id, "timezone-clock");
   await retry.modelPreset("provider-presets/generic-openai", { local: "cli-generic-openai", upstreamUrl: "http://127.0.0.1:8000/v1" });
@@ -375,9 +375,9 @@ test("adopter supports full-manifest retry after interruption, rejects conflicti
   }), { code: "CONFLICT" });
   // Divergent existing identity must still fail instead of silently overwriting.
   await f.invoke(plugins.identities, "identities.save", {
-    id: "sol", document: { ...reusedSol.document, name: "User Customized Sol" },
+    id: "architect-lead", document: { ...reusedLead.document, name: "User Customized Lead" },
   });
-  await assert.rejects(retry.identity("identity-templates/sol"), { code: "ALREADY_EXISTS" });
+  await assert.rejects(retry.identity("identity-templates/architect-lead"), { code: "ALREADY_EXISTS" });
 
   // 2. Old host (< 0.3.3) without atomic create-only templates.save is rejected before touching templates.
   await f.adopter.identity("identity-templates/chief-secretary", { local: "chief-a" });
@@ -504,20 +504,20 @@ test("verify-catalog checks the requested Git tree, revision and source SHA in a
   assert.notEqual(badHead.status, 0);
   assert.match(badHead.stderr, /CATALOG_HEAD_SHA_MISMATCH/);
 
-  // Case C: Bump astra to 1.0.1 without rebuilding manifest.json.
+  // Case C: Bump architect-lead to 1.0.1 without rebuilding manifest.json.
   git(["reset", "--hard", "HEAD~1"]);
-  const astraManifest = join(clone, "identity-templates", "astra", "manifest.json");
-  const astraDoc = JSON.parse(await readFile(astraManifest, "utf8"));
-  astraDoc.version = "1.0.1";
-  await writeFile(astraManifest, JSON.stringify(astraDoc, null, 2) + "\n");
-  git(["add", "identity-templates/astra/manifest.json"]);
-  git(["commit", "-m", "Bump astra without rebuilding manifest"]);
+  const leadManifest = join(clone, "identity-templates", "architect-lead", "manifest.json");
+  const leadDoc = JSON.parse(await readFile(leadManifest, "utf8"));
+  leadDoc.version = "1.0.1";
+  await writeFile(leadManifest, JSON.stringify(leadDoc, null, 2) + "\n");
+  git(["add", "identity-templates/architect-lead/manifest.json"]);
+  git(["commit", "-m", "Bump architect-lead without rebuilding manifest"]);
   const outdated = spawnSync(process.execPath, [verifyScript, "--repo", clone, "HEAD"], { encoding: "utf8" });
   assert.notEqual(outdated.status, 0);
   assert.match(outdated.stderr, new RegExp(`CATALOG_REVISION_MISMATCH: expected catalog_revision ${baseRev + 1} from Git history, got ${baseRev}`));
 
   git(["reset", "--hard", indexCommit]);
-  const readme = "identity-templates/astra/readme.md";
+  const readme = "identity-templates/architect-lead/readme.md";
   await writeFile(join(clone, readme), "\nUnversioned change\n", { flag: "a" });
   git(["add", readme]);
   git(["commit", "-m", "Edit published package without a version bump"]);
