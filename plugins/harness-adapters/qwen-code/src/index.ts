@@ -373,6 +373,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       model: resolveTargetModel(options),
       reasoningEffort: options.reasoningEffort,
       mode,
+      requireMode: Boolean(permissionMode && permissionMode !== "inherit"),
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredQwenMcpPermission(params, configuredMcpServers),
       locateFile: nativeId => findQwenTranscriptFile({ ...options.environment, env: plan.env }, plan.cwd, nativeId),

@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  failedPrecondition,
   type HarnessAdapter,
   type HarnessCapabilities,
   type HarnessConfigureGatewayOptions,
@@ -256,7 +257,11 @@ export class CodebuddyAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const { permissionMode } = options;
     if (options.modelEndpoint) {
+      if (permissionMode && permissionMode !== "inherit") {
+        throw failedPrecondition("CodeBuddy gateway sessions do not support explicit identity permission modes.");
+      }
       const env = codebuddyEnv(options.environment);
       const baseDir = env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir();
       const profileDir = resolve(baseDir).endsWith("shiko-profile") ? resolve(baseDir) : join(resolve(baseDir), "shiko-profile");
@@ -272,7 +277,6 @@ export class CodebuddyAdapter implements HarnessAdapter {
     }
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = new Set((options.mcpServers ?? []).map((s) => s.name).filter(Boolean));
-    const { permissionMode } = options;
     const mode = permissionMode && permissionMode !== "inherit"
       ? { "read-only": "plan", edits: "acceptEdits", "full-access": "bypassPermissions" }[permissionMode]
       : await readEffectiveCodebuddyMode(plan);
@@ -295,6 +299,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
       model: resolveTargetModel(options),
       reasoningEffort: mapEffort(options.reasoningEffort),
       mode,
+      requireMode: Boolean(permissionMode && permissionMode !== "inherit"),
       usingGateway: false,
       approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configuredMcpServers),
     });

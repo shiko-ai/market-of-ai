@@ -115,6 +115,11 @@ test("CodeBuddy probes, launches and resumes with projected permissions over ACP
   const cwd = await temporary(t), entryPath = await fakeCli(cwd), adapter = createCodebuddyAdapter(), extra = join(cwd, "extra");
   await mkdir(extra);
   const base = { entryPath, cwd }, model = "example-org/shiko-test-model";
+  await assert.rejects(adapter.openSession({ ...base, action: "new", permissionMode: "read-only",
+    modelEndpoint: { protocol: "openai-chat", baseUrl: "http://127.0.0.1:1", apiKey: "fixture" } }),
+    { code: "FAILED_PRECONDITION", message: /gateway sessions/ });
+  await assert.rejects(adapter.openSession({ ...base, action: "new", permissionMode: "read-only" }),
+    { code: "FAILED_PRECONDITION", message: /does not advertise/ });
   const { args } = await adapter.prepareLaunch({ ...base, action: "new", model, reasoningEffort: "high", systemPrompt: "identity", extraDirs: [extra] });
   assert.ok(args.includes("--acp"));
   for (const [flag, value] of [["--model", model], ["--effort", "high"], ["--append-system-prompt", "identity"], ["--add-dir", extra]])

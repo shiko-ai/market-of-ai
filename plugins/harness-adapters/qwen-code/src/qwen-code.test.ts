@@ -187,6 +187,8 @@ test("Qwen discovers a long first record and resolves current, custom and prior 
 
 test("Qwen projects gateway flags, authorizes MCP once, and replays with the effective resume mode", async (t) => {
   const cwd = await temporary(t), entryPath = await fakeCli(cwd), adapter = createQwenCodeAdapter(), base = { entryPath, cwd };
+  await assert.rejects(adapter.openSession({ ...base, action: "new", permissionMode: "read-only" }),
+    { code: "FAILED_PRECONDITION", message: /does not advertise/ });
   const model = "example-org/shiko-test-model", extra = join(cwd, "extra"), baseUrl = "http://127.0.0.1:4000/g/fixture/v1", apiKey = "fixture";
   await mkdir(extra);
   const { args, env } = await adapter.prepareLaunch({ ...base, action: "new", model, systemPrompt: "identity", extraDirs: [extra],
