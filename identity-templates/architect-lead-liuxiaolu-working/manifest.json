@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/architect-lead-liuxiaolu-working",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "架构负责人",
+  "version": "1.0.0",
+  "owner_github": "liuxiaolu-working",
+  "owner_github_id": "361861140",
+  "summary": "确定最小可交付范围、模块契约和验证标准。",
+  "categories": [
+    "研发",
+    "架构"
+  ],
+  "tags": [
+    "技术方案",
+    "契约"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}
