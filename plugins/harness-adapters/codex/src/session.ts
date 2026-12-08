@@ -39,6 +39,7 @@ import {
   type AppServerConn,
 } from "./app-server.js";
 import { queueCodexMessage, readQueuedTurn } from "./desktop-queue.js";
+import { hasOuterWriteBoundary } from "./launch.js";
 import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
 import { parseCodexRateLimits, readCodexOfflineQuota } from "./quota.js";
 
@@ -147,6 +148,7 @@ export class CodexAppServerSession implements HarnessSession {
   private readonly onCloseCleanup?: () => Promise<void>;
   private readonly pollIntervalMs: number;
   private readonly isGateway: boolean;
+  private readonly explicitPermissionMode: boolean;
 
   private acquiringConn: Promise<AppServerConn> | null = null;
   private pendingAcquiringInterrupt = false;
@@ -182,6 +184,7 @@ export class CodexAppServerSession implements HarnessSession {
     onCloseCleanup?: () => Promise<void>;
     pollIntervalMs?: number;
     isGateway?: boolean;
+    explicitPermissionMode: boolean;
   }) {
     this.id = `codex-${randomUUID()}`;
     this.conn = params.conn;
@@ -199,6 +202,7 @@ export class CodexAppServerSession implements HarnessSession {
     this.onCloseCleanup = params.onCloseCleanup;
     this.pollIntervalMs = params.pollIntervalMs ?? 500;
     this.isGateway = params.isGateway ?? false;
+    this.explicitPermissionMode = params.explicitPermissionMode;
     if (this.conn) this.attachConn(this.conn);
   }
 
@@ -340,15 +344,17 @@ export class CodexAppServerSession implements HarnessSession {
     });
     let externalWriter = false;
     try {
-      const permissionOverrides = this.threadSettings.approvalPolicy === "never" ? {} : await readCodexPermissionOverrides(
+      const { config, ...permissionOverrides } = this.threadSettings.approvalPolicy === "never" ? {} : await readCodexPermissionOverrides(
         peer,
         this.launch.cwd,
         asRecord(this.threadSettings.config) ?? undefined,
         this.timeoutMs,
       );
+      if (hasOuterWriteBoundary(this.launch.env)) delete permissionOverrides.sandbox;
       const resumed = asRecord(await resumeCodexThread(peer, {
-        ...this.threadSettings,
         ...permissionOverrides,
+        ...this.threadSettings,
+        ...(config !== undefined && { config }),
         threadId: this.nativeSessionId,
       }));
       const resumedModel = asString(resumed?.model) ?? asString(asRecord(resumed?.thread)?.model);
@@ -362,7 +368,7 @@ export class CodexAppServerSession implements HarnessSession {
         await stopOwned(child).catch(() => {});
         throw error;
       }
-      if (this.isGateway || this.threadSettings.approvalPolicy === "never") {
+      if (this.isGateway || this.explicitPermissionMode || this.threadSettings.approvalPolicy === "never") {
         peer.close();
         await stopOwned(child).catch(() => {});
         throw failedPrecondition(

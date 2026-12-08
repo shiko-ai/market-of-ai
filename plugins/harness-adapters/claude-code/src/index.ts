@@ -51,6 +51,7 @@ const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabiliti
   skillInjection: "native-directory",
   toolFreeSessions: true,
   modelOverride: true,
+  permissionModes: ["read-only", "edits", "full-access"],
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: true,
@@ -167,7 +168,10 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       args.push("--tools", "", "--strict-mcp-config", "--disallowedTools", "mcp__*",
         "--safe-mode", "--disable-slash-commands", "--no-chrome");
     } else {
-      const permissionMode = await resolveClaudePermissionModeFlag(configDir, options.cwd);
+      const requestedMode = options.assessmentWorkspace ? undefined : options.permissionMode;
+      const permissionMode = requestedMode && requestedMode !== "inherit"
+        ? { "read-only": "plan", edits: "acceptEdits", "full-access": "bypassPermissions" }[requestedMode]
+        : await resolveClaudePermissionModeFlag(configDir, options.cwd);
       if (permissionMode) args.push("--permission-mode", permissionMode);
       if (options.mcpServers?.length === 0) args.push("--strict-mcp-config");
     }

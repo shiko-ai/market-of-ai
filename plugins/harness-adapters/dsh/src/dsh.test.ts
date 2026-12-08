@@ -79,6 +79,11 @@ test("dsh shares isolated login and managed patches while keeping local links an
   t.after(() => { if (previous === undefined) delete process.env.DSH_PERMISSION_MODE; else process.env.DSH_PERMISSION_MODE = previous; });
   const plan = await adapter.prepareLaunch({ entryPath, cwd, action: "resume", nativeSessionId: "s1", environment });
   assert.equal(plan.env.DSH_PERMISSION_MODE, "danger-full-access");
+  delete process.env.DSH_PERMISSION_MODE;
+  for (const permissionMode of ["inherit", "read-only", "edits", "full-access"] as const) {
+    const launch = await adapter.prepareLaunch({ entryPath, cwd, action: "resume", nativeSessionId: "s1", environment, permissionMode });
+    assert.equal(launch.env.DSH_PERMISSION_MODE, permissionMode === "full-access" ? "danger-full-access" : undefined);
+  }
   const dotfile = join(cwd, "dotfile.yml"), custom = join(cwd, "custom.yml");
   for (const path of [dotfile, custom]) await writeFile(path, "- id: fixture\n");
   await rm(source[0]);

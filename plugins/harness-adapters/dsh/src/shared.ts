@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
+import type { HarnessEnvironmentSpec, IdentityPermissionMode } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
 
 export const DSH_TARGET_ID = "dsh-cli" as const;
@@ -32,9 +32,10 @@ export function nativeDshHome(): string {
   return fromEnv ? fromEnv : join(homedir(), ".dsh");
 }
 
-export function dshEnv(environment?: HarnessEnvironmentSpec): Record<string, string> {
+export function dshEnv(environment?: HarnessEnvironmentSpec, requestedMode?: IdentityPermissionMode): Record<string, string> {
   const dshHome = environment?.env?.DSH_HOME ?? environment?.dataDir ?? environment?.configDir;
-  const permissionMode = environment?.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE?.trim();
+  const permissionMode = requestedMode === "full-access" ? "danger-full-access"
+    : environment?.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE?.trim();
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),

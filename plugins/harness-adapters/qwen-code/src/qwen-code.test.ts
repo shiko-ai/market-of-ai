@@ -226,4 +226,9 @@ test("Qwen projects gateway flags, authorizes MCP once, and replays with the eff
     await resumed.close();
     assert.equal(await resumed.fileSize?.(), null);
   }
+  for (const [permissionMode, nativeMode] of [["read-only", "plan"], ["edits", "auto"], ["full-access", "yolo"]] as const) {
+    const resumed = await adapter.openSession({ ...base, environment, action: "resume", nativeSessionId: "saved", permissionMode });
+    try { assert.deepEqual(JSON.parse((await resumed.send("hi")).text ?? ""), [nativeMode]); }
+    finally { await resumed.close(); }
+  }
 });

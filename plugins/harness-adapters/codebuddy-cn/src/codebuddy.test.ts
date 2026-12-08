@@ -39,7 +39,7 @@ async function fakeCli(root: string) {
 import { serveAcp, configOption } from ${JSON.stringify(new URL("../../test/acp.mjs", import.meta.url).href)};
 const { on, replay, prompt } = await serveAcp(${JSON.stringify(import.meta.resolve("@vortex-of-ai/ai-tide-core"))}, { version: ${JSON.stringify(version)}, help: ${JSON.stringify(help)} });
 if (!process.argv.includes("--acp")) process.exit(2);
-const mode = (value) => configOption("mode", value, ["default", "plan", "acceptEdits"], "mode");
+const mode = (value) => configOption("mode", value, ["default", "plan", "acceptEdits", "bypassPermissions"], "mode");
 const calls = [], reply = "pong from codebuddy", model = "glm-5.0";
 on("new", () => ({ sessionId: "fresh", ...configOption("model", model, [model]) }));
 on("load", ({ sessionId }) => { replay(sessionId, reply); return mode("default"); });
@@ -165,5 +165,12 @@ test("CodeBuddy probes, launches and resumes with projected permissions over ACP
     t.after(() => session.close());
     assert.deepEqual(JSON.parse((await session.send("hi")).text ?? ""), expected);
     await session.close();
+  }
+  for (const [permissionMode, value] of [
+    ["read-only", "plan"], ["edits", "acceptEdits"], ["full-access", "bypassPermissions"],
+  ] as const) {
+    const session = await adapter.openSession({ entryPath, cwd, action: "resume", nativeSessionId, environment: { configDir: harnessDir }, permissionMode });
+    try { assert.deepEqual(JSON.parse((await session.send("hi")).text ?? ""), [{ sessionId: nativeSessionId, configId: "mode", value }]); }
+    finally { await session.close(); }
   }
 });

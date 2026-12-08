@@ -53,7 +53,7 @@ import {
   runProcess,
   stopOwned,
 } from "@vortex-of-ai/ai-tide-core";
-import { buildCodexEnv, buildCodexMcp, codexMcpOverride, mountAssessmentSkills, syncCodexSkills } from "./launch.js";
+import { buildCodexEnv, buildCodexMcp, codexMcpOverride, hasOuterWriteBoundary, mountAssessmentSkills, syncCodexSkills } from "./launch.js";
 import { asRecord, asString, isActiveWriterError, spawnCodexAppServer, type AppServerConn } from "./app-server.js";
 import { CodexAppServerSession } from "./session.js";
 import { readUsage } from "./usage.js";
@@ -79,6 +79,7 @@ const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   skills: true,
   skillInjection: "native-directory",
   modelOverride: true,
+  permissionModes: ["read-only", "edits", "full-access"],
   isolatedProfile: true,
   identityLogin: true,
   subscriptionOAuth: true,
@@ -304,9 +305,8 @@ export class CodexAdapter implements HarnessAdapter {
 
   async prepareLaunch(options: HarnessSessionOptions, mcp = buildCodexMcp(options.mcpServers)): Promise<HarnessLaunchPlan> {
     const args = ["app-server"];
-    const env = options.environment?.env;
     // Codex cannot apply its own Seatbelt inside the workspace Seatbelt launcher.
-    if (env?.SHIKO_SANDBOX_EXEC && env.SHIKO_SANDBOX_WRITE_BOUNDARY === "1" && !options.assessmentWorkspace && !options.omitTools)
+    if (hasOuterWriteBoundary(options.environment?.env) && !options.assessmentWorkspace && !options.omitTools)
       args.push("-c", 'sandbox_mode="danger-full-access"');
     if (options.assessmentWorkspace || options.omitTools) {
       const skillPaths = (options.skills ?? []).map(skill => JSON.stringify(resolve(skill.dirPath)) + '="read"');
@@ -423,7 +423,13 @@ export class CodexAdapter implements HarnessAdapter {
       (options.mcpServers ?? []).map((server) => server.name.trim()).filter(Boolean),
     );
     const threadSettings: Record<string, unknown> = { cwd: launch.cwd };
-    if (options.assessmentWorkspace || options.omitTools) threadSettings.approvalPolicy = "never";
+    const restricted = options.assessmentWorkspace || options.omitTools;
+    const permissionMode = restricted ? undefined : options.permissionMode;
+    const explicitPermissionMode = Boolean(permissionMode && permissionMode !== "inherit");
+    if (restricted || permissionMode === "read-only" || permissionMode === "full-access") threadSettings.approvalPolicy = "never";
+    if (permissionMode && permissionMode !== "inherit" && !hasOuterWriteBoundary(launch.env)) {
+      threadSettings.sandbox = { "read-only": "read-only", edits: "workspace-write", "full-access": "danger-full-access" }[permissionMode];
+    }
     if (options.model) threadSettings.model = options.model;
     if (options.systemPrompt) threadSettings.developerInstructions = options.systemPrompt;
     if (mcp || options.modelEndpoint) {
@@ -535,6 +541,7 @@ export class CodexAdapter implements HarnessAdapter {
           : undefined,
         pollIntervalMs: this.pollIntervalMs,
         isGateway: Boolean(options.modelEndpoint),
+        explicitPermissionMode,
       });
     } catch (error) {
       peer.close();

@@ -172,7 +172,7 @@ export async function prepareDshLaunch(
     if (dir) await ensureDir(dir);
   }
 
-  const env = dshEnv(environment);
+  const env = dshEnv(environment, options.permissionMode);
   const patches = buildDshPatchEntries(options, env);
   const mcpServers = await buildDshMcpServers(options, env);
   const args = ["--profile", "acp"];
