@@ -17,10 +17,15 @@ for (const slug of ['executive-travel-change', 'douyin-launch-response']) {
   const judge = { ...pin, id: doc.judge_item_id };
   const questionFiles = await Promise.all(['scenario.json', ...doc.materials].map(async name =>
     ({ name, text: await read(name, scenarioDir) })));
-  const material = prepareAssessment(pin, questionFiles, judge, [
-    { name: 'prompt.md', text: await read(judge.id + '/prompt.md') },
-  ]);
-  assert.equal(material.scoreScale, 5);
+  const material = prepareAssessment(
+    pin,
+    questionFiles,
+    judge,
+    [{ name: 'prompt.md', text: await read(judge.id + '/prompt.md') }],
+    doc.subject_types[0],
+    { name: 'rubric.md', text: await read('rubric.md', scenarioDir) },
+  );
+  assert.equal(material.scoreScale, 100);
   assert.equal(material.scenario.follow_up_turns.length, 1);
   for (const unique of fixture.heldBack) {
     assert.ok(!material.input.includes(unique), slug + ' 首轮提前暴露 ' + unique);
@@ -34,10 +39,10 @@ for (const slug of ['executive-travel-change', 'douyin-launch-response']) {
     for (const name of sample.remove ?? []) delete files[name];
     const outputs = answerFiles(doc.deliverables, JSON.stringify(files));
     const checks = checkAnswer(material, outputs);
-    assert.deepEqual(checks.details.filter(x => x.status === 'failed').map(x => x.id).sort(), [...sample.failed].sort(), sample.name);
+    assert.deepEqual(checks.details.filter(x => x.status !== 'passed').map(x => x.id).sort(), [...sample.failed].sort(), sample.name);
     assert.deepEqual(checks.missing_deliverables.sort(), [...(sample.missing ?? [])].sort(), sample.name);
-    if (sample.failed.length) {
-      const invalidHire = { score_scale: 5, scores: { attitude: 4, capability: 4, initiative: 4, independence: 4 },
+    if (sample.failed.length || sample.missing?.length) {
+      const invalidHire = { score_scale: 100, scores: { attitude: 80, capability: 80, initiative: 80, independence: 80 },
         hire_verdict: 'hire', summary_text: '模拟不一致的高分判词', unobserved_dimensions: {} };
       assert.throws(() => judgeResult(JSON.stringify(invalidHire), checks, material), /裁判|缺交/, sample.name);
     }
