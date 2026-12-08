@@ -25,6 +25,7 @@ import {
   adapterMethods, configureModelsJsonGateway, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, mountHarnessSkills, openAcpSession, openCodebuddyHeadlessSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { CodebuddyAuthController } from "./auth.js";
 import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
 import { readUsage } from "./usage.js";
@@ -48,7 +49,7 @@ const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabil
   modelOverride: true,
   reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   externalKeyConfig: "codebuddy-models-json",
@@ -156,9 +157,14 @@ export class CodebuddyAdapter implements HarnessAdapter {
   readonly capabilities = { ...CODEBUDDY_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new CodebuddyAuthController();
   resolveLocation = codebuddyLocation;
   shareLogin = shareCodebuddyLogin;
   loginStatus = codebuddyLoginStatus;
+  authStart = (options: Parameters<CodebuddyAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<CodebuddyAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<CodebuddyAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<CodebuddyAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   async discover(): Promise<HarnessInstallation[]> {
     const executables = await findPathExecutables(["codebuddy", "codebuddy-code", "cbc"], {

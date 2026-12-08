@@ -1,6 +1,7 @@
 import { lstat, readFile, readlink, realpath, rm, stat, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { splitFrontmatter } from "@vortex-of-ai/ai-scroll-spec";
 import {
   failedPrecondition, invalidArgument,
   type HarnessLocation, type HarnessLocationOptions,
@@ -8,7 +9,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, KeyedSerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
-import { DSH_TARGET_ID, dshEnv, nativeDshHome } from "./shared.js";
+import { asRecord, DSH_TARGET_ID, dshEnv, nativeDshHome } from "./shared.js";
 
 const CREDENTIALS_FILE = ".credentials.yaml";
 
@@ -170,6 +171,34 @@ async function syncDshPatchFile(
   }
 }
 
+export async function hasDshCredentialsFile(path: string): Promise<boolean> {
+  const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  if (!info?.isFile() || info.size === 0) return false;
+  const content = await readFile(path, "utf8").catch(() => "");
+  const trimmed = content.trim();
+  if (!trimmed || trimmed === "{}" || trimmed === "[]") return false;
+  try {
+    const body = trimmed.replace(/^\uFEFF?(?:---[ \t]*\r?\n)?/, "").replace(/\r?\n\.\.\.[ \t]*\s*$/, "");
+    const parsed = asRecord(splitFrontmatter(`---\n${body}\n---\n`, { label: "DSH credentials", maxAliasCount: 100 })?.data);
+    if (!parsed) return false;
+    const records = asRecord(parsed.records);
+    if (records && Object.keys(records).length > 0) return true;
+    const refs = asRecord(parsed.refs);
+    if (refs && Object.keys(refs).length > 0) return true;
+    return Object.entries(parsed).some(([key, value]) => {
+      if (key === "version" || key === "records" || key === "refs") return false;
+      if (typeof value === "string") return value.trim().length > 0;
+      if (value && typeof value === "object") return Object.keys(value as Record<string, unknown>).length > 0;
+      return Boolean(value);
+    });
+  } catch {
+    return false;
+  }
+}
+
 export async function dshLoginStatus({ environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") {
     throw invalidArgument("Expected a login environment.");
@@ -177,10 +206,6 @@ export async function dshLoginStatus({ environment }: HarnessLoginStatusOptions)
   const env = dshEnv(environment);
   if (env.DEEPSEEK_API_KEY?.trim()) return { state: "logged-in" };
   const root = env.DSH_HOME ?? nativeDshHome();
-  const info = await stat(join(root, CREDENTIALS_FILE)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  });
-  if (info?.isFile() && info.size > 0) return { state: "logged-in" };
+  if (await hasDshCredentialsFile(join(root, CREDENTIALS_FILE))) return { state: "logged-in" };
   return { state: "logged-out" };
 }

@@ -17,6 +17,7 @@ import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv } from "./shared.js";
 
 const OAUTH_CREDS_FILE = "oauth_creds.json";
+const SUBSCRIPTION_CREDS_FILE = "subscription_credentials.json";
 const SETTINGS_FILE = "settings.json";
 const DOT_ENV_FILE = ".env";
 const API_KEY_NAMES = [
@@ -229,7 +230,9 @@ function hasOauthCredentials(doc: Record<string, unknown> | null): boolean {
   if (!doc) return false;
   return Boolean(
     asNonEmptyString(doc.access_token) ||
+    asNonEmptyString(doc.accessToken) ||
     asNonEmptyString(doc.refresh_token) ||
+    asNonEmptyString(doc.refreshToken) ||
     asNonEmptyString(doc.token) ||
     asNonEmptyString(doc.id_token) ||
     asNonEmptyString(doc.apiKey),
@@ -256,6 +259,7 @@ function inspectQwenAuth(
   runtimeEnv: Record<string, string> = {},
   hasOauth = false,
   requestedModel?: string,
+  hasSubscription = false,
 ): QwenAuthProjection {
   const settingsEnv = extractStringMap(settingsDoc?.env);
   // Official Qwen v0.29.2 loads `.env` before `settings.env` using set-if-unset, so `.env` overrides `settings.env`.
@@ -309,7 +313,12 @@ function inspectQwenAuth(
   const typeKeys = selectedType ? DEFAULT_PROVIDER_ENV_KEYS[selectedType] ?? [] : API_KEY_NAMES;
   const defaultCredential = Boolean(rootApiKey || authApiKey || typeKeys.some(key => combinedEnv[key]));
   const anyModelReady = protocolRoutes.some(route => route.ready);
-  const canShare = selectedType === "qwen-oauth" ? hasOauth : Boolean(defaultCredential || anyModelReady || (!selectedType && hasOauth));
+  const anyTokenCred = hasOauth || hasSubscription;
+  const canShare = selectedType === "qwen-oauth"
+    ? hasOauth
+    : selectedType === "qwen-subscription"
+      ? hasSubscription
+      : Boolean(defaultCredential || anyModelReady || (!selectedType && anyTokenCred));
   const matches = protocolRoutes.filter(route => route.id === selectedModel);
   // Qwen uses the saved base URL to disambiguate only a selection read from settings.
   const savedRoute = !requestedModel && configuredModel && configuredBaseUrl
@@ -317,12 +326,12 @@ function inspectQwenAuth(
   // With no saved or requested model ID, Qwen ACP opens the first model in its catalog.
   // When an explicit/saved model is not in modelProviders, Qwen falls back to the protocol's default env credential.
   const selectedRoute = savedRoute ?? matches[0] ?? (!selectedModel ? protocolRoutes[0] : undefined);
-  const hasCredentials = selectedType === "qwen-oauth"
+  const hasCredentials = selectedType === "qwen-oauth" || selectedType === "qwen-subscription"
     ? canShare
     : selectedRoute
       ? selectedRoute.ready
       : selectedModel
-        ? Boolean(defaultCredential || (!selectedType && hasOauth))
+        ? Boolean(defaultCredential || (!selectedType && anyTokenCred))
         : canShare;
 
   const projectedEnv: Record<string, string> = {};
@@ -603,15 +612,18 @@ export async function shareQwenLogin({
   if (identityProfileDir === harnessDir) return;
   const sourceDir = identityProfileDir ?? nativeDir;
   const oauthSource = join(sourceDir, OAUTH_CREDS_FILE);
+  const subscriptionSource = join(sourceDir, SUBSCRIPTION_CREDS_FILE);
   const settingsSource = join(sourceDir, SETTINGS_FILE);
   const dotEnvSource = join(sourceDir, DOT_ENV_FILE);
 
   const hasOauth = hasOauthCredentials(await readJsonObject(oauthSource));
+  const subscriptionDoc = await readJsonObject(subscriptionSource);
+  const hasSubscription = hasOauthCredentials(subscriptionDoc);
   const settingsStatus = await readJsonObjectStatus(settingsSource);
   const settingsDoc = settingsStatus.status === "ok" ? settingsStatus.doc : null;
   const preservePermissions = settingsStatus.status === "invalid";
   const dotEnvVars = await readDotEnv(dotEnvSource);
-  const projection = inspectQwenAuth(settingsDoc, dotEnvVars, {}, hasOauth);
+  const projection = inspectQwenAuth(settingsDoc, dotEnvVars, {}, hasOauth, undefined, hasSubscription);
 
   if (!projection.canShare) {
     throw failedPrecondition("Log in or configure Qwen Code (`qwen`) credentials before sharing login.", {
@@ -630,6 +642,15 @@ export async function shareQwenLogin({
     await linkLoginFile(oauthSource, join(harnessDir, OAUTH_CREDS_FILE), { replaceSymlink: true });
   } else if (!hasOauth) {
     await removeIfSymlink(join(harnessDir, OAUTH_CREDS_FILE));
+  }
+
+  // Qwen v0.29.5 opens subscription_credentials.json with O_NOFOLLOW; copy with 0600 instead of symlinking.
+  const targetSubscription = join(harnessDir, SUBSCRIPTION_CREDS_FILE);
+  if (hasSubscription && subscriptionDoc && subscriptionSource !== targetSubscription) {
+    await removeIfSymlink(targetSubscription);
+    await writeJsonAtomic(targetSubscription, subscriptionDoc, { mode: 0o600 });
+  } else if (!hasSubscription) {
+    await removeIfSymlink(targetSubscription);
   }
 
   const targetSettings = join(harnessDir, SETTINGS_FILE);
@@ -673,10 +694,23 @@ export async function qwenLoginStatus({
   const env = qwenEnv(environment);
   const root = env.QWEN_HOME ?? nativeQwenHome();
   const hasOauth = hasOauthCredentials(await readJsonObject(join(root, OAUTH_CREDS_FILE)));
+  const hasSubscription = hasOauthCredentials(await readJsonObject(join(root, SUBSCRIPTION_CREDS_FILE)));
   const settingsDoc = await readJsonObject(join(root, SETTINGS_FILE));
   const dotEnvVars = await readDotEnv(join(root, DOT_ENV_FILE));
-  if (inspectQwenAuth(settingsDoc, dotEnvVars, env, hasOauth, model).hasCredentials) {
+  if (inspectQwenAuth(settingsDoc, dotEnvVars, env, hasOauth, model, hasSubscription).hasCredentials) {
     return { state: "logged-in" };
   }
   return { state: "logged-out" };
+}
+
+export async function stripQwenAuthSettings(rootDir: string): Promise<void> {
+  const settingsPath = join(rootDir, SETTINGS_FILE);
+  const existing = await readJsonObject(settingsPath);
+  if (!existing) return;
+  const next = mergeManagedAuthSettings(existing, {}, {}, true);
+  if (Object.keys(next).length > 0) {
+    await writeJsonAtomic(settingsPath, next, { mode: 0o600 });
+  } else {
+    await rm(settingsPath, { force: true });
+  }
 }

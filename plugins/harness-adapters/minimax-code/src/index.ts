@@ -21,6 +21,8 @@ import {
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
+  type HarnessLoginStatus,
+  type HarnessEnvironmentSpec,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
   type HarnessSession,
@@ -34,6 +36,7 @@ import {
   classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, readAcpHistory, serveHarnessAdapter, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { inspectMiniMaxAuthDir, MiniMaxAuthController } from "./auth.js";
 
 export const MINIMAX_CODE_TARGET_ID = "minimax-code-cli" as const;
 
@@ -58,7 +61,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
@@ -160,12 +163,18 @@ function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?
     (home === homedir() ? nativeDir : join(home, ".minimax")));
   if (gateway && basename(profileDir) !== SHIKO_PROFILE) profileDir = join(profileDir, SHIKO_PROFILE);
   return buildIsolatedEnv(process.env, {
-    ...environment?.env, HOME: home, [PROFILE_ENV]: profileDir,
+    ...environment?.env, HOME: home, [PROFILE_ENV]: profileDir, MAVIS_DATA_DIR: profileDir,
     TMPDIR: environment?.env?.TMPDIR ?? environment?.tempDir,
   });
 }
 
 export class MiniMaxCodeAdapter implements HarnessAdapter {
+  private readonly auth = new MiniMaxAuthController(MINIMAX_CODE_TARGET_ID, nativeProfileDir, (environment) => profileEnv(environment));
+  authStart = (options: Parameters<MiniMaxAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<MiniMaxAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<MiniMaxAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<MiniMaxAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
+
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeProfileDir(), options);
   }
@@ -188,13 +197,30 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
     const nativeDir = nativeProfileDir();
     const base = identityProfileDir ?? harnessDir ?? nativeDir;
     const configDir = isolatedConfig ? join(base, SHIKO_PROFILE) : base;
-    return { nativeDir, environment: { homeDir: homedir(), configDir, env: { HOME: homedir(), [PROFILE_ENV]: configDir } } };
+    const isolated = Boolean(identityProfileDir || harnessDir);
+    const tempDir = isolated ? join(base, "tmp") : undefined;
+    return {
+      nativeDir,
+      environment: {
+        homeDir: homedir(),
+        configDir,
+        ...(isolated ? { dataDir: configDir, tempDir } : {}),
+        env: { HOME: homedir(), [PROFILE_ENV]: configDir, MAVIS_DATA_DIR: configDir, ...(tempDir ? { TMPDIR: tempDir } : {}) },
+      },
+    };
   }
 
   async shareLogin(): Promise<void> {}
 
-  async loginStatus({ environment }: { environment?: { env?: Record<string, string> } }) {
-    return { state: environment?.env?.[AUTH_ENV]?.trim() ? "logged-in" as const : "unknown" as const };
+  async loginStatus({ environment }: { installation?: HarnessInstallation; environment?: HarnessEnvironmentSpec } = {}): Promise<HarnessLoginStatus> {
+    if (environment?.env?.[AUTH_ENV]?.trim()) return { state: "logged-in" };
+    const explicitDir = environment?.env?.[PROFILE_ENV] ?? environment?.configDir ?? environment?.dataDir;
+    if (!explicitDir) return { state: "unknown" };
+    const inspected = await inspectMiniMaxAuthDir(resolve(explicitDir));
+    if (inspected.loggedIn) {
+      return { state: "logged-in", ...(inspected.accountLabel ? { accountLabel: inspected.accountLabel } : {}) };
+    }
+    return { state: "logged-out" };
   }
 
   async discover(): Promise<HarnessInstallation[]> {

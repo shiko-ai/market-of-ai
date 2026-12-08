@@ -141,10 +141,32 @@ async function hasZcodeLogin(storageDir: string, personalProviderConfig?: string
   return hasDesktopProviderKey(join(storageDir, "v2", "config.json"));
 }
 
+async function readZcodeAccountLabel(path: string): Promise<string | undefined> {
+  const info = await optionalStat(path, true);
+  if (!info?.isFile() || info.size === 0) return undefined;
+  try {
+    const obj = asRecord(JSON.parse(await readFile(path, "utf8")));
+    if (!obj) return undefined;
+    for (const [key, value] of Object.entries(obj)) {
+      if (!key.endsWith(":user_info")) continue;
+      const user = asRecord(value);
+      const label = asString(user?.email) ?? asString(user?.username) ?? asString(user?.nickname) ?? asString(user?.name);
+      if (label) return label;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export async function zcodeLoginStatus({ installation, environment }: HarnessLoginStatusOptions): Promise<HarnessLoginStatus> {
   if (!environment || typeof environment !== "object") {
     throw invalidArgument("Expected a login environment.");
   }
   const env = zcodeEnv(installation?.entryPath ?? "zcode", environment);
-  return { state: await hasZcodeLogin(env.ZCODE_STORAGE_DIR, env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE) ? "logged-in" : "logged-out" };
+  if (!(await hasZcodeLogin(env.ZCODE_STORAGE_DIR, env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE))) {
+    return { state: "logged-out" };
+  }
+  const accountLabel = await readZcodeAccountLabel(join(env.ZCODE_STORAGE_DIR, "v2", "credentials.json"));
+  return { state: "logged-in", ...(accountLabel ? { accountLabel } : {}) };
 }

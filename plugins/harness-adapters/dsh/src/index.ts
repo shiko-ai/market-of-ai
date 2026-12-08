@@ -23,6 +23,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { DshAuthController } from "./auth.js";
 import { connectDshAcp } from "./connection.js";
 import { dshSessionId, listDshSessions, readDshHistory } from "./history.js";
 import { prepareDshLaunch } from "./launch.js";
@@ -48,7 +49,7 @@ const DSH_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>
   modelOverride: true,
   reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
@@ -114,9 +115,14 @@ export class DshAdapter implements HarnessAdapter {
   readonly capabilities = { ...DSH_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new DshAuthController();
   resolveLocation = dshLocation;
   shareLogin = shareDshLogin;
   loginStatus = dshLoginStatus;
+  authStart = (options: Parameters<DshAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<DshAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<DshAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<DshAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
   readHistory = readDshHistory;
   listNativeSessions = listDshSessions;
 

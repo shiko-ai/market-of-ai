@@ -20,17 +20,22 @@ import {
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
+  type HarnessLoginStatus,
+  type HarnessEnvironmentSpec,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
+  type HarnessReadQuotaOptions,
   type HarnessSession,
   type HarnessSessionOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
-  discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
+  discoverStandardNativeAssets, gatewayBaseUrl, manualQuotaReader, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { GrokAuthController } from "./auth.js";
+import { parseGrokQuota } from "./quota.js";
 
 export const GROK_TARGET_ID = "grok-cli" as const;
 
@@ -46,6 +51,7 @@ const AUTH_ENV = "XAI_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   releaseTier: "ga",
+  quotaMode: "manual-online",
   detect: true,
   launch: true,
   resume: true,
@@ -57,7 +63,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   modelOverride: true,
   reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
@@ -156,6 +162,24 @@ async function useShortGrokSocket(plan: HarnessLaunchPlan) {
 }
 
 export class GrokAdapter implements HarnessAdapter {
+  private readonly auth = new GrokAuthController(GROK_TARGET_ID, nativeProfileDir, (environment) => profileEnv(environment));
+  private readonly readManualQuota = manualQuotaReader(["usage", "--json"], parseGrokQuota,
+    (command, args, options) => runProcess(command, args, options));
+
+  readQuotaOffline(options: HarnessReadQuotaOptions = {}) {
+    const { environment, extraDirs } = options;
+    const profile = environment?.env?.[PROFILE_ENV] ?? environment?.configDir ?? environment?.dataDir
+      ?? (extraDirs?.length === 1 ? extraDirs[0] : undefined) ?? (extraDirs?.length ? undefined : nativeProfileDir());
+    if (!profile) return Promise.resolve(null);
+    const env = profileEnv(environment ?? { configDir: profile });
+    return this.readManualQuota(options, resolve(profile), env, null);
+  }
+
+  authStart = (options: Parameters<GrokAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<GrokAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<GrokAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<GrokAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
+
   readUsage(options?: Parameters<typeof readUsage>[2]) {
     return readUsage(this.targetId, nativeProfileDir(), options);
   }
@@ -177,13 +201,48 @@ export class GrokAdapter implements HarnessAdapter {
     const nativeDir = nativeProfileDir();
     const base = identityProfileDir ?? harnessDir ?? nativeDir;
     const configDir = isolatedConfig ? join(base, SHIKO_PROFILE) : base;
-    return { nativeDir, environment: { homeDir: homedir(), configDir, env: { HOME: homedir(), [PROFILE_ENV]: configDir } } };
+    const isolated = Boolean(identityProfileDir || harnessDir);
+    const tempDir = isolated ? join(base, "tmp") : undefined;
+    return {
+      nativeDir,
+      environment: {
+        homeDir: homedir(),
+        configDir,
+        ...(isolated ? { dataDir: configDir, tempDir } : {}),
+        env: { HOME: homedir(), [PROFILE_ENV]: configDir, ...(tempDir ? { TMPDIR: tempDir } : {}) },
+      },
+    };
   }
 
   async shareLogin(): Promise<void> {}
 
-  async loginStatus({ environment }: { environment?: { env?: Record<string, string> } }) {
-    return { state: environment?.env?.[AUTH_ENV]?.trim() ? "logged-in" as const : "unknown" as const };
+  async loginStatus({ installation, environment }: { installation?: HarnessInstallation; environment?: HarnessEnvironmentSpec } = {}): Promise<HarnessLoginStatus> {
+    if (environment?.env?.[AUTH_ENV]?.trim()) return { state: "logged-in" };
+    if (!installation?.entryPath) return { state: "unknown" };
+    const env = profileEnv(environment);
+    const result = await runProcess(resolve(installation.entryPath), ["whoami", "--format", "json"], {
+      cwd: env.HOME,
+      env,
+      timeoutMs: 5_000,
+    }).catch(() => undefined);
+    if (!result || result.timedOut) return { state: "unknown" };
+    try {
+      const start = result.stdout.indexOf("{");
+      const parsed = start >= 0 ? asRecord(JSON.parse(result.stdout.slice(start))) : null;
+      if (parsed) {
+        const authenticated = parsed.isAuthenticated === true || parsed.status === "authenticated";
+        if (authenticated) {
+          const accountLabel = asString(parsed.email) ?? asString(parsed.username) ?? asString(parsed.firstName) ?? asString(parsed.userId) ?? undefined;
+          return { state: "logged-in", ...(accountLabel ? { accountLabel } : {}) };
+        }
+        if (parsed.isAuthenticated === false || parsed.status === "unauthenticated") {
+          return { state: "logged-out" };
+        }
+      }
+    } catch {
+      // Fall through to unknown if whoami output is not JSON.
+    }
+    return { state: "unknown" };
   }
 
   async discover(): Promise<HarnessInstallation[]> {
@@ -317,7 +376,7 @@ export const grokAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for xAI Grok Build via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.quota.readOffline", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGrokAdapter(), context);

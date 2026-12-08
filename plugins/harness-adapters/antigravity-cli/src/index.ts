@@ -15,6 +15,8 @@ import {
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
+  type HarnessLoginStatus,
+  type HarnessEnvironmentSpec,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
   type HarnessReadQuotaOptions,
@@ -28,6 +30,7 @@ import {
   discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, manualQuotaReader,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { AntigravityAuthController, hasIsolatedAntigravityCredentials } from "./auth.js";
 
 export const ANTIGRAVITY_CLI_TARGET_ID = "antigravity-cli" as const;
 
@@ -54,7 +57,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: [],
@@ -141,8 +144,14 @@ export function splitAntigravityModelEffort(model: string): { model: string; eff
 }
 
 export class AntigravityCliAdapter implements HarnessAdapter {
+  private readonly auth = new AntigravityAuthController(ANTIGRAVITY_CLI_TARGET_ID, (environment) => agyEnv(environment));
   private readonly readManualQuota = manualQuotaReader(["usage", "--json"], parseAgyQuota,
     (command, args, options) => runProcess(command, args, options));
+
+  authStart = (options: Parameters<AntigravityAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<AntigravityAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<AntigravityAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<AntigravityAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   readQuotaOffline(options: HarnessReadQuotaOptions = {}) {
     const { environment, extraDirs } = options;
@@ -170,15 +179,31 @@ export class AntigravityCliAdapter implements HarnessAdapter {
   readonly loginSharing = "relogin" as const;
 
   async resolveLocation({ harnessDir, identityProfileDir }: HarnessLocationOptions) {
+    const isolated = Boolean(identityProfileDir || harnessDir);
     const homeDir = identityProfileDir ?? harnessDir ?? homedir();
-    return { nativeDir: NATIVE_DIR, environment: { homeDir, env: { HOME: homeDir } } };
+    const tempDir = isolated ? join(homeDir, "tmp") : undefined;
+    return {
+      nativeDir: NATIVE_DIR,
+      environment: {
+        homeDir,
+        ...(isolated ? { dataDir: homeDir, tempDir } : {}),
+        env: { HOME: homeDir, ...(tempDir ? { TMPDIR: tempDir } : {}) },
+      },
+    };
   }
 
   async shareLogin(): Promise<void> {}
 
-  async loginStatus() {
-    // agy 复用 CLI 自身登录态；当前版本没有可判定的非交互登录查询。
-    return { state: "unknown" as const };
+  async loginStatus({ environment }: { installation?: HarnessInstallation; environment?: HarnessEnvironmentSpec } = {}): Promise<HarnessLoginStatus> {
+    if (environment?.env?.GEMINI_API_KEY?.trim() || environment?.env?.GOOGLE_API_KEY?.trim()) {
+      return { state: "logged-in" };
+    }
+    const explicitHome = environment?.homeDir ?? environment?.env?.HOME;
+    if (explicitHome && resolve(explicitHome) !== resolve(homedir())) {
+      return { state: (await hasIsolatedAntigravityCredentials(resolve(explicitHome))) ? "logged-in" : "logged-out" };
+    }
+    // Native agy may rely on macOS Keychain / Desktop auth; keep unknown when not in an isolated profile.
+    return { state: "unknown" };
   }
 
   async discover(): Promise<HarnessInstallation[]> {

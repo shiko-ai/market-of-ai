@@ -23,6 +23,7 @@ import {
   discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { QwenAuthController } from "./auth.js";
 import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
 import { nativeQwenHome, QWEN_CODE_TARGET_ID, qwenEnv, qwenExtraDirs } from "./shared.js";
 
@@ -45,7 +46,7 @@ const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   modelOverride: true,
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
@@ -210,9 +211,14 @@ export class QwenCodeAdapter implements HarnessAdapter {
   readonly capabilities = { ...QWEN_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new QwenAuthController();
   resolveLocation = qwenLocation;
   shareLogin = shareQwenLogin;
   loginStatus = qwenLoginStatus;
+  authStart = (options: Parameters<QwenAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<QwenAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<QwenAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<QwenAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   async discover(): Promise<HarnessInstallation[]> {
     const executables = await findPathExecutables(["qwen", "qwen-code"], { extraDirs: qwenExtraDirs() });

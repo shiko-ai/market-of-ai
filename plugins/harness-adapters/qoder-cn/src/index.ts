@@ -17,6 +17,8 @@ import {
   type HarnessListModelsOptions,
   type HarnessListModelsResult,
   type HarnessListNativeSessionsOptions,
+  type HarnessLoginStatus,
+  type HarnessEnvironmentSpec,
   type HarnessNativeSessionSummary,
   type HarnessReadHistoryOptions,
   type HarnessSession,
@@ -28,6 +30,7 @@ import {
   discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { QoderCnAuthController, queryQoderCnLoginStatus } from "./auth.js";
 
 export const QODER_CN_TARGET_ID = "qoder-cn-cli" as const;
 
@@ -53,7 +56,7 @@ const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   externalKeyConfig: "qoder-pty-wizard",
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: [],
@@ -80,7 +83,19 @@ function qoderEnv(environment?: HarnessListModelsOptions["environment"]) {
 }
 
 export class QoderCnAdapter implements HarnessAdapter {
+  private readonly auth = new QoderCnAuthController(
+    QODER_CN_TARGET_ID,
+    CONFIG_DIR_ENV,
+    () => qoderEnv()[CONFIG_DIR_ENV],
+    (environment) => qoderEnv(environment),
+  );
+
   constructor(private readonly gatewayDriver?: QoderWizardDriver) {}
+
+  authStart = (options: Parameters<QoderCnAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<QoderCnAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<QoderCnAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<QoderCnAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   configureGateway(options: HarnessConfigureGatewayOptions): Promise<HarnessConfigureGatewayResult> {
     return configureQoderGateway("cn", options, qoderEnv()[CONFIG_DIR_ENV], this.gatewayDriver);
@@ -102,14 +117,25 @@ export class QoderCnAdapter implements HarnessAdapter {
   async resolveLocation({ harnessDir, identityProfileDir }: HarnessLocationOptions) {
     const configDir = identityProfileDir ?? harnessDir;
     const nativeDir = qoderEnv()[CONFIG_DIR_ENV];
-    return { nativeDir, environment: { homeDir: homedir(), configDir: configDir ?? nativeDir,
-      env: qoderEnv(configDir ? { configDir } : undefined) } };
+    const tempDir = configDir ? join(configDir, "tmp") : undefined;
+    return {
+      nativeDir,
+      environment: {
+        homeDir: homedir(),
+        configDir: configDir ?? nativeDir,
+        ...(configDir ? { dataDir: configDir, tempDir } : {}),
+        env: qoderEnv(configDir ? { configDir, tempDir } : undefined),
+      },
+    };
   }
 
   async shareLogin(): Promise<void> {}
 
-  async loginStatus({ environment }: { environment?: { env?: Record<string, string> } }) {
-    return { state: environment?.env?.[AUTH_ENV]?.trim() ? "logged-in" as const : "unknown" as const };
+  async loginStatus({ installation, environment }: { installation?: HarnessInstallation; environment?: HarnessEnvironmentSpec } = {}): Promise<HarnessLoginStatus> {
+    if (environment?.env?.[AUTH_ENV]?.trim()) return { state: "logged-in" };
+    if (!installation?.entryPath) return { state: "unknown" };
+    const env = qoderEnv(environment);
+    return queryQoderCnLoginStatus(installation.entryPath, env[CONFIG_DIR_ENV], env);
   }
 
   async discover(): Promise<HarnessInstallation[]> {

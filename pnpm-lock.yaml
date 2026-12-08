@@ -224,6 +224,9 @@ importers:
 
   plugins/harness-adapters/antigravity-cli:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -266,8 +269,27 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/cli-auth-core:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/codebuddy:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -290,6 +312,9 @@ importers:
 
   plugins/harness-adapters/codebuddy-cn:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -334,6 +359,9 @@ importers:
 
   plugins/harness-adapters/dsh:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -359,6 +387,9 @@ importers:
 
   plugins/harness-adapters/grok-cli:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -381,6 +412,9 @@ importers:
 
   plugins/harness-adapters/kimi:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -403,6 +437,9 @@ importers:
 
   plugins/harness-adapters/minimax-code:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -447,6 +484,9 @@ importers:
 
   plugins/harness-adapters/qoder:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -469,6 +509,9 @@ importers:
 
   plugins/harness-adapters/qoder-cn:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -491,6 +534,9 @@ importers:
 
   plugins/harness-adapters/qwen-code:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -513,6 +559,9 @@ importers:
 
   plugins/harness-adapters/trae:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -535,6 +584,9 @@ importers:
 
   plugins/harness-adapters/trae-cn:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -657,6 +709,9 @@ importers:
 
   plugins/harness-adapters/zcode:
     dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts

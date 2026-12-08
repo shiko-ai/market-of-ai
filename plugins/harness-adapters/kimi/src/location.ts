@@ -1,4 +1,4 @@
-import { lstat, stat } from "node:fs/promises";
+import { lstat, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
@@ -8,9 +8,36 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 import { daimonHasLogin, readDaimonConfig, shareDaimonLogin } from "./daimon-config.js";
-import { daimonConfigPath, isKimiDaimonEntry, KIMI_TARGET_ID, kimiEnv, nativeKimiDir, resolveKimiEntryPath } from "./shared.js";
+import { asRecord, asString, daimonConfigPath, isKimiDaimonEntry, KIMI_TARGET_ID, kimiEnv, nativeKimiDir, resolveKimiEntryPath } from "./shared.js";
 
 const CONFIG_FILE = "config.toml";
+const CREDENTIAL_FILE = join("credentials", "kimi-code.json");
+const OAUTH_FILE = join("oauth", "kimi-code");
+const REGION_FILE = "region";
+
+async function nonEmptyFile(path: string): Promise<boolean> {
+  const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  return Boolean(info?.isFile() && info.size > 0);
+}
+
+async function hasKimiOAuthCredentials(root: string): Promise<boolean> {
+  const raw = await readFile(join(root, CREDENTIAL_FILE), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  if (raw !== undefined) {
+    try {
+      const parsed = asRecord(JSON.parse(raw));
+      if (asString(parsed?.access_token) || asString(parsed?.refresh_token)) return true;
+    } catch {
+      // Ignore corrupt credential files.
+    }
+  }
+  return nonEmptyFile(join(root, OAUTH_FILE));
+}
 
 export async function kimiLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== KIMI_TARGET_ID) {
@@ -59,12 +86,14 @@ export async function shareKimiLogin({ nativeDir, harnessDir, identityProfileDir
   if (installation && isKimiDaimonEntry(resolveKimiEntryPath(installation.entryPath))) {
     return shareDaimonLogin(sourceDir, harnessDir);
   }
-  const source = join(sourceDir, CONFIG_FILE);
-  const info = await lstat(source).catch((error: NodeJS.ErrnoException) => {
+  const sourceConfig = join(sourceDir, CONFIG_FILE);
+  const configInfo = await lstat(sourceConfig).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
     throw error;
   });
-  if (!info?.isFile()) {
+  const hasConfig = Boolean(configInfo?.isFile());
+  const hasOAuth = await hasKimiOAuthCredentials(sourceDir);
+  if (!hasConfig && !hasOAuth) {
     throw failedPrecondition("Configure or log in with Kimi before sharing credentials.", {
       code: "LOGIN_REQUIRED",
       engineName: "Kimi",
@@ -72,7 +101,10 @@ export async function shareKimiLogin({ nativeDir, harnessDir, identityProfileDir
       ...(identityProfileDir ? { loginMode: "identity" } : {}),
     });
   }
-  await linkLoginFile(source, join(harnessDir, CONFIG_FILE));
+  if (hasConfig) await linkLoginFile(sourceConfig, join(harnessDir, CONFIG_FILE));
+  if (await nonEmptyFile(join(sourceDir, REGION_FILE))) {
+    await linkLoginFile(join(sourceDir, REGION_FILE), join(harnessDir, REGION_FILE));
+  }
   await syncNativeExtensionLinks(sourceDir, harnessDir, ["oauth", "credentials"], true);
 }
 
@@ -86,10 +118,7 @@ export async function kimiLoginStatus({ installation, environment, model }: Harn
   }
   if (env.KIMI_API_KEY?.trim() || env.MOONSHOT_API_KEY?.trim()) return { state: "logged-in" };
   const root = env.KIMI_SHARE_DIR ?? nativeKimiDir();
-  const info = await stat(join(root, CONFIG_FILE)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  });
-  if (info?.isFile() && info.size > 0) return { state: "logged-in" };
+  if (await hasKimiOAuthCredentials(root)) return { state: "logged-in" };
+  if (await nonEmptyFile(join(root, CONFIG_FILE))) return { state: "logged-in" };
   return { state: "logged-out" };
 }

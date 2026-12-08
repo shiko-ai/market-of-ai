@@ -1,0 +1,24 @@
+{
+  "name": "@shiko-ai/cli-auth-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "node --test dist/*.test.js",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs"
+  },
+  "dependencies": {
+    "@vortex-of-ai/ai-law-contracts": "link:../../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../../vortex-of-ai/packages/ai-tide-core"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

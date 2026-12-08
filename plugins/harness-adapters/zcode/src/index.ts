@@ -24,6 +24,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { ZcodeAuthController } from "./auth.js";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
@@ -60,7 +61,7 @@ const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilitie
   modelOverride: true,
   reasoningEfforts: ["off", "low", "high", "max"],
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "openai-responses", "anthropic-messages"],
@@ -115,10 +116,15 @@ export class ZcodeAdapter implements HarnessAdapter {
   readonly capabilities = { ...ZCODE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new ZcodeAuthController();
   resolveLocation = zcodeLocation;
   shareLogin = shareZcodeLogin;
   loginStatus = zcodeLoginStatus;
   readUsage = readZcodeUsage;
+  authStart = (options: Parameters<ZcodeAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<ZcodeAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<ZcodeAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<ZcodeAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   discoverNativeAssets() {
     const nativeDir = join(homedir(), ".zcode");

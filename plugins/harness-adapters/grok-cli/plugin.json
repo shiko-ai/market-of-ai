@@ -18,6 +18,9 @@
         "adapter.location.resolve",
         "adapter.login.share",
         "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
         "adapter.session.open",
         "adapter.session.status",
         "adapter.session.send",
@@ -28,6 +31,7 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.models.list",
+        "adapter.quota.readOffline",
         "adapter.nativeAssets.discover"
       ]
     }
@@ -52,6 +56,7 @@
     "loginSharing": "relogin",
     "capabilities": {
       "releaseTier": "ga",
+      "quotaMode": "manual-online",
       "detect": true,
       "launch": true,
       "resume": true,
@@ -71,7 +76,7 @@
         "max"
       ],
       "isolatedProfile": true,
-      "identityLogin": false,
+      "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
       "supportedModelProtocols": [

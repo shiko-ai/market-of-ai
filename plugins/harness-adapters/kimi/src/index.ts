@@ -26,6 +26,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { adapterMethods, buildAcpMcpServers, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { KimiAuthController } from "./auth.js";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
@@ -64,7 +65,7 @@ const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   skillInjection: "native-directory",
   modelOverride: true,
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: false,
   supportedModelProtocols: ["openai-chat", "anthropic-messages"],
@@ -95,10 +96,15 @@ export class KimiAdapter implements HarnessAdapter {
   readonly capabilities = { ...KIMI_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new KimiAuthController();
   resolveLocation = kimiLocation;
   shareLogin = shareKimiLogin;
   loginStatus = kimiLoginStatus;
   readUsage = readKimiUsage;
+  authStart = (options: Parameters<KimiAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<KimiAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<KimiAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<KimiAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   discoverNativeAssets() {
     const nativeDir = nativeKimiDir();

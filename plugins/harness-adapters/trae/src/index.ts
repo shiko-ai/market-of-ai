@@ -27,6 +27,7 @@ import {
   adapterMethods, connectAcpStdio, discoverStandardNativeAssets, gatewayBaseUrl, isConfiguredAcpMcpPermission, linkLoginFile,
   listAcpNativeSessions, mergeNativeSessionLists, mountHarnessSkills, openAcpSession, readAcpHistory, serveHarnessAdapter,
 } from "@vortex-of-ai/ai-tide-core/adapter";
+import { TraeAuthController } from "./auth.js";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
 import { shareTraeLogin, traeLocation, traeLoginStatus } from "./location.js";
 import { nativeTraeCliHome, nativeTraeHome, TRAE_MODEL_KEY_ENV, TRAE_TARGET_ID, traeEnv, traeExtraDirs } from "./shared.js";
@@ -52,7 +53,7 @@ const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   skills: false,
   modelOverride: true,
   isolatedProfile: true,
-  identityLogin: false,
+  identityLogin: true,
   subscriptionOAuth: false,
   steer: true,
   supportedModelProtocols: [],
@@ -126,9 +127,14 @@ export class TraeAdapter implements HarnessAdapter {
   readonly capabilities = { ...TRAE_CAPABILITIES, workspaceSandboxLaunch: true };
   readonly loginSharing = "link" as const;
 
+  private readonly auth = new TraeAuthController();
   resolveLocation = traeLocation;
   shareLogin = shareTraeLogin;
   loginStatus = traeLoginStatus;
+  authStart = (options: Parameters<TraeAuthController["start"]>[0]) => this.auth.start(options);
+  authCancel = (options: Parameters<TraeAuthController["cancel"]>[0]) => this.auth.cancel(options);
+  authLogout = (options: Parameters<TraeAuthController["logout"]>[0]) => this.auth.logout(options);
+  onAuthEvent = (listener: Parameters<TraeAuthController["onEvent"]>[0]) => this.auth.onEvent(listener);
 
   async discover(): Promise<HarnessInstallation[]> {
     return [];

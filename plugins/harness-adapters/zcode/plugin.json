@@ -17,6 +17,9 @@
         "adapter.location.resolve",
         "adapter.login.share",
         "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
         "adapter.session.open",
         "adapter.session.status",
         "adapter.session.send",
@@ -67,7 +70,7 @@
         "max"
       ],
       "isolatedProfile": true,
-      "identityLogin": false,
+      "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
       "supportedModelProtocols": [
