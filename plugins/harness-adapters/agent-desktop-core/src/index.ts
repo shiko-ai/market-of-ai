@@ -50,6 +50,8 @@ export interface DesktopAppProfile {
   submitDelayMs?: number;
   /** App user-level MCP config files. Existing files win; otherwise the first is created. */
   mcpConfigPaths?: string[];
+  /** Top-level JSON key used for MCP servers (defaults to `"mcpServers"`, e.g. `"context_servers"` for Zed). */
+  mcpConfigKey?: "mcpServers" | "context_servers";
   /** Extra native user skills directories to scan in discoverNativeAssets (besides `<nativeDir>/skills`). */
   nativeSkillDirs?: string[];
   /** Primary native user skills directory mounted during sessions via `mountHarnessSkills`. */
@@ -290,9 +292,10 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     const active = this.configFor(bundleId);
     const nativeDir = expand(active.nativeDir);
     const skillDirs = [join(nativeDir, "skills"), ...(this.profile.nativeSkillDirs ?? []).map(expand)];
+    const mcpKeys = [...new Set([...(this.profile.mcpConfigKey ? [this.profile.mcpConfigKey] : []), "mcpServers", "servers"])];
     const mcpFiles = (active.mcpConfigPaths ?? []).map(path => ({
       path: expand(path),
-      keys: ["mcpServers", "servers"] as const,
+      keys: mcpKeys,
     }));
     return discoverStandardNativeAssets({ skillDirs, mcpFiles });
   }

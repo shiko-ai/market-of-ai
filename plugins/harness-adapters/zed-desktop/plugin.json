@@ -1,0 +1,77 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.zed-desktop",
+  "name": "Zed Desktop Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Zed desktop editor (launch, recovery, context_servers MCP & AX dispatch).",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.desktop.open",
+        "adapter.recover",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Zed 原生桌面编辑器，支持一键唤起、settings.json context_servers MCP 发现与桌面派发。",
+      "downloadUrl": "https://zed.dev/download",
+      "steps": [
+        "从 Zed 官网下载并安装 Zed.app（或 Zed Preview.app）到 /Applications。",
+        "启动 Zed 并配置 AI / ACP 外部代理后返回 Shiko 扫描确认。"
+      ]
+    },
+    "targetId": "zed-desktop",
+    "displayName": "Zed",
+    "cliVersionRange": ">=0.150.0",
+    "kind": "desktop",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": false,
+      "history": false,
+      "mcp": true,
+      "skills": false,
+      "modelOverride": false,
+      "dispatchOnly": true,
+      "isolatedProfile": false,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "openDesktop": true,
+      "openDesktopPlatforms": [
+        "darwin"
+      ],
+      "openDesktopDirectory": false,
+      "recoveryActions": [
+        "reopen-desktop"
+      ],
+      "supportedModelProtocols": [],
+      "toolFreeSessions": false,
+      "assessmentWorkspace": false
+    }
+  }
+}

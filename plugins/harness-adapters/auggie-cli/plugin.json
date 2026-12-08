@@ -1,0 +1,72 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.auggie-cli",
+  "name": "Auggie CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Augment Code CLI (auggie) via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Augment Code 官方终端代理 Auggie CLI，原生支持 ACP 协议。",
+      "downloadUrl": "https://docs.augmentcode.com/cli/overview",
+      "installCommand": "npm install -g @augmentcode/auggie@latest",
+      "steps": [
+        "先安装 Node.js 20+，然后执行 npm install -g @augmentcode/auggie@latest。",
+        "运行 auggie login 登录 Augment Code 账号或配置 AUGMENT_SESSION_AUTH。"
+      ]
+    },
+    "targetId": "auggie-cli",
+    "displayName": "Auggie CLI",
+    "cliVersionRange": ">=0.5.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    }
+  }
+}

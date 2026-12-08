@@ -306,6 +306,53 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/aider:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/amp-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/antigravity:
     dependencies:
       '@vortex-of-ai/ai-law-contracts':
@@ -329,6 +376,31 @@ importers:
         version: 5.9.3
 
   plugins/harness-adapters/antigravity-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/auggie-cli:
     dependencies:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
@@ -387,6 +459,31 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/cline-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -463,6 +560,106 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/copilot-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/cursor-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/cursor-desktop:
+    dependencies:
+      '@shiko-ai/agent-desktop-core':
+        specifier: workspace:*
+        version: link:../agent-desktop-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/droid-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/dsh:
     dependencies:
       '@shiko-ai/cli-auth-core':
@@ -474,6 +671,53 @@ importers:
       '@vortex-of-ai/ai-scroll-spec':
         specifier: link:../../../../vortex-of-ai/packages/ai-scroll-spec
         version: link:../../../../vortex-of-ai/packages/ai-scroll-spec
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/gemini-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/goose-cli:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
       '@vortex-of-ai/ai-tide-core':
         specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
         version: link:../../../../vortex-of-ai/packages/ai-tide-core
@@ -541,6 +785,56 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/kiro-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/kiro-desktop:
+    dependencies:
+      '@shiko-ai/agent-desktop-core':
+        specifier: workspace:*
+        version: link:../agent-desktop-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/minimax-code:
     dependencies:
       '@shiko-ai/cli-auth-core':
@@ -568,6 +862,56 @@ importers:
 
   plugins/harness-adapters/opencode:
     dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/openhands-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/pi-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -763,6 +1107,56 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/vibe-cli:
+    dependencies:
+      '@shiko-ai/cli-auth-core':
+        specifier: workspace:*
+        version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/windsurf-desktop:
+    dependencies:
+      '@shiko-ai/agent-desktop-core':
+        specifier: workspace:*
+        version: link:../agent-desktop-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/workbuddy:
     dependencies:
       '@shiko-ai/agent-desktop-core':
@@ -818,6 +1212,31 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/harness-adapters/zed-desktop:
+    dependencies:
+      '@shiko-ai/agent-desktop-core':
+        specifier: workspace:*
+        version: link:../agent-desktop-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts

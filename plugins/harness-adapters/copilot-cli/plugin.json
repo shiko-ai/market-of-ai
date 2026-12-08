@@ -1,0 +1,81 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.copilot-cli",
+  "name": "GitHub Copilot CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for GitHub Copilot CLI (@github/copilot) via ACP stdio with BYOK gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "GitHub 官方 Copilot 终端编程代理，支持 ACP 与自定义 BYOK 网关。",
+      "downloadUrl": "https://github.com/github/copilot-cli",
+      "installCommand": "npm install -g @github/copilot",
+      "steps": [
+        "通过 npm install -g @github/copilot 或 brew install copilot-cli 安装。",
+        "运行 copilot login 登录 GitHub 账号，或直接通过万径通 BYOK 网关使用。"
+      ]
+    },
+    "targetId": "copilot-cli",
+    "displayName": "GitHub Copilot CLI",
+    "cliVersionRange": ">=0.0.350",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

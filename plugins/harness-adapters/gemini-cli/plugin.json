@@ -1,0 +1,73 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.gemini-cli",
+  "name": "Gemini CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Google open-source Gemini CLI (@google/gemini-cli) via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.usage.read",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Google 官方开源的 Gemini 终端编程代理。",
+      "downloadUrl": "https://github.com/google-gemini/gemini-cli",
+      "installCommand": "npm install -g @google/gemini-cli",
+      "steps": [
+        "先安装 Node.js 20+，然后执行 npm install -g @google/gemini-cli。",
+        "运行 gemini 使用 Google 账号登录或配置 GEMINI_API_KEY。"
+      ]
+    },
+    "targetId": "gemini-cli",
+    "displayName": "Gemini CLI",
+    "cliVersionRange": ">=0.10.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.openhands-cli",
+  "name": "OpenHands CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for OpenHands CLI (openhands) via ACP stdio with OpenAI/Anthropic gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "OpenHands 开源终端软件工程代理，支持 ACP 与自定义 LLM 网关直挂。",
+      "downloadUrl": "https://docs.openhands.dev/",
+      "installCommand": "uv tool install openhands --python 3.12",
+      "steps": [
+        "通过 uv tool install openhands --python 3.12 或官方脚本安装 openhands。",
+        "运行 openhands login 登录 OpenHands Cloud，或直接绑定万径通网关。"
+      ]
+    },
+    "targetId": "openhands-cli",
+    "displayName": "OpenHands CLI",
+    "cliVersionRange": ">=0.1.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

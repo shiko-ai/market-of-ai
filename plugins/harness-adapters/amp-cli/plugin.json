@@ -1,0 +1,69 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.amp-cli",
+  "name": "Amp CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Sourcegraph Amp CLI (amp) via native --execute --stream-json and threads continue.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Sourcegraph Amp 终端编程代理（@ampcode/cli），支持流式执行与多线程续接。",
+      "downloadUrl": "https://ampcode.com/",
+      "installCommand": "npm install -g @ampcode/cli",
+      "steps": [
+        "通过 npm install -g @ampcode/cli 或官方脚本安装 amp。",
+        "运行 amp login 登录 Amp 账号，或配置 AMP_API_KEY。"
+      ]
+    },
+    "targetId": "amp-cli",
+    "displayName": "Amp CLI",
+    "cliVersionRange": ">=0.0.1",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": false,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    }
+  }
+}

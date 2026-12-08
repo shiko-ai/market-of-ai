@@ -1,0 +1,85 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.pi-cli",
+  "name": "Pi Coding Agent Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Pi Coding Agent (@mariozechner/pi-coding-agent) via --mode rpc with native steer and 3-protocol gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.usage.read",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "开源极简终端编程代理 Pi（@mariozechner/pi-coding-agent），支持原生双向 RPC 与三协议直挂。",
+      "downloadUrl": "https://pi.dev/",
+      "installCommand": "npm install -g @mariozechner/pi-coding-agent",
+      "steps": [
+        "先安装 Node.js 20+，然后执行 npm install -g @mariozechner/pi-coding-agent。",
+        "运行 pi 并执行 /login 认证提供商，或直接通过万径通接入三协议网关。"
+      ]
+    },
+    "targetId": "pi-cli",
+    "displayName": "Pi Coding Agent",
+    "cliVersionRange": ">=0.40.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "ga",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "reasoningEfforts": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": true,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "openai-responses",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

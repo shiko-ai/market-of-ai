@@ -35,19 +35,34 @@ test("the standard plugin package installs an executable, signed accessibility h
   const loaded = await import(pathToFileURL(entry).href);
   const createTrae = loaded.createTraeworkAdapter ?? loaded.createTraeworkCnAdapter;
   const createWorkbuddy = loaded.createWorkbuddyAdapter ?? loaded.createWorkbuddyAiAdapter;
-  const createAdapter = createTrae ?? createWorkbuddy;
+  const genericFactory = Object.entries(loaded).find(
+    ([name, value]) => /^create[A-Z].*Adapter$/.test(name) && typeof value === "function",
+  )?.[1];
+  const createAdapter = createTrae ?? createWorkbuddy ?? genericFactory;
   assert.equal(typeof createAdapter, "function");
   // The installed code locates its own binary. Treat the target as absent to avoid touching live apps.
   const execution = join(root, "verify-installed.mjs");
   await writeFile(execution, [
     'import * as plugin from ' + JSON.stringify(pathToFileURL(entry).href) + ';',
-    'const factory = plugin.createTraeworkAdapter ?? plugin.createTraeworkCnAdapter ?? plugin.createWorkbuddyAdapter ?? plugin.createWorkbuddyAiAdapter;',
+    'const generic = Object.entries(plugin).find(([k, v]) => /^create[A-Z].*Adapter$/.test(k) && typeof v === "function")?.[1];',
+    'const factory = plugin.createTraeworkAdapter ?? plugin.createTraeworkCnAdapter ?? plugin.createWorkbuddyAdapter ?? plugin.createWorkbuddyAiAdapter ?? generic;',
     'const isTrae = Boolean(plugin.createTraeworkAdapter || plugin.createTraeworkCnAdapter);',
     'const adapter = isTrae ? factory(undefined, { findProcess: async () => 0 }) : factory();',
-    'const result = await adapter.configureGateway({ phase: "probe", probeToken: "shiko-loopback-probe-" + "a".repeat(24), baseUrl: "http://127.0.0.1:18321/v1", modelId: "fixture" });',
-    'console.log(JSON.stringify(result));',
+    'if (typeof adapter.configureGateway === "function") {',
+    '  const result = await adapter.configureGateway({ phase: "probe", probeToken: "shiko-loopback-probe-" + "a".repeat(24), baseUrl: "http://127.0.0.1:18321/v1", modelId: "fixture" });',
+    '  console.log(JSON.stringify(result));',
+    '} else {',
+    '  console.log(JSON.stringify({ stage: "desktop-only", kind: adapter.kind, targetId: adapter.targetId, dispatchOnly: adapter.capabilities?.dispatchOnly === true }));',
+    '}',
   ].join("\n"));
   const probe = await run(process.execPath, [execution], { env: { ...process.env, HOME: root } });
-  const expectedStage = createTrae ? "window" : "probe";
-  assert.equal(JSON.parse(probe.stdout).stage, expectedStage);
+  const parsed = JSON.parse(probe.stdout);
+  if (createTrae || createWorkbuddy) {
+    const expectedStage = createTrae ? "window" : "probe";
+    assert.equal(parsed.stage, expectedStage);
+  } else {
+    assert.equal(parsed.stage, "desktop-only");
+    assert.equal(parsed.kind, "desktop");
+    assert.equal(parsed.dispatchOnly, true);
+  }
 });

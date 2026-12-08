@@ -1,0 +1,75 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.cline-cli",
+  "name": "Cline CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Cline CLI (cline) via ACP stdio with BYOK OpenAI/Anthropic gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Cline 官方终端编程代理（npm 包 cline），支持 ACP 与多协议 BYOK 网关。",
+      "downloadUrl": "https://cline.bot/cli",
+      "installCommand": "npm install -g cline",
+      "steps": [
+        "先安装 Node.js 20+，再执行 npm install -g cline 安装 Cline CLI。",
+        "运行 cline auth 登录 Cline 账号，或通过万径通直接接入 OpenAI/Anthropic 网关。"
+      ]
+    },
+    "targetId": "cline-cli",
+    "displayName": "Cline CLI",
+    "cliVersionRange": ">=1.0.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

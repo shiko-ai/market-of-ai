@@ -11,6 +11,7 @@ import { ensureDir, SerialQueue, writeJsonAtomic } from "@vortex-of-ai/ai-tide-c
 
 interface PreparedFile {
   path: string;
+  key: string;
   created: boolean;
   hadMcpServers: boolean;
   previous: Map<string, unknown>;
@@ -119,8 +120,9 @@ async function mergeServers(
   wrapperRoot: string,
 ) {
   const config = await readConfig(file.path);
-  const table = config.mcpServers && typeof config.mcpServers === "object" && !Array.isArray(config.mcpServers)
-    ? { ...(config.mcpServers as Record<string, unknown>) } : {};
+  const existing = config[file.key];
+  const table = existing && typeof existing === "object" && !Array.isArray(existing)
+    ? { ...(existing as Record<string, unknown>) } : {};
   for (const server of servers) {
     const name = server.name.trim();
     if (!name) continue;
@@ -133,28 +135,29 @@ async function mergeServers(
     table[name] = entry;
     file.written.set(name, entry);
   }
-  config.mcpServers = table;
+  config[file.key] = table;
   await writeJsonAtomic(file.path, config);
 }
 
 export function prepareDesktopMcpConfig(
-  profile: { targetId: string; mcpConfigPaths?: string[] },
+  profile: { targetId: string; mcpConfigPaths?: string[]; mcpConfigKey?: string },
   servers: HarnessSessionOptions["mcpServers"],
 ): Promise<{ cleanup: () => Promise<void> }> {
   return queue.run(() => prepareQueued(profile, servers ?? []));
 }
 
 async function prepareQueued(
-  profile: { targetId: string; mcpConfigPaths?: string[] },
+  profile: { targetId: string; mcpConfigPaths?: string[]; mcpConfigKey?: string },
   servers: NonNullable<HarnessSessionOptions["mcpServers"]>,
 ): Promise<{ cleanup: () => Promise<void> }> {
   if (!profile.mcpConfigPaths?.length) return { cleanup: async () => {} };
+  const mcpKey = profile.mcpConfigKey?.trim() || "mcpServers";
   const paths = [...new Set(profile.mcpConfigPaths.map(expand))];
   const memberKeys = servers.flatMap(server => {
     const keyFile = server.transport === "stdio" ? server.env?.SHIKO_MEMBER_KEY_FILE : undefined;
     return typeof keyFile === "string" ? [keyFile] : [];
   });
-  const key = JSON.stringify([profile.targetId, paths, memberKeys]);
+  const key = JSON.stringify([profile.targetId, mcpKey, paths, memberKeys]);
   const current = prepared.get(key);
   if (current && isDeepStrictEqual(current.servers, servers)) {
     current.refs += 1;
@@ -172,7 +175,7 @@ async function prepareQueued(
     await ensureDir(dirname(path));
     const created = !(await exists(path));
     const config = created ? {} : await readConfig(path);
-    files.push({ path, created, hadMcpServers: Object.hasOwn(config, "mcpServers"),
+    files.push({ path, key: mcpKey, created, hadMcpServers: Object.hasOwn(config, mcpKey),
       previous: new Map(), written: new Map() });
   }
   prepared.set(key, { refs: 1, paths, files, wrapperRoot, servers });
@@ -208,16 +211,17 @@ async function release(key: string) {
 async function restore(file: PreparedFile) {
   if (!(await exists(file.path))) return;
   const config = await readConfig(file.path);
-  const table = config.mcpServers && typeof config.mcpServers === "object" && !Array.isArray(config.mcpServers)
-    ? { ...(config.mcpServers as Record<string, unknown>) } : {};
+  const existing = config[file.key];
+  const table = existing && typeof existing === "object" && !Array.isArray(existing)
+    ? { ...(existing as Record<string, unknown>) } : {};
   for (const [name, written] of file.written) {
     if (!isDeepStrictEqual(table[name], written)) continue;
     const previous = file.previous.get(name);
     if (previous === undefined) delete table[name];
     else table[name] = previous;
   }
-  if (file.hadMcpServers || Object.keys(table).length) config.mcpServers = table;
-  else delete config.mcpServers;
+  if (file.hadMcpServers || Object.keys(table).length) config[file.key] = table;
+  else delete config[file.key];
   if (file.created && Object.keys(config).length === 0) {
     await rm(file.path, { force: true });
     return;

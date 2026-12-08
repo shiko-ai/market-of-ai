@@ -1,0 +1,78 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.kiro-desktop",
+  "name": "Kiro Desktop Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for AWS Kiro desktop IDE (launch, recovery, MCP, native skills & AX dispatch).",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.desktop.open",
+        "adapter.recover",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "AWS Kiro 桌面 IDE，支持一键唤起、原生 ~/.kiro MCP/Skills 共享与桌面派发。",
+      "downloadUrl": "https://kiro.dev/downloads/",
+      "steps": [
+        "从 Kiro 官网下载并安装 Kiro.app 到 /Applications。",
+        "启动 Kiro 并登录 AWS Builder ID 或账号，再返回 Shiko 扫描确认。"
+      ]
+    },
+    "targetId": "kiro-desktop",
+    "displayName": "Kiro",
+    "cliVersionRange": ">=1.0.0",
+    "kind": "desktop",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": false,
+      "history": false,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": false,
+      "dispatchOnly": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "openDesktop": true,
+      "openDesktopPlatforms": [
+        "darwin"
+      ],
+      "openDesktopDirectory": false,
+      "recoveryActions": [
+        "reopen-desktop"
+      ],
+      "supportedModelProtocols": [],
+      "toolFreeSessions": false,
+      "assessmentWorkspace": false
+    }
+  }
+}

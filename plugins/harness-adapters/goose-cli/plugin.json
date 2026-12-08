@@ -1,0 +1,72 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.goose-cli",
+  "name": "Goose CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Block open-source Goose CLI (goose) via ACP stdio with OpenAI/Anthropic gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Block 开源的模型无关终端代理 Goose CLI，支持 ACP 与 OpenAI/Anthropic 网关直挂。",
+      "downloadUrl": "https://block.github.io/goose/",
+      "installCommand": "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+      "steps": [
+        "运行官方安装脚本或执行 brew install block-goose-cli 安装 goose。",
+        "直接绑定万径通网关，或运行 goose configure 配置模型提供商。"
+      ]
+    },
+    "targetId": "goose-cli",
+    "displayName": "Goose CLI",
+    "cliVersionRange": ">=1.0.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

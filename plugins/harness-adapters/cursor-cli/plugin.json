@@ -1,0 +1,73 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.cursor-cli",
+  "name": "Cursor Agent CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Cursor Agent CLI (cursor-agent / agent) via ACP stdio.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Cursor 官方终端 Agent CLI（cursor-agent / agent），原生支持 ACP 协议。",
+      "downloadUrl": "https://cursor.com/cli",
+      "installCommand": "curl https://cursor.com/install -fsS | bash",
+      "steps": [
+        "在终端运行官方安装脚本安装 cursor-agent（alias: agent）。",
+        "运行 cursor-agent login 完成 Cursor 账号登录或配置 CURSOR_API_KEY。"
+      ]
+    },
+    "targetId": "cursor-cli",
+    "displayName": "Cursor Agent CLI",
+    "cliVersionRange": ">=2025.0.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "ga",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": []
+    }
+  }
+}

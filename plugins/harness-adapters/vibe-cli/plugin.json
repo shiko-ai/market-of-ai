@@ -1,0 +1,75 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.vibe-cli",
+  "name": "Mistral Vibe CLI Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Mistral Vibe CLI (vibe / vibe-acp) via ACP stdio with OpenAI/Anthropic gateway support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.auth.start",
+        "adapter.auth.cancel",
+        "adapter.auth.logout",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.steer",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.history.read",
+        "adapter.history.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "Mistral AI 开源终端编程代理 Vibe CLI（含 vibe-acp 协议入口）。",
+      "downloadUrl": "https://docs.mistral.ai/vibe/code/overview",
+      "installCommand": "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+      "steps": [
+        "运行官方安装脚本或执行 uv tool install --python 3.14 mistral-vibe。",
+        "运行 vibe 登录 Mistral 账号/设置 MISTRAL_API_KEY，或直挂万径通网关。"
+      ]
+    },
+    "targetId": "vibe-cli",
+    "displayName": "Mistral Vibe CLI",
+    "cliVersionRange": ">=0.1.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": true,
+      "skills": true,
+      "skillInjection": "native-directory",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": true,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    }
+  }
+}

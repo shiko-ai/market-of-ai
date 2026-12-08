@@ -125,3 +125,22 @@ test("desktop MCP config refuses to overwrite a user server and unresolved secre
     } },
   ]), /Unresolved SecretRef/);
 });
+
+test("desktop MCP config supports custom top-level key such as Zed context_servers", async (t) => {
+  const { config } = await fixture(t);
+  await mkdir(join(config, ".."), { recursive: true });
+  await writeFile(config, JSON.stringify({ theme: "One Dark", context_servers: { existing: { command: "echo" } } }));
+  const prepared = await prepareDesktopMcpConfig(
+    { targetId: "zed-desktop", mcpConfigPaths: [config], mcpConfigKey: "context_servers" },
+    [{ name: "shiko-group-chat", transport: "sse", url: "http://127.0.0.1:9999/sse" }],
+  );
+  const during = JSON.parse(await readFile(config, "utf8"));
+  assert.ok(during.context_servers?.["shiko-group-chat"]);
+  assert.ok(during.context_servers?.existing);
+  assert.equal(during.mcpServers, undefined);
+  await prepared.cleanup();
+  assert.deepEqual(JSON.parse(await readFile(config, "utf8")), {
+    theme: "One Dark",
+    context_servers: { existing: { command: "echo" } },
+  });
+});

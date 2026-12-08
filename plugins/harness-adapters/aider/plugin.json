@@ -1,0 +1,70 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "vortex.adapter.aider",
+  "name": "Aider Adapter",
+  "version": "0.1.0",
+  "description": "Harness adapter plugin for Aider open-source CLI (aider) with OpenAI/Anthropic gateway and chat-history session support.",
+  "kind": "harness-adapter",
+  "capabilities": [
+    {
+      "name": "harness.adapter",
+      "version": 1,
+      "methods": [
+        "adapter.info",
+        "adapter.discover",
+        "adapter.probe",
+        "adapter.location.resolve",
+        "adapter.login.share",
+        "adapter.login.status",
+        "adapter.session.open",
+        "adapter.session.status",
+        "adapter.session.send",
+        "adapter.session.interrupt",
+        "adapter.session.history",
+        "adapter.session.close",
+        "adapter.models.list",
+        "adapter.nativeAssets.discover"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "adapterInfo": {
+    "installGuide": {
+      "summary": "开源 Git 结对编程终端助手 Aider，支持 OpenAI 与 Anthropic 协议万径通直挂。",
+      "downloadUrl": "https://aider.chat/",
+      "installCommand": "uv tool install aider-chat",
+      "steps": [
+        "通过 uv tool install aider-chat 或 python -m pip install aider-install && aider-install 安装。",
+        "在 Shiko 绑定万径通网关或配置 OPENAI_API_KEY / ANTHROPIC_API_KEY 即可使用。"
+      ]
+    },
+    "targetId": "aider-cli",
+    "displayName": "Aider",
+    "cliVersionRange": ">=0.70.0",
+    "kind": "cli",
+    "loginSharing": "relogin",
+    "capabilities": {
+      "releaseTier": "beta",
+      "detect": true,
+      "launch": true,
+      "resume": true,
+      "interrupt": true,
+      "history": true,
+      "mcp": false,
+      "skills": true,
+      "skillInjection": "prompt",
+      "modelOverride": true,
+      "isolatedProfile": true,
+      "identityLogin": false,
+      "subscriptionOAuth": false,
+      "steer": false,
+      "supportedModelProtocols": [
+        "openai-chat",
+        "anthropic-messages"
+      ]
+    }
+  }
+}
