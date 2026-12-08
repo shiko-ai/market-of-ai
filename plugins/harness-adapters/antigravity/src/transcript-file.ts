@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { HarnessHistoryOptions, HarnessMessage, HarnessMessagePart, HarnessSessionMetrics } from "@vortex-of-ai/ai-law-contracts";
@@ -34,20 +34,32 @@ export function parseRow(line: string): Record<string, unknown> | undefined {
 function string(value: unknown): string | undefined { return typeof value === "string" ? value : undefined; }
 function display(value: unknown) { return string(value) ?? JSON.stringify(value); }
 
-function isInternalSystemMessage(row: Record<string, unknown>, content: string): boolean {
-  if (row.type !== "SYSTEM_MESSAGE") return false;
-  const lowPriority = /^(?:MESSAGE_PRIORITY_)?LOW$/i;
-  const backgroundCallback = /^background[ _-]callback$/i;
-  if (lowPriority.test(string(row.priority) ?? "") || backgroundCallback.test(string(row.source) ?? "")) return true;
+function systemMessageEnvelope(row: Record<string, unknown>, content: string) {
   const opening = /(?:^|\r?\n)\s*<SYSTEM_MESSAGE\b[^>\r\n]*>\s*/.exec(content);
   const openingTag = opening?.[0] ?? "";
   // Read envelope metadata only. A user's submitted text can contain the same markers.
   const header = content.slice(opening ? opening.index + openingTag.length : 0).trimStart().split(/\r?\n|\scontent\s*=/, 1)[0];
   const sender = /\bsender\s*=\s*["']?([^\s"']+)/i.exec(header)?.[1];
-  return /^\[(?:Notice|Callback|Background[ _-]Callback)\]/i.test(header)
-    || /\bpriority\s*=\s*["']?(?:MESSAGE_PRIORITY_)?LOW\b/i.test(openingTag + header)
+  const lowPriority = /^(?:MESSAGE_PRIORITY_)?LOW$/i.test(string(row.priority) ?? "")
+    || /\bpriority\s*=\s*["']?(?:MESSAGE_PRIORITY_)?LOW\b/i.test(openingTag + header);
+  const backgroundCallback = /^background[ _-]callback$/i.test(string(row.source) ?? "")
     || /\bsource\s*=\s*["']?background[ _-]callback\b/i.test(header)
-    || (sender !== undefined && sender.toLowerCase() !== "system");
+    || /^\[(?:Callback|Background[ _-]Callback)\]/i.test(header);
+  const noticeHeader = /^\[Notice\]/i.test(header);
+  const nonSystemSender = sender !== undefined && sender.toLowerCase() !== "system";
+  return { lowPriority, backgroundCallback, noticeHeader, nonSystemSender };
+}
+
+export function isInternalSystemMessage(row: Record<string, unknown>, content: string): boolean {
+  if (row.type !== "SYSTEM_MESSAGE") return false;
+  const { lowPriority, backgroundCallback, noticeHeader, nonSystemSender } = systemMessageEnvelope(row, content);
+  return lowPriority || backgroundCallback || noticeHeader || nonSystemSender;
+}
+
+export function isAsyncCallbackSystemMessage(row: Record<string, unknown>, content: string): boolean {
+  if (row.type !== "SYSTEM_MESSAGE") return false;
+  const { lowPriority, backgroundCallback, nonSystemSender } = systemMessageEnvelope(row, content);
+  return backgroundCallback || (nonSystemSender && !lowPriority);
 }
 
 export function antigravitySubmittedText(row: Record<string, unknown>): string | undefined {
@@ -350,6 +362,193 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
     matched = true;
   }
   return matched ? { from, to: raw.length, turnState: "matched" } : { from: 0, to: 0, turnState: "waiting" };
+}
+
+export interface AsyncCallbackTurn {
+  startOffset: number;
+  endOffset: number;
+  sealed: boolean;
+  strictDone: boolean;
+  text?: string;
+  servedModel?: string;
+  metrics?: HarnessSessionMetrics;
+}
+
+export interface AsyncCallbackScanResult {
+  size: number;
+  shrank: boolean;
+  turns: AsyncCallbackTurn[];
+  safeSkipOffset: number;
+}
+
+export function transcriptEndOffsetSync(file: string): number | undefined {
+  let fd: number;
+  try {
+    fd = openSync(file, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  try {
+    const { size } = fstatSync(fd);
+    const block = Buffer.alloc(Math.min(size, 64 * 1024));
+    for (let end = size; end > 0;) {
+      const start = Math.max(0, end - block.length);
+      const bytesRead = readSync(fd, block, 0, end - start, start);
+      if (bytesRead <= 0) break;
+      const last = block.subarray(0, bytesRead).lastIndexOf(10);
+      if (last >= 0) return start + last + 1;
+      end = start;
+    }
+    return 0;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export async function readAsyncCallbackTurns(file: string, offset: number): Promise<AsyncCallbackScanResult> {
+  let fh;
+  try {
+    fh = await open(file, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { size: 0, shrank: offset > 0, turns: [], safeSkipOffset: 0 };
+    }
+    throw error;
+  }
+  try {
+    const { size } = await fh.stat();
+    if (size < offset) {
+      const endOffset = transcriptEndOffsetSync(file) ?? 0;
+      return { size, shrank: true, turns: [], safeSkipOffset: endOffset };
+    }
+    if (size === offset) {
+      return { size, shrank: false, turns: [], safeSkipOffset: offset };
+    }
+    const start = Math.max(offset, size - MAX_TRANSCRIPT_READ_BYTES);
+    const length = size - start;
+    const buffer = Buffer.allocUnsafe(length);
+    let readTotal = 0;
+    while (readTotal < length) {
+      const { bytesRead } = await fh.read(buffer, readTotal, length - readTotal, start + readTotal);
+      if (bytesRead === 0) break;
+      readTotal += bytesRead;
+    }
+    const read = buffer.subarray(0, readTotal);
+    const end = read.lastIndexOf(10) + 1;
+    if (!end) return { size: offset, shrank: false, turns: [], safeSkipOffset: offset };
+    const first = start > offset ? read.indexOf(10) + 1 : 0;
+
+    type OpenAsyncTurn = {
+      startOffset: number;
+      rawLines: string[];
+      finalReply?: { text: string; servedModel?: string; strictDone: boolean };
+    };
+    const turns: AsyncCallbackTurn[] = [];
+    let mode: "none" | "external" | "async" = "none";
+    let externalDone = false;
+    let current: OpenAsyncTurn | undefined;
+    let safeSkipOffset = start + first;
+
+    const sealCurrent = (endOffset: number, sealed: boolean) => {
+      if (!current) return;
+      const reply = current.finalReply;
+      const metrics = reply
+        ? extractAntigravityMetrics(current.rawLines.join("\n") + "\n", { start: current.startOffset })
+        : undefined;
+      turns.push({
+        startOffset: current.startOffset,
+        endOffset,
+        sealed,
+        strictDone: reply?.strictDone ?? false,
+        ...(reply ? {
+          text: reply.text,
+          ...(reply.servedModel ? { servedModel: reply.servedModel } : {}),
+          ...(metrics ? { metrics } : {}),
+        } : {}),
+      });
+      current = undefined;
+    };
+
+    let cursor = first;
+    while (cursor < end) {
+      const nl = read.indexOf(10, cursor);
+      if (nl < 0 || nl >= end) break;
+      const absStart = start + cursor;
+      const absEnd = start + nl + 1;
+      const line = read.subarray(cursor, nl).toString("utf8");
+      cursor = nl + 1;
+      if (!line.trim()) continue;
+      const row = parseRow(line);
+      if (!row) continue;
+      const content = string(row.content) ?? string(row.text) ?? "";
+
+      if (isAsyncCallbackSystemMessage(row, content)) {
+        if (mode === "external" && !externalDone) continue;
+        if (mode === "async" && current) {
+          if (current.finalReply) {
+            sealCurrent(absStart, true);
+            current = { startOffset: absStart, rawLines: [] };
+          }
+        } else {
+          mode = "async";
+          current = { startOffset: absStart, rawLines: [] };
+        }
+        continue;
+      }
+
+      if (isInternalSystemMessage(row, content)) {
+        if (mode === "none" || (mode === "external" && externalDone)) safeSkipOffset = absEnd;
+        continue;
+      }
+
+      if (row.type === "USER_INPUT" || row.type === "SYSTEM_MESSAGE" || row.role === "user") {
+        if (mode === "async") {
+          sealCurrent(absStart, true);
+          safeSkipOffset = absStart;
+        }
+        mode = "external";
+        externalDone = false;
+        continue;
+      }
+
+      if (mode === "async" && current) {
+        current.rawLines.push(line);
+        if (row.type === "PLANNER_RESPONSE") {
+          const text = content.trim();
+          const hasTools = Array.isArray(row.tool_calls) && row.tool_calls.length > 0;
+          const inProgress = row.status === "RUNNING" || row.status === "PENDING";
+          if (!inProgress && !hasTools && text) {
+            current.finalReply = { text, servedModel: string(row.model), strictDone: completedPlannerReply(row) };
+          } else {
+            current.finalReply = undefined;
+          }
+        } else if (
+          row.type === "TOOL_CALL" || row.type === "TOOL_INVOCATION" || row.type === "TOOL_OUTPUT" || row.type === "TOOL_ERROR" ||
+          row.type === "GENERIC" || row.type === "THINKING" || row.type === "REASONING" ||
+          row.type === "PLANNER_THOUGHT" || row.type === "PLANNER_THINKING"
+        ) {
+          current.finalReply = undefined;
+        } else if (row.type === undefined && row.role === "assistant") {
+          const text = content.trim();
+          if (text) current.finalReply = { text, servedModel: string(row.model), strictDone: row.status === "DONE" };
+        }
+      } else {
+        if (mode === "external" && row.type === "PLANNER_RESPONSE") {
+          const text = content.trim();
+          const hasTools = Array.isArray(row.tool_calls) && row.tool_calls.length > 0;
+          const inProgress = row.status === "RUNNING" || row.status === "PENDING";
+          if (!inProgress && !hasTools && text) externalDone = true;
+        }
+        if (mode === "none" || (mode === "external" && externalDone)) safeSkipOffset = absEnd;
+      }
+    }
+
+    if (mode === "async" && current) sealCurrent(start + end, false);
+    return { size: start + end, shrank: false, turns, safeSkipOffset };
+  } finally {
+    await fh.close();
+  }
 }
 
 export async function readTranscriptRange(
