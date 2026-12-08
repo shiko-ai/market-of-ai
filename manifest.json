@@ -3,7 +3,7 @@
   "repo": "shiko-ai/market-of-ai",
   "mirror_base_url": "",
   "taxonomy_sha": "4edbe807ad9e18bb",
-  "item_count": 86,
+  "item_count": 104,
   "items": [
     {
       "id": "group-templates/dispatch-lead-delivery-team",
@@ -1496,8 +1496,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Anthropic",
-      "summary": "Anthropic 官方 Messages API 预设（默认 x-api-key 鉴权与模型列表分页拉取）。",
-      "version": "1.0.0",
+      "summary": "Anthropic 官方适配器预设，支持 Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1526,19 +1526,83 @@
         "license": "NOASSERTION"
       },
       "path": "provider-presets/anthropic",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "0509ef91cc0ac23f38a7b8d667151eda603a9bc0ad8fd9fa5e4b5da401637bb0",
+      "content_sha256": "d850cdbf643b7d82d15a237933b6c9b46e838e7eff29c687c504711477f730bd",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/aws-bedrock",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Amazon Bedrock",
+      "summary": "Amazon Bedrock 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Amazon Bedrock",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/aws-bedrock",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "1bd6062dca37f2f03a7c3b03bcdddb86921cf6b1779d92fbaef8a7c7605725ed",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/azure-openai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Azure OpenAI / Microsoft Foundry",
+      "summary": "Azure OpenAI / Microsoft Foundry 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Azure OpenAI / Microsoft Foundry",
+        "自定义端点"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/azure-openai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "c9d757dbfcbf374d8ec96f1da928467f8c99228e113ee98cf909f27d5782a533",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/baichuan",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "百川智能",
-      "summary": "百川智能 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "百川智能 · Baichuan",
+      "summary": "百川智能 · Baichuan 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1567,10 +1631,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/baichuan",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "1dbc00244ee3f72b653acc261cf54f81a0dc5327aafd720ca0093b511f3d0d06",
+      "content_sha256": "260ce8a57324f4759ddb0cd3ac5777965e70a503cacdb0d4a074cf806a6b08f1",
       "dependency_lock": []
     },
     {
@@ -1578,8 +1642,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "智谱 · BigModel",
-      "summary": "智谱 BigModel OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "智谱 · BigModel 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1608,10 +1672,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/bigmodel",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "23e800bf7b8afb0bbb0c938cc5cb08ad90d2c7cc75961a0a76f4fad958673c72",
+      "content_sha256": "9c961d1bca3c9e8aab261266a2d15a3204703a25cbe4fe5021327c00fec0f4aa",
       "dependency_lock": []
     },
     {
@@ -1619,8 +1683,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Cerebras",
-      "summary": "Cerebras Inference OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "Cerebras 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1648,10 +1712,106 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/cerebras",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "a7b04d9cce0fdd619b58890de260e1ba767a1ee996bbb07485af865102edbec9",
+      "content_sha256": "e66d17207ce51a46a26c7fd5f6ac9072acdec1585b5b5e180dff861c01087771",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/chutes",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Chutes AI",
+      "summary": "Chutes AI 适配器预设，支持 openai-chat / openai-responses。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Chutes AI",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/chutes",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "168e3143993310ef2a014b19bce6634e9fc1f5e71e0d3fc9866309f9cf4b06ac",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/cloudflare-workers-ai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Cloudflare Workers AI",
+      "summary": "Cloudflare Workers AI 适配器预设，支持 openai-chat。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Cloudflare Workers AI",
+        "自定义端点"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/cloudflare-workers-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "13628b5ce4afae95baffc0e9b0169f1c22b3c619e125f0a943470d704483194e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/cohere",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Cohere",
+      "summary": "Cohere 适配器预设，支持 openai-chat。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Cohere",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/cohere",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "62c4384106b77857f29d4cebae923863c314e0b5f5933a16359f343c28098cb7",
       "dependency_lock": []
     },
     {
@@ -1659,8 +1819,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "阿里云百炼 · DashScope",
-      "summary": "阿里云百炼 OpenAI 兼容模式预设。",
-      "version": "1.0.0",
+      "summary": "阿里云百炼 · DashScope 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 4 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1690,10 +1850,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/dashscope",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "6bc886477437e229d97ca8413879c72c2c11acaa1095f84a3587950f3b264a11",
+      "content_sha256": "870369134182c60d00937f447df25f4a09000550c51e52c7a10233c48e80d9fa",
       "dependency_lock": []
     },
     {
@@ -1701,8 +1861,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "DeepInfra",
-      "summary": "DeepInfra OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "DeepInfra 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1730,10 +1890,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/deepinfra",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "0f69873996395af638a23dc523e39bff0d8fb3ac23087922743914a0f0d3a6e3",
+      "content_sha256": "11cdb7e1a9ca04e9454b162cad81eab7cd3eb812473234ea7abb7d56309cccd5",
       "dependency_lock": []
     },
     {
@@ -1741,8 +1901,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "DeepSeek",
-      "summary": "DeepSeek 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
-      "version": "1.0.0",
+      "summary": "DeepSeek 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，支持自动拉取模型列表与官方 API 余额查询。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1770,10 +1930,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/deepseek",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "80dde0d83eba915727609fde4eb05eba4a2794f696f9803422732c56c2499dc2",
+      "content_sha256": "79c7b751af46a961bf427b3990bc765e34e56dde2da513d2d860a753131be53a",
       "dependency_lock": []
     },
     {
@@ -1781,8 +1941,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Fireworks AI",
-      "summary": "Fireworks AI OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "Fireworks AI 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1810,10 +1970,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/fireworks",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "c1bdc2a322623905163e8116f8eb1d4af3aaff0951d19b1bee02731882769e80",
+      "content_sha256": "5b5700782eba2a9f5c02ce8054a416fb46d455dafb7df67c97b300b4e569cf1b",
       "dependency_lock": []
     },
     {
@@ -1821,8 +1981,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "OpenAI 兼容（通用）",
-      "summary": "适用于任意兼容 OpenAI Chat / Responses 协议的 API 供应商或中转站。",
-      "version": "1.0.0",
+      "summary": "OpenAI 兼容（通用） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1851,10 +2011,42 @@
         "license": "NOASSERTION"
       },
       "path": "provider-presets/generic-openai",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "b32508698abf1d8a9dc206a170c657d90af783f74d71855d78c63c823a9e9eb2",
+      "content_sha256": "55eb4afc8116867f0d5a97c34a6a7b8c4af577d351a453655fb4d4454960a7e9",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/gitee-ai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "模力方舟 · Gitee AI",
+      "summary": "模力方舟 · Gitee AI 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "模力方舟 · Gitee AI",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/gitee-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "78e5e35eca2de0a305ea9ed952af03f54838f7761a2e67fc3d3a453771709d16",
       "dependency_lock": []
     },
     {
@@ -1862,8 +2054,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Google Gemini",
-      "summary": "Google Gemini 官方预设，使用 OpenAI 兼容的 Chat Completions 接口。",
-      "version": "1.0.0",
+      "summary": "Google Gemini 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1892,10 +2084,42 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/google-gemini",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "2de3cf80f188e9a88cd962c979b96458364ae302bd8d9b18a033fe0f59daa9e6",
+      "content_sha256": "e9e95bb3b08b471b9e54c8166960298b98f0ad84d6d31d9c6864a80e25a02b8e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/google-vertex",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Google Vertex AI",
+      "summary": "Google Vertex AI 适配器预设，支持 openai-chat / openai-responses。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Google Vertex AI",
+        "自定义端点"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/google-vertex",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "a7f13d581621e25fea356659e1b8d861aa3cfc78b24594ba2c21ce61c1f16639",
       "dependency_lock": []
     },
     {
@@ -1903,8 +2127,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Groq",
-      "summary": "Groq Cloud OpenAI 兼容接口预设，支持模型列表刷新。",
-      "version": "1.0.0",
+      "summary": "Groq 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1932,19 +2156,51 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/groq",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "c6a6e69459b82f4102b3c314a06a43be9ba48f979b5ac10bb99253fecffe3464",
+      "content_sha256": "71be4596b049132a9d0c3532b5b7bd559258e192a2f7a04dada4a2540852355b",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/huggingface",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Hugging Face Inference Providers",
+      "summary": "Hugging Face Inference Providers 适配器预设，支持 openai-chat / openai-responses。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Hugging Face Inference Providers",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/huggingface",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "46ff598ea392e17be751cd92162e85c4e4051002070b445d724b5656004a999f",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/hunyuan",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "腾讯混元",
-      "summary": "腾讯混元 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "腾讯混元 · Hunyuan",
+      "summary": "腾讯混元 · Hunyuan 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 4 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1973,10 +2229,106 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/hunyuan",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "539c7acc7063ff66aa52928853f9f34d748272893bb78ee768e742358c20c085",
+      "content_sha256": "b75fad8d18a4ad0aa4b64d1c404df442ad29967780aff3eff1a87400ac7a4db2",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/hyperbolic",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Hyperbolic",
+      "summary": "Hyperbolic 适配器预设，支持 openai-chat。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Hyperbolic",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/hyperbolic",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "eaf2cd4e52182017cdae5be576cec4394e369f22dfa3627ac01f6c3d943f0b2d",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/infini-ai",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "无问芯穹 · Infini-AI",
+      "summary": "无问芯穹 · Infini-AI 适配器预设，支持 openai-chat / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "无问芯穹 · Infini-AI",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/infini-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "702a24d7ba30927f4832e288345147e9e45a5cf05e514d20afce5c273d37feab",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/litellm",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "LiteLLM Proxy",
+      "summary": "LiteLLM Proxy 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "LiteLLM Proxy",
+        "自定义端点"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/litellm",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "721903e72a9d1158b3c57d3db891291827c7b505fbe31c6e3d0041ca9e50235b",
       "dependency_lock": []
     },
     {
@@ -1984,8 +2336,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "LM Studio（本地）",
-      "summary": "本机 LM Studio OpenAI 兼容服务，默认 http://127.0.0.1:1234/v1。",
-      "version": "1.0.0",
+      "summary": "LM Studio（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2014,10 +2366,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/lmstudio",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "779ec572b017e79b1c8c964791da6e78da910974f5b93d1a48de5bbfecba4852",
+      "content_sha256": "6d25df636b1cb0ccd4059ee98fb18b8e437162dbe8e878f53cb67d40fe738df8",
       "dependency_lock": []
     },
     {
@@ -2025,8 +2377,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "MiniMax",
-      "summary": "MiniMax OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "MiniMax 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2054,10 +2406,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/minimax",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "7bf065affd58b2b1f105ff75a8b3f6eae520b79c325434a6b98fc4cec44c0d2f",
+      "content_sha256": "a7207468ec69c4e4f4d6b2fc46ec2ae6630c7b962292a5f36df9d2ded6aa1f83",
       "dependency_lock": []
     },
     {
@@ -2065,8 +2417,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Mistral AI",
-      "summary": "Mistral AI 官方 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "Mistral AI 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2094,10 +2446,42 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/mistral",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "81a323b758a377bd59d138b90bc53b00f83c7449619cd81ac0f1bed6bea59f99",
+      "content_sha256": "b7c08a670b104dff36abe4d37e55c4622b95c72a334c7b7deef2a2ce96c135ac",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/modelscope",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "魔搭社区 · ModelScope",
+      "summary": "魔搭社区 · ModelScope 适配器预设，支持 openai-chat / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "魔搭社区 · ModelScope",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/modelscope",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "b58a1caab6a4569cdb506f1f15f36ab82628994e5c1f4db0d36304729deae5ab",
       "dependency_lock": []
     },
     {
@@ -2105,8 +2489,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Moonshot（Kimi）",
-      "summary": "Moonshot / Kimi 官方 OpenAI 兼容接口预设，支持模型列表与账户余额查询。",
-      "version": "1.0.0",
+      "summary": "Moonshot（Kimi） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2136,10 +2520,106 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/moonshot",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "fa1feade85a993e216fe68a4c16e5a5799707e12f2e51848ce5c4afe35eafe11",
+      "content_sha256": "e1b5df5eef67fc5385547c2ea67e1bb24ee4a72fac532127e6d70f2283cdec0e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/nebius",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Nebius Token Factory",
+      "summary": "Nebius Token Factory 适配器预设，支持 openai-chat。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Nebius Token Factory",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/nebius",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "57e508f0a74da93326a9f0e0eda8d63b60a726da3186f8a9494539d894a39bfa",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/new-api",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "New API / One API",
+      "summary": "New API / One API 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "New API / One API",
+        "自定义端点"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/new-api",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "46ad93aa495b6f22dbc192fa120e7d1473496edd1f7b48d844779274647a6291",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/novita",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Novita AI",
+      "summary": "Novita AI 适配器预设，支持 openai-chat / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Novita AI",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/novita",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "055e4ef54133f7b76cd150a04865ca60d15587940f695b799a4913aa16fea7ff",
       "dependency_lock": []
     },
     {
@@ -2147,8 +2627,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "NVIDIA NIM",
-      "summary": "NVIDIA NIM OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "NVIDIA NIM 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2177,10 +2657,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/nvidia-nim",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "447fd79e76b39b24d89ed574123498a68892f84c640ad719eeca2e575d2bf74e",
+      "content_sha256": "a67467a39cc0bcecb8dd59da6cd5e1488ae2b43eeb43168bf31afb3ae595fb26",
       "dependency_lock": []
     },
     {
@@ -2188,8 +2668,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Ollama（本地）",
-      "summary": "本机 Ollama 服务免鉴权预设（默认 127.0.0.1:11434/v1）。",
-      "version": "1.0.0",
+      "summary": "Ollama（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2218,10 +2698,10 @@
         "license": "NOASSERTION"
       },
       "path": "provider-presets/ollama",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "47b88845a61d669b9f3a557db10139fa9eea26296edb2d27ca932e4aa0ad546d",
+      "content_sha256": "9bc283114b95f377d4a2bb53ff1a5c4a29f455fb0af349ca9957bcbcdacd726b",
       "dependency_lock": []
     },
     {
@@ -2229,8 +2709,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "OpenAI",
-      "summary": "OpenAI 官方 API 预设（支持 Responses 与 Chat Completions 协议）。",
-      "version": "1.0.0",
+      "summary": "OpenAI 官方适配器预设，支持 OpenAI Responses / OpenAI Chat 协议，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2258,10 +2738,10 @@
         "license": "NOASSERTION"
       },
       "path": "provider-presets/openai",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "bef333140a03310b16f1d69b1d3d2e44c771db46ec12c7d7f7a388154222967d",
+      "content_sha256": "7fa0cc40318ef207f090ea56dda26635f1346dbc2c6e1f8547517763dad10971",
       "dependency_lock": []
     },
     {
@@ -2310,8 +2790,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "OpenRouter",
-      "summary": "OpenRouter 聚合路由预设（支持拉取模型列表与 Key 额度查询）。",
-      "version": "1.0.0",
+      "summary": "OpenRouter 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与官方 API 余额查询。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2340,10 +2820,10 @@
         "license": "NOASSERTION"
       },
       "path": "provider-presets/openrouter",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "01e15c1ecee347ec72d232fe18ec3006153085c7d696071d1b2e886ef47c93c6",
+      "content_sha256": "5df177fda9827ae6365c9fe2e7c169bf160ac85e8a4aec94d933591c3120f265",
       "dependency_lock": []
     },
     {
@@ -2351,8 +2831,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Perplexity",
-      "summary": "Perplexity OpenAI 兼容接口预设（联网搜索模型）。",
-      "version": "1.0.0",
+      "summary": "Perplexity 官方适配器预设，支持 OpenAI Chat / OpenAI Responses 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2381,19 +2861,51 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/perplexity",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "30a827cb70a7d85aac1c8af37159fe169d2faa7a1bbf316807127aee21c03108",
+      "content_sha256": "7c175ba2fe22927199c2aab496491d45919c78c87bda1dfe4d78bc5e4578f65a",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/ppio",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "派欧云 · PPIO",
+      "summary": "派欧云 · PPIO 适配器预设，支持 openai-chat / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "派欧云 · PPIO",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/ppio",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "1ed0b16fe09483b5c4993397c6300396ef24a98969d9084bf422370b4ff269df",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/qianfan",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "百度千帆",
-      "summary": "百度智能云千帆 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "百度千帆 · Qianfan",
+      "summary": "百度千帆 · Qianfan 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2422,10 +2934,42 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/qianfan",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "c0ebdb4f2860f82e9c383462c2478d0267e890f8363ed92b3e7603c3772755b1",
+      "content_sha256": "312bfd2328b11079465565a7bd9cbf60fd3c61006ef6a7e69ac35fe8ff547e71",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/sambanova",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "SambaNova Cloud",
+      "summary": "SambaNova Cloud 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "SambaNova Cloud",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/sambanova",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "06d70f2852932eacdfef299d46a937a1c718ae1a0d41a3be93ff8e1fb7176c19",
       "dependency_lock": []
     },
     {
@@ -2433,8 +2977,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "SiliconFlow（硅基流动）",
-      "summary": "SiliconFlow 官方 OpenAI 兼容接口预设，支持模型列表刷新。",
-      "version": "1.0.0",
+      "summary": "SiliconFlow（硅基流动） 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2463,19 +3007,19 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/siliconflow",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "97207dec3cd486f7d1b510b10c4d4009e15eb2a058314d0a0044329a2006f0f4",
+      "content_sha256": "181b998f8b1ec27d08a9419fb5c80667b27416964df773dbc9eb688db6a09737",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/stepfun",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "阶跃星辰 StepFun",
-      "summary": "阶跃星辰 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "阶跃星辰 · StepFun",
+      "summary": "阶跃星辰 · StepFun 官方适配器预设，支持 OpenAI Chat / Anthropic Messages 协议，内置 2 个官方区域端点，支持自动拉取模型列表与官方 API 余额查询。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2504,10 +3048,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/stepfun",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "a52eeab4d9bb4c190ff01e9ce1612f6aa86e9329cd6479522075697d4c9f331e",
+      "content_sha256": "de422fa3cfdcdbb79d2c2f936f9d66bfb6cc8c1ac9c6dc2355846fd0816fb73e",
       "dependency_lock": []
     },
     {
@@ -2515,8 +3059,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "Together AI",
-      "summary": "Together AI OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "Together AI 官方适配器预设，支持 OpenAI Chat 协议，内置 2 个官方区域端点，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2544,19 +3088,51 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/together",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "1f04763ec139bf9ba648cf095ece950b5db9346808716151b2c014f1536a71e4",
+      "content_sha256": "679c31b0b3ddffec873ecb87024f38a36319771d8a1addfd54e34fb58fca0a1e",
+      "dependency_lock": []
+    },
+    {
+      "id": "provider-presets/vercel-ai-gateway",
+      "type": "provider_preset",
+      "market_group": "infra",
+      "name": "Vercel AI Gateway",
+      "summary": "Vercel AI Gateway 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "license": "Apache-2.0",
+      "categories": [
+        "模型网关",
+        "工程"
+      ],
+      "tags": [
+        "Vercel AI Gateway",
+        "官方API"
+      ],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "preset": "preset.json",
+        "readme": "readme.md"
+      },
+      "path": "provider-presets/vercel-ai-gateway",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "updated_at": "2026-12-08T01:57:30-05:00",
+      "source": "official",
+      "content_sha256": "03982eab7253036e839ff7cf473fbb85cba60aed770337b451321f8db714a46d",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/vllm",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "vLLM（自托管）",
-      "summary": "自托管 vLLM OpenAI 兼容服务，默认 http://127.0.0.1:8000/v1。",
-      "version": "1.0.0",
+      "name": "vLLM（本地）",
+      "summary": "vLLM（本地） 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2585,10 +3161,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/vllm",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "d40070b721573816828944ddaf27e7341d333d08fdb3a684f9a5f5b3d7c89ede",
+      "content_sha256": "5402eefa8556e4758c65787e04df3cf5d812c3cc21cef6e90c7ecabc801a8c61",
       "dependency_lock": []
     },
     {
@@ -2596,8 +3172,8 @@
       "type": "provider_preset",
       "market_group": "infra",
       "name": "火山方舟",
-      "summary": "火山引擎方舟 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "summary": "火山方舟 官方适配器预设，支持 OpenAI Chat / OpenAI Responses / Anthropic Messages 协议，内置 3 个官方区域端点，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2626,19 +3202,19 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/volcengine-ark",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "e50f1037b09cd08dd61819e5788edaf6b87f7dd87f67d963674d4aa6874f67af",
+      "content_sha256": "85e93b04cb4b73dcf0d49d467ce4eb70078fcd1a48faefc7d159da6af8001124",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/xai",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "xAI（Grok）",
-      "summary": "xAI 官方 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "xAI (Grok)",
+      "summary": "xAI (Grok) 官方适配器预设，支持 OpenAI Responses / OpenAI Chat 协议，内置 2 个官方区域端点，支持自动拉取模型列表与响应头实时限流监测。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2667,19 +3243,19 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/xai",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "d36e1fd9db80cf9bd84ef9d1db09db3d48d796904bca6525bf4253b5c39344c6",
+      "content_sha256": "39599a9b535299b9a3ce3baa71017bf67e80a61ae2f90b02cdb1038e0046fed9",
       "dependency_lock": []
     },
     {
       "id": "provider-presets/yi-01ai",
       "type": "provider_preset",
       "market_group": "infra",
-      "name": "零一万物 Yi",
-      "summary": "零一万物 OpenAI 兼容接口预设。",
-      "version": "1.0.0",
+      "name": "零一万物 · Yi",
+      "summary": "零一万物 · Yi 官方适配器预设，支持 OpenAI Chat 协议，支持自动拉取模型列表与供应商控制台查看额度。",
+      "version": "1.1.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -2708,10 +3284,10 @@
         "license": "Apache-2.0"
       },
       "path": "provider-presets/yi-01ai",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "updated_at": "2026-12-07T13:45:54-05:00",
       "source": "official",
-      "content_sha256": "50753a1d6f2c47ff04704553131753d210b8d03c63d537a8ebceafbe5684f0db",
+      "content_sha256": "f8399e44a690302d0c37b07289d6f135683185b7ff975d4f0a5111db18454452",
       "dependency_lock": []
     },
     {
@@ -4190,11 +4766,59 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/anthropic",
+      "version": "1.1.0",
+      "path": "provider-presets/anthropic",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "d850cdbf643b7d82d15a237933b6c9b46e838e7eff29c687c504711477f730bd",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/aws-bedrock",
+      "version": "1.0.0",
+      "path": "provider-presets/aws-bedrock",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "1bd6062dca37f2f03a7c3b03bcdddb86921cf6b1779d92fbaef8a7c7605725ed",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/azure-openai",
+      "version": "1.0.0",
+      "path": "provider-presets/azure-openai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "c9d757dbfcbf374d8ec96f1da928467f8c99228e113ee98cf909f27d5782a533",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/baichuan",
       "version": "1.0.0",
       "path": "provider-presets/baichuan",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "1dbc00244ee3f72b653acc261cf54f81a0dc5327aafd720ca0093b511f3d0d06",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/baichuan",
+      "version": "1.1.0",
+      "path": "provider-presets/baichuan",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "260ce8a57324f4759ddb0cd3ac5777965e70a503cacdb0d4a074cf806a6b08f1",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4214,6 +4838,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/bigmodel",
+      "version": "1.1.0",
+      "path": "provider-presets/bigmodel",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "9c961d1bca3c9e8aab261266a2d15a3204703a25cbe4fe5021327c00fec0f4aa",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/cerebras",
       "version": "1.0.0",
       "path": "provider-presets/cerebras",
@@ -4226,11 +4862,71 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/cerebras",
+      "version": "1.1.0",
+      "path": "provider-presets/cerebras",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "e66d17207ce51a46a26c7fd5f6ac9072acdec1585b5b5e180dff861c01087771",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/chutes",
+      "version": "1.0.0",
+      "path": "provider-presets/chutes",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "168e3143993310ef2a014b19bce6634e9fc1f5e71e0d3fc9866309f9cf4b06ac",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/cloudflare-workers-ai",
+      "version": "1.0.0",
+      "path": "provider-presets/cloudflare-workers-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "13628b5ce4afae95baffc0e9b0169f1c22b3c619e125f0a943470d704483194e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/cohere",
+      "version": "1.0.0",
+      "path": "provider-presets/cohere",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "62c4384106b77857f29d4cebae923863c314e0b5f5933a16359f343c28098cb7",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/dashscope",
       "version": "1.0.0",
       "path": "provider-presets/dashscope",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "6bc886477437e229d97ca8413879c72c2c11acaa1095f84a3587950f3b264a11",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/dashscope",
+      "version": "1.1.0",
+      "path": "provider-presets/dashscope",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "870369134182c60d00937f447df25f4a09000550c51e52c7a10233c48e80d9fa",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4250,11 +4946,35 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/deepinfra",
+      "version": "1.1.0",
+      "path": "provider-presets/deepinfra",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "11cdb7e1a9ca04e9454b162cad81eab7cd3eb812473234ea7abb7d56309cccd5",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/deepseek",
       "version": "1.0.0",
       "path": "provider-presets/deepseek",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "80dde0d83eba915727609fde4eb05eba4a2794f696f9803422732c56c2499dc2",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/deepseek",
+      "version": "1.1.0",
+      "path": "provider-presets/deepseek",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "79c7b751af46a961bf427b3990bc765e34e56dde2da513d2d860a753131be53a",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4274,6 +4994,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/fireworks",
+      "version": "1.1.0",
+      "path": "provider-presets/fireworks",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "5b5700782eba2a9f5c02ce8054a416fb46d455dafb7df67c97b300b4e569cf1b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/generic-openai",
       "version": "1.0.0",
       "path": "provider-presets/generic-openai",
@@ -4282,6 +5014,30 @@
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/generic-openai",
+      "version": "1.1.0",
+      "path": "provider-presets/generic-openai",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "55eb4afc8116867f0d5a97c34a6a7b8c4af577d351a453655fb4d4454960a7e9",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/gitee-ai",
+      "version": "1.0.0",
+      "path": "provider-presets/gitee-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "78e5e35eca2de0a305ea9ed952af03f54838f7761a2e67fc3d3a453771709d16",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
       },
       "source": "official"
     },
@@ -4298,6 +5054,30 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/google-gemini",
+      "version": "1.1.0",
+      "path": "provider-presets/google-gemini",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "e9e95bb3b08b471b9e54c8166960298b98f0ad84d6d31d9c6864a80e25a02b8e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/google-vertex",
+      "version": "1.0.0",
+      "path": "provider-presets/google-vertex",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "a7f13d581621e25fea356659e1b8d861aa3cfc78b24594ba2c21ce61c1f16639",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/groq",
       "version": "1.0.0",
       "path": "provider-presets/groq",
@@ -4306,6 +5086,30 @@
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/groq",
+      "version": "1.1.0",
+      "path": "provider-presets/groq",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "71be4596b049132a9d0c3532b5b7bd559258e192a2f7a04dada4a2540852355b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/huggingface",
+      "version": "1.0.0",
+      "path": "provider-presets/huggingface",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "46ff598ea392e17be751cd92162e85c4e4051002070b445d724b5656004a999f",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
       },
       "source": "official"
     },
@@ -4322,11 +5126,71 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/hunyuan",
+      "version": "1.1.0",
+      "path": "provider-presets/hunyuan",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "b75fad8d18a4ad0aa4b64d1c404df442ad29967780aff3eff1a87400ac7a4db2",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/hyperbolic",
+      "version": "1.0.0",
+      "path": "provider-presets/hyperbolic",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "eaf2cd4e52182017cdae5be576cec4394e369f22dfa3627ac01f6c3d943f0b2d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/infini-ai",
+      "version": "1.0.0",
+      "path": "provider-presets/infini-ai",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "702a24d7ba30927f4832e288345147e9e45a5cf05e514d20afce5c273d37feab",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/litellm",
+      "version": "1.0.0",
+      "path": "provider-presets/litellm",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "721903e72a9d1158b3c57d3db891291827c7b505fbe31c6e3d0041ca9e50235b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/lmstudio",
       "version": "1.0.0",
       "path": "provider-presets/lmstudio",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "779ec572b017e79b1c8c964791da6e78da910974f5b93d1a48de5bbfecba4852",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/lmstudio",
+      "version": "1.1.0",
+      "path": "provider-presets/lmstudio",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "6d25df636b1cb0ccd4059ee98fb18b8e437162dbe8e878f53cb67d40fe738df8",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4346,6 +5210,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/minimax",
+      "version": "1.1.0",
+      "path": "provider-presets/minimax",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "a7207468ec69c4e4f4d6b2fc46ec2ae6630c7b962292a5f36df9d2ded6aa1f83",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/mistral",
       "version": "1.0.0",
       "path": "provider-presets/mistral",
@@ -4354,6 +5230,30 @@
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/mistral",
+      "version": "1.1.0",
+      "path": "provider-presets/mistral",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "b7c08a670b104dff36abe4d37e55c4622b95c72a334c7b7deef2a2ce96c135ac",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/modelscope",
+      "version": "1.0.0",
+      "path": "provider-presets/modelscope",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "b58a1caab6a4569cdb506f1f15f36ab82628994e5c1f4db0d36304729deae5ab",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
       },
       "source": "official"
     },
@@ -4370,11 +5270,71 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/moonshot",
+      "version": "1.1.0",
+      "path": "provider-presets/moonshot",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "e1b5df5eef67fc5385547c2ea67e1bb24ee4a72fac532127e6d70f2283cdec0e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/nebius",
+      "version": "1.0.0",
+      "path": "provider-presets/nebius",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "57e508f0a74da93326a9f0e0eda8d63b60a726da3186f8a9494539d894a39bfa",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/new-api",
+      "version": "1.0.0",
+      "path": "provider-presets/new-api",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "46ad93aa495b6f22dbc192fa120e7d1473496edd1f7b48d844779274647a6291",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/novita",
+      "version": "1.0.0",
+      "path": "provider-presets/novita",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "055e4ef54133f7b76cd150a04865ca60d15587940f695b799a4913aa16fea7ff",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/nvidia-nim",
       "version": "1.0.0",
       "path": "provider-presets/nvidia-nim",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "447fd79e76b39b24d89ed574123498a68892f84c640ad719eeca2e575d2bf74e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/nvidia-nim",
+      "version": "1.1.0",
+      "path": "provider-presets/nvidia-nim",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "a67467a39cc0bcecb8dd59da6cd5e1488ae2b43eeb43168bf31afb3ae595fb26",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4394,11 +5354,35 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/ollama",
+      "version": "1.1.0",
+      "path": "provider-presets/ollama",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "9bc283114b95f377d4a2bb53ff1a5c4a29f455fb0af349ca9957bcbcdacd726b",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/openai",
       "version": "1.0.0",
       "path": "provider-presets/openai",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "bef333140a03310b16f1d69b1d3d2e44c771db46ec12c7d7f7a388154222967d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/openai",
+      "version": "1.1.0",
+      "path": "provider-presets/openai",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "7fa0cc40318ef207f090ea56dda26635f1346dbc2c6e1f8547517763dad10971",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4430,6 +5414,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/openrouter",
+      "version": "1.1.0",
+      "path": "provider-presets/openrouter",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "5df177fda9827ae6365c9fe2e7c169bf160ac85e8a4aec94d933591c3120f265",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/perplexity",
       "version": "1.0.0",
       "path": "provider-presets/perplexity",
@@ -4438,6 +5434,30 @@
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/perplexity",
+      "version": "1.1.0",
+      "path": "provider-presets/perplexity",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "7c175ba2fe22927199c2aab496491d45919c78c87bda1dfe4d78bc5e4578f65a",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/ppio",
+      "version": "1.0.0",
+      "path": "provider-presets/ppio",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "1ed0b16fe09483b5c4993397c6300396ef24a98969d9084bf422370b4ff269df",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
       },
       "source": "official"
     },
@@ -4454,11 +5474,47 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/qianfan",
+      "version": "1.1.0",
+      "path": "provider-presets/qianfan",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "312bfd2328b11079465565a7bd9cbf60fd3c61006ef6a7e69ac35fe8ff547e71",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/sambanova",
+      "version": "1.0.0",
+      "path": "provider-presets/sambanova",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "06d70f2852932eacdfef299d46a937a1c718ae1a0d41a3be93ff8e1fb7176c19",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/siliconflow",
       "version": "1.0.0",
       "path": "provider-presets/siliconflow",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "97207dec3cd486f7d1b510b10c4d4009e15eb2a058314d0a0044329a2006f0f4",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/siliconflow",
+      "version": "1.1.0",
+      "path": "provider-presets/siliconflow",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "181b998f8b1ec27d08a9419fb5c80667b27416964df773dbc9eb688db6a09737",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4478,6 +5534,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/stepfun",
+      "version": "1.1.0",
+      "path": "provider-presets/stepfun",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "de422fa3cfdcdbb79d2c2f936f9d66bfb6cc8c1ac9c6dc2355846fd0816fb73e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/together",
       "version": "1.0.0",
       "path": "provider-presets/together",
@@ -4490,11 +5558,47 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/together",
+      "version": "1.1.0",
+      "path": "provider-presets/together",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "679c31b0b3ddffec873ecb87024f38a36319771d8a1addfd54e34fb58fca0a1e",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/vercel-ai-gateway",
+      "version": "1.0.0",
+      "path": "provider-presets/vercel-ai-gateway",
+      "commit_sha": "520ddf471ed4b9f2465e5dbaa2476052ab1a489e",
+      "content_sha256": "03982eab7253036e839ff7cf473fbb85cba60aed770337b451321f8db714a46d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.16"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/vllm",
       "version": "1.0.0",
       "path": "provider-presets/vllm",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "d40070b721573816828944ddaf27e7341d333d08fdb3a684f9a5f5b3d7c89ede",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/vllm",
+      "version": "1.1.0",
+      "path": "provider-presets/vllm",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "5402eefa8556e4758c65787e04df3cf5d812c3cc21cef6e90c7ecabc801a8c61",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -4514,6 +5618,18 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/volcengine-ark",
+      "version": "1.1.0",
+      "path": "provider-presets/volcengine-ark",
+      "commit_sha": "3baf8e32412a9af8acb05bb1c38564e0bdc62bda",
+      "content_sha256": "85e93b04cb4b73dcf0d49d467ce4eb70078fcd1a48faefc7d159da6af8001124",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/xai",
       "version": "1.0.0",
       "path": "provider-presets/xai",
@@ -4526,11 +5642,35 @@
       "source": "official"
     },
     {
+      "id": "provider-presets/xai",
+      "version": "1.1.0",
+      "path": "provider-presets/xai",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "39599a9b535299b9a3ce3baa71017bf67e80a61ae2f90b02cdb1038e0046fed9",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
       "id": "provider-presets/yi-01ai",
       "version": "1.0.0",
       "path": "provider-presets/yi-01ai",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "50753a1d6f2c47ff04704553131753d210b8d03c63d537a8ebceafbe5684f0db",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0"
+      },
+      "source": "official"
+    },
+    {
+      "id": "provider-presets/yi-01ai",
+      "version": "1.1.0",
+      "path": "provider-presets/yi-01ai",
+      "commit_sha": "ffe1e9ad2d582f83f78b6df92528ab009c94fbeb",
+      "content_sha256": "f8399e44a690302d0c37b07289d6f135683185b7ff975d4f0a5111db18454452",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0"
@@ -6164,7 +7304,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 1,
-  "head_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-  "generated_at": "2026-12-07T12:16:54+08:00"
+  "catalog_revision": 2,
+  "head_sha": "1637f58354210479a8ab82af2ed1b245bea88358",
+  "generated_at": "2026-12-08T16:17:37+08:00"
 }
