@@ -5,7 +5,7 @@
   "market_group": "system",
   "name": "上线交接独立评审",
   "summary": "按交付原件评阅内部交接中的事实、行动和权限。",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [

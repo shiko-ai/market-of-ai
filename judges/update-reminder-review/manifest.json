@@ -5,7 +5,7 @@
   "market_group": "system",
   "name": "更新状态机独立评审",
   "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [
