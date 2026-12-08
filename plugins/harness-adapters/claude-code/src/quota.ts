@@ -247,6 +247,17 @@ const readClaudeManualQuota = manualQuotaReader(
   },
 );
 
+async function readClaudeJsonFile(path: string): Promise<Record<string, unknown> | null> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
+  if (!file) return null;
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > 4 * 1024 * 1024) return null;
+    return asRecord(JSON.parse(await file.readFile("utf8")));
+  } catch { return null; }
+  finally { await file.close(); }
+}
+
 async function readClaudeCachedUsage(path: string) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
   if (!file) return null;
@@ -257,6 +268,61 @@ async function readClaudeCachedUsage(path: string) {
     return parseClaudeUsage(config?.cachedUsageUtilization, info.mtime.toISOString());
   } catch { return null; }
   finally { await file.close(); }
+}
+
+const OFFICIAL_ANTHROPIC_HOST = "api.anthropic.com";
+
+function inspectCustomBaseUrl(rawUrl: string): { isCustom: boolean; safeHost?: string } {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return { isCustom: false };
+  try {
+    const parsed = new URL(trimmed);
+    const hostname = parsed.hostname.toLowerCase();
+    if (parsed.protocol === "https:" && hostname === OFFICIAL_ANTHROPIC_HOST) {
+      return { isCustom: false };
+    }
+    const host = parsed.host.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, "").trim().slice(0, 80);
+    return { isCustom: true, ...(host ? { safeHost: host } : {}) };
+  } catch {
+    return { isCustom: true };
+  }
+}
+
+async function detectCustomEndpointQuotaNotice(
+  profile: string,
+  runtimeEnv?: Record<string, string | undefined>,
+): Promise<string | null> {
+  const [settings, localSettings] = await Promise.all([
+    readClaudeJsonFile(join(profile, "settings.json")),
+    readClaudeJsonFile(join(profile, "settings.local.json")),
+  ]);
+  const settingsEnv = asRecord(settings?.env);
+  const localEnv = asRecord(localSettings?.env);
+  const readVar = (key: string): string | undefined => {
+    for (const source of [runtimeEnv, localEnv, settingsEnv]) {
+      if (!source || !(key in source)) continue;
+      const value = source[key];
+      if (typeof value === "string") return value.trim();
+    }
+    return undefined;
+  };
+
+  const baseUrl = readVar("ANTHROPIC_BASE_URL");
+  if (baseUrl) {
+    const inspected = inspectCustomBaseUrl(baseUrl);
+    if (inspected.isCustom) {
+      return inspected.safeHost
+        ? `当前配置指向自定义端点（${inspected.safeHost}，非 Anthropic 官方订阅），无法查询 Claude 官方订阅额度；请在对应网关或官方账号池中查看。`
+        : "当前配置指向自定义端点（非 Anthropic 官方订阅），无法查询 Claude 官方订阅额度；请在对应网关或官方账号池中查看。";
+    }
+  }
+
+  const apiKey = readVar("ANTHROPIC_API_KEY");
+  if (apiKey) {
+    return "当前配置使用 ANTHROPIC_API_KEY（非 Anthropic 官方订阅），无法查询 Claude 官方订阅额度；请在 Anthropic Console 或官方账号池中查看。";
+  }
+
+  return null;
 }
 
 export async function readClaudeOfflineQuota(options: HarnessReadQuotaOptions = {}): Promise<HarnessQuotaUpdate | null> {
@@ -288,6 +354,17 @@ export async function readClaudeOfflineQuota(options: HarnessReadQuotaOptions = 
     .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0] ?? null;
   const profile = environment ? defaultDir : roots.size === 1 ? [...roots][0] : undefined;
   if (!profile) return snapshot;
+  if (options.manual === true && !snapshot) {
+    const customNotice = await detectCustomEndpointQuotaNotice(profile, environment ? environment.env : process.env);
+    if (customNotice) {
+      return {
+        state: "unknown",
+        source: "adapter-query",
+        checkedAt: new Date().toISOString(),
+        message: customNotice,
+      };
+    }
+  }
   const home = environment?.env?.HOME ?? environment?.homeDir ?? homedir();
   return readClaudeManualQuota(options, profile, buildIsolatedEnv(process.env, { HOME: home, CLAUDE_CONFIG_DIR: profile }), snapshot);
 }

@@ -136,3 +136,60 @@ test("ClaudeTurnStream refreshes delayed AskUserQuestion input, warns once, and 
   assert.match(notices[0].text, /Ship 0\.3\.4\?[\s\S]*Yes（Now）[\s\S]*Wait[\s\S]*请在 Shiko 中断本轮后，直接以文字回复你的选择。$/);
   start("q-reset", "AskUserQuestion"); stream.reset(); await delay(50); assert.equal(notices.length, 1);
 });
+
+test("Claude manual quota refresh returns neutral notice without parse error or secret leaks for custom endpoints and API keys", async t => {
+  const root = await mkdtemp(join(tmpdir(), "claude-custom-quota-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const spawned = join(root, "spawned.txt");
+  const fakeClaude = join(root, "fake-claude.mjs");
+  await writeFile(fakeClaude, [
+    "#!" + process.execPath,
+    'import * as fs from "node:fs";',
+    `fs.writeFileSync(${JSON.stringify(spawned)}, "ran");`,
+    'console.log(JSON.stringify({ result: JSON.stringify({ five_hour: { utilization: 0.3 } }) }));',
+  ].join("\n"), { mode: 0o700 });
+
+  // 1. Custom ANTHROPIC_BASE_URL in settings.json (with embedded credentials/query secrets that must never leak).
+  const customDir = join(root, "custom-url");
+  await mkdir(customDir, { recursive: true });
+  await writeFile(join(customDir, "settings.json"), JSON.stringify({
+    env: {
+      ANTHROPIC_BASE_URL: "https://user:super-secret-pass@opencode.ai/v1/relay?token=sk-url-leak",
+      ANTHROPIC_AUTH_TOKEN: "sk-auth-secret-123",
+    },
+  }));
+  assert.equal(await readClaudeOfflineQuota({ environment: { configDir: customDir }, entryPath: fakeClaude, manual: false }), null);
+  const customRes = await readClaudeOfflineQuota({ environment: { configDir: customDir }, entryPath: fakeClaude, manual: true });
+  assert.equal(customRes?.state, "unknown");
+  assert.equal(customRes?.errorKind, undefined);
+  assert.equal(customRes?.source, "adapter-query");
+  assert.ok(customRes?.message?.includes("opencode.ai"), customRes?.message);
+  for (const secret of ["super-secret-pass", "sk-url-leak", "sk-auth-secret-123"]) {
+    assert.equal(customRes?.message?.includes(secret), false);
+  }
+  await assert.rejects(readFile(spawned), { code: "ENOENT" });
+
+  // 2. settings.local.json overriding settings.json back to official api.anthropic.com allows manual CLI query.
+  await writeFile(join(customDir, "settings.local.json"), JSON.stringify({
+    env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com" },
+  }));
+  const officialRes = await readClaudeOfflineQuota({ environment: { configDir: customDir }, entryPath: fakeClaude, manual: true });
+  assert.equal(officialRes?.windows?.[0]?.usedPercent, 30);
+  assert.equal(await readFile(spawned, "utf8"), "ran");
+
+  // 3. ANTHROPIC_API_KEY in environment triggers clear neutral notice without spawning CLI or leaking the key.
+  await rm(spawned, { force: true });
+  const keyDir = join(root, "api-key");
+  await mkdir(keyDir, { recursive: true });
+  const keyRes = await readClaudeOfflineQuota({
+    environment: { configDir: keyDir, env: { ANTHROPIC_API_KEY: "sk-ant-api03-never-leak" } },
+    entryPath: fakeClaude,
+    manual: true,
+  });
+  assert.equal(keyRes?.state, "unknown");
+  assert.equal(keyRes?.errorKind, undefined);
+  assert.ok(keyRes?.message?.includes("ANTHROPIC_API_KEY"), keyRes?.message);
+  assert.equal(keyRes?.message?.includes("sk-ant-api03-never-leak"), false);
+  await assert.rejects(readFile(spawned), { code: "ENOENT" });
+});
