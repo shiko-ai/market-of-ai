@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/channel-wechat",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "description": "WeChat 渠道 · WeChat Channel",
   "type": "module",
   "exports": {

@@ -17,7 +17,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.3.12",
+  version: "0.3.13",
   kind: "capability",
   description:
     "External WeChat personal iLink Bot long-polling channel plugin with Vault credentials, encrypted context state, private pairing allowlist, and async secretary routing.",

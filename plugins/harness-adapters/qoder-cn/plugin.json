@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.qoder-cn",
   "name": "Qoder CLI CN Adapter",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Harness adapter plugin for Qoder CLI CN via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [

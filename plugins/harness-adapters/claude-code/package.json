@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-claude-code",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "AI的密径 · AI Passage — Claude (Desktop / CLI) harness adapter plugin (stream-json).",
   "type": "module",
   "exports": {

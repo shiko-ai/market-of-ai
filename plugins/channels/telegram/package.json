@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/channel-telegram",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "description": "Telegram 渠道 · Telegram Channel",
   "type": "module",
   "exports": {

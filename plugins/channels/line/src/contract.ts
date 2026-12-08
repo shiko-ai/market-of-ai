@@ -19,7 +19,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.3.12",
+  version: "0.3.13",
   kind: "capability",
   description:
     "External LINE Messaging API channel plugin with Vault credentials, loopback HMAC webhook listener, private pairing allowlist, and async secretary routing.",

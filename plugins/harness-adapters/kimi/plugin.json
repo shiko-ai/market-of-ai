@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.kimi",
   "name": "Kimi (Desktop / CLI) Adapter",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Harness adapter plugin for Kimi Code CLI (ACP) and Kimi Desktop bundled daimon.",
   "kind": "harness-adapter",
   "capabilities": [

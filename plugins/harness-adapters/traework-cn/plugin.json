@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.traework-cn",
   "name": "TRAE CN Desktop Adapter",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Harness adapter plugin for ByteDance TRAE CN desktop (launch, recovery, MCP & native assets).",
   "kind": "harness-adapter",
   "capabilities": [
