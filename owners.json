@@ -8,6 +8,7 @@
   "group-templates/software-delivery-team": "official",
   "group-templates/solo-assistant-studio": "official",
   "identity-templates/architect-lead": "official",
+  "identity-templates/architect-lead-liuxiaolu-working": "liuxiaolu-working",
   "identity-templates/astra": "official",
   "identity-templates/chief-secretary": "official",
   "identity-templates/code-reviewer": "official",
