@@ -79,7 +79,7 @@ function protectedBaseline(ref) {
       previous = advance(anchor, null);
     }
   }
-  const commits = git(root, [
+  const rawCommits = git(root, [
     "rev-list",
     "--first-parent",
     "--reverse",
@@ -88,6 +88,17 @@ function protectedBaseline(ref) {
     .trim()
     .split(/\s+/)
     .filter(Boolean);
+  // If anchor entered ref's first-parent line via a merge commit (its second parent),
+  // skip pre-merge commits on the first-parent side that do not descend from anchor.
+  const firstDescendant = rawCommits.findIndex((commit) => {
+    try {
+      git(root, ["merge-base", "--is-ancestor", anchor, commit]);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const commits = firstDescendant >= 0 ? rawCommits.slice(firstDescendant) : [];
   for (const commit of commits) {
     const changes = git(root, [
       "diff",
