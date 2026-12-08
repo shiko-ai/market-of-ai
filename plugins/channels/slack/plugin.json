@@ -1,0 +1,43 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "shiko.channel-slack",
+  "name": "Slack 渠道",
+  "version": "0.1.0",
+  "kind": "capability",
+  "description": "Slack Socket Mode and Web API channel with private pairing and scoped app and bot credentials.",
+  "platforms": [
+    "any"
+  ],
+  "capabilities": [
+    {
+      "name": "channel.provider",
+      "version": 1,
+      "methods": [
+        "channel.status",
+        "channel.deliver",
+        "channel.config.get",
+        "channel.config.save",
+        "channel.secret.reveal",
+        "channel.auth.action",
+        "channel.pairing.manage",
+        "channel.bindings.set",
+        "channel.bindings.upsert",
+        "channel.bindings.remove",
+        "channel.sendTest",
+        "channel.accounts.list",
+        "channel.accounts.create",
+        "channel.accounts.delete",
+        "channel.account.bindSecretary"
+      ]
+    }
+  ],
+  "egressHosts": [
+    "slack.com",
+    "wss.slack.com",
+    "wss-*.slack.com"
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  }
+}

@@ -1,0 +1,22 @@
+import {
+  CHANNEL_MANAGER_METHODS, CHANNEL_PROVIDER_CAPABILITY, CHANNEL_PROVIDER_METHODS,
+  PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR, type PluginManifest,
+} from "@vortex-of-ai/ai-law-contracts";
+
+export const PLUGIN_MANIFEST = {
+  manifestVersion: PLUGIN_MANIFEST_VERSION,
+  protocolMajor: PLUGIN_PROTOCOL_MAJOR,
+  id: "shiko.channel-discord",
+  name: "Discord 渠道",
+  version: "0.1.0",
+  kind: "capability",
+  description: "Discord Gateway v10 and REST channel with private pairing and scoped bot credentials.",
+  platforms: ["any"],
+  capabilities: [{
+    name: CHANNEL_PROVIDER_CAPABILITY,
+    version: 1,
+    methods: [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS],
+  }],
+  egressHosts: ["discord.com", "gateway.discord.gg", "gateway-*.discord.gg"],
+  entry: { module: "./dist/index.js" },
+} satisfies PluginManifest & { egressHosts: string[] };

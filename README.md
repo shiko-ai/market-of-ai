@@ -16,7 +16,7 @@ Shiko 官方统一开源市集仓库（合并原 `agora-of-ai` 声明式清单/�
 - `channels/` / `harness-adapters/`：官方与社区可执行插件的市集清单条目
 
 ### 2. 官方可执行插件源码（仅官方维护者审批，见 `.github/CODEOWNERS`）
-- `plugins/channels/`：5 个官方外部渠道插件（`_shared` + `telegram`、`whatsapp`、`line`、`lark`、`wechat`）
+- `plugins/channels/`：9 个官方外部渠道插件（`telegram`、`whatsapp`、`line`、`lark`、`wechat`、`discord`、`slack`、`dingtalk`、`wecom`），共用 `_shared`。
 - `plugins/harness-adapters/`：21 个官方 Harness 适配器插件（16 家 CLI/ACP + Antigravity 桌面侧车 + 4 家 `agent-desktop` 通用桌面自动化）
 
 ## 常用校验命令

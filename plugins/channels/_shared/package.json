@@ -6,20 +6,30 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./socket": {
+      "types": "./dist/socket-channel.d.ts",
+      "import": "./dist/socket-channel.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/mock-channel.d.ts",
+      "import": "./dist/testing/mock-channel.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs"
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep ws@src/socket.ts --allow-dep ws@src/testing/mock-channel.ts"
   },
   "dependencies": {
     "@vortex-of-ai/ai-law-contracts": "link:../../../../vortex-of-ai/packages/ai-law-contracts",
     "@vortex-of-ai/ai-tide-core": "link:../../../../vortex-of-ai/packages/ai-tide-core",
-    "@vortex-of-ai/ai-scroll-spec": "link:../../../../vortex-of-ai/packages/ai-scroll-spec"
+    "@vortex-of-ai/ai-scroll-spec": "link:../../../../vortex-of-ai/packages/ai-scroll-spec",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "@types/ws": "8.18.1"
   }
 }

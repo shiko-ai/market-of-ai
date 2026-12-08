@@ -3,6 +3,7 @@ import { Agent, request as httpsRequest, type RequestOptions } from "node:https"
 import { Readable, type Duplex } from "node:stream";
 import { failedPrecondition, type NetworkEgressEndpoint, type PluginHostBridge } from "@vortex-of-ai/ai-law-contracts";
 import { openProxyConnection, stripIpv6Brackets } from "@vortex-of-ai/ai-tide-core/net";
+import { abortable } from "./socket-http.js";
 
 const egressMethod = "network.egress.endpoint";
 const corePluginId = "vortex.core";
@@ -10,7 +11,7 @@ const handshakeMs = 15_000;
 type EgressHost = Pick<PluginHostBridge, "callCapability" | "listCapabilityProviders">;
 type NodeId = string | null | undefined;
 type GetNodeId = () => NodeId | Promise<NodeId>;
-type ChannelRequest = Pick<RequestInit, "method" | "headers" | "signal" | "redirect"> & { body?: string };
+type ChannelRequest = Pick<RequestInit, "method" | "headers" | "signal" | "redirect"> & { body?: string | Buffer<ArrayBuffer> };
 export type ChannelFetch = (url: string | URL, init?: ChannelRequest) => Promise<Response>;
 
 function hasEgress(host: EgressHost) {
@@ -28,9 +29,11 @@ export async function resolveChannelEgress(host: EgressHost, nodeId?: string | n
   return host.callCapability<NetworkEgressEndpoint>("shiko.core", egressMethod, nodeId ? { nodeId } : {}, { pluginId: corePluginId });
 }
 
-async function channelProxy(host: EgressHost, getNodeId: GetNodeId, target: URL) {
+async function channelProxy(host: EgressHost, getNodeId: GetNodeId, target: URL, signal?: AbortSignal) {
   if (isLoopback(target.hostname)) return;
-  const endpoint = await resolveChannelEgress(host, await getNodeId());
+  const nodeId = await abortable(Promise.resolve(getNodeId()), signal);
+  signal?.throwIfAborted();
+  const endpoint = await abortable(resolveChannelEgress(host, nodeId), signal);
   if (!endpoint || endpoint.mode === "direct") return;
   const proxy = new URL(endpoint.url);
   if (proxy.protocol !== "http:" || !isLoopback(proxy.hostname) || proxy.username || proxy.password) {
@@ -50,13 +53,14 @@ async function openTunnel(target: URL, proxy: string, signal?: AbortSignal) {
 
 export async function channelFetch(host: EgressHost, getNodeId: GetNodeId, url: string | URL, init: ChannelRequest = {}) {
   const target = new URL(url);
-  const proxy = await channelProxy(host, getNodeId, target);
+  const signal = init.signal ?? undefined;
+  signal?.throwIfAborted();
+  const proxy = await channelProxy(host, getNodeId, target, signal);
   if (!proxy) return fetch(url, init);
 
   const headers = new Headers(init.headers);
   headers.set("accept-encoding", "identity");
   if (init.body !== undefined) headers.set("content-length", String(Buffer.byteLength(init.body)));
-  const signal = init.signal ?? undefined;
   const socket = await openTunnel(target, proxy, signal);
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
   try {
@@ -97,7 +101,7 @@ export function createChannelProxyAgent(host: EgressHost, getNodeId: GetNodeId, 
       const authority = hostname.includes(":") ? "[" + hostname + "]" : hostname;
       const target = new URL("https://" + authority + ":" + (options.port ?? 443));
       const connect = async () => {
-        const proxy = await channelProxy(host, getNodeId, target);
+        const proxy = await channelProxy(host, getNodeId, target, signal);
         signal.throwIfAborted();
         return proxy ? openTunnel(target, proxy, signal) : super.createConnection(options)!;
       };

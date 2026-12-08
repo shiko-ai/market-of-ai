@@ -24,10 +24,66 @@ importers:
       '@vortex-of-ai/ai-tide-core':
         specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
         version: link:../../../../vortex-of-ai/packages/ai-tide-core
+      ws:
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/channels/dingtalk:
+    dependencies:
+      '@shiko-ai/channel-shared':
+        specifier: workspace:*
+        version: link:../_shared
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/channels/discord:
+    dependencies:
+      '@shiko-ai/channel-shared':
+        specifier: workspace:*
+        version: link:../_shared
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -91,6 +147,31 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/channels/slack:
+    dependencies:
+      '@shiko-ai/channel-shared':
+        specifier: workspace:*
+        version: link:../_shared
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/channels/telegram:
     dependencies:
       '@shiko-ai/channel-shared':
@@ -136,6 +217,31 @@ importers:
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tar:
+        specifier: ^7.5.24
+        version: 7.5.24
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/channels/wecom:
+    dependencies:
+      '@shiko-ai/channel-shared':
+        specifier: workspace:*
+        version: link:../_shared
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
@@ -1130,6 +1236,9 @@ packages:
   '@types/node@22.20.7':
     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
+  '@types/ws@8.18.1':
+    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
+
   '@whiskeysockets/baileys@7.0.0-rc14':
     resolution: {integrity: sha512-WK+X8ju8TPGxvWIsP8hrY6JB6FltYuFe+vsqKfjOYX25JObij9qLf2c3ZGdl1Q+vhFwbnT+AZmWAB5pTvzmSiQ==}
     engines: {node: '>=20.0.0'}
@@ -1774,6 +1883,10 @@ snapshots:
   '@types/node@22.20.7':
     dependencies:
       undici-types: 6.21.0
+
+  '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 22.20.7
 
   '@whiskeysockets/baileys@7.0.0-rc14(sharp@0.35.6(@types/node@22.20.7))':
     dependencies:

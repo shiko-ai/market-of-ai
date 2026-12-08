@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "shiko.channel-wecom",
+  "name": "企业微信 · WeCom 渠道",
+  "version": "0.1.0",
+  "kind": "capability",
+  "description": "WeCom Intelligent Bot long-connection channel with private pairing and Vault credentials.",
+  "platforms": [
+    "any"
+  ],
+  "capabilities": [
+    {
+      "name": "channel.provider",
+      "version": 1,
+      "methods": [
+        "channel.status",
+        "channel.deliver",
+        "channel.config.get",
+        "channel.config.save",
+        "channel.secret.reveal",
+        "channel.auth.action",
+        "channel.pairing.manage",
+        "channel.bindings.set",
+        "channel.bindings.upsert",
+        "channel.bindings.remove",
+        "channel.sendTest",
+        "channel.accounts.list",
+        "channel.accounts.create",
+        "channel.accounts.delete",
+        "channel.account.bindSecretary"
+      ]
+    }
+  ],
+  "egressHosts": [
+    "openws.work.weixin.qq.com"
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  }
+}

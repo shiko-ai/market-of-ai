@@ -1,0 +1,39 @@
+{
+  "name": "@shiko-ai/channel-discord",
+  "version": "0.1.0",
+  "description": "Discord 渠道",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/sync-manifest.mjs",
+    "build:ts": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/plugin.ts --allow-dep @shiko-ai/channel-shared@src/transport.ts --allow-dep @shiko-ai/channel-shared@src/channel.test.ts",
+    "clean": "rm -rf dist",
+    "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs",
+    "test": "tsc -p tsconfig.json && node --test dist/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@shiko-ai/channel-shared": "workspace:*",
+    "@vortex-of-ai/ai-law-contracts": "link:../../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../../vortex-of-ai/packages/ai-tide-core"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "tar": "^7.5.24",
+    "typescript": "^5.8.3"
+  }
+}
