@@ -14,7 +14,7 @@
 
 ```sh
 node scripts/workspace-assessment.mjs init review-branch /tmp/agora-review-01 identity-templates/fullstack-engineer
-node scripts/workspace-assessment.mjs init update-reminder /tmp/agora-update-01 group-templates/multi-line-fe-be-delivery-team
+node scripts/workspace-assessment.mjs init update-reminder /tmp/agora-update-01 group-templates/software-delivery-team
 node scripts/workspace-assessment.mjs init release-acceptance /tmp/agora-release-01 identity-templates/fullstack-engineer@1.0.0
 node scripts/workspace-assessment.mjs serve release-acceptance /tmp/agora-release-01
 ```
