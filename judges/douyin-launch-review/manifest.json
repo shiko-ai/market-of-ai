@@ -5,7 +5,7 @@
   "market_group": "system",
   "name": "新品运营与当班响应评审",
   "summary": "复核投放归因、可拍脚本和突发反馈发生后的公开措辞及当班处置。",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [
