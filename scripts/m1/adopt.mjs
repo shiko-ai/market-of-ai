@@ -177,7 +177,7 @@ export function createAdopter(invoke, root = agoraRoot, { pluginVersion = invoke
     apiKey,
   } = {}) {
     let resolvedProtocol = protocol ?? document.supportedProtocols[0];
-    let resolvedUrl = upstreamUrl ?? document.defaultUpstreamUrl;
+    let resolvedUrl = upstreamUrl ?? document.protocolUpstreamUrls?.[resolvedProtocol] ?? document.defaultUpstreamUrl;
     if (authMode === "subscription") {
       if (!subscriptionTarget || typeof subscriptionTarget !== "string") {
         throw Error("Provide subscriptionTarget for subscription authMode on " + id);
@@ -197,6 +197,15 @@ export function createAdopter(invoke, root = agoraRoot, { pluginVersion = invoke
     if (!resolvedUrl || !/^https?:\/\//.test(resolvedUrl)) {
       throw Error("Provide a valid upstreamUrl for " + id);
     }
+    const endpoints = authMode !== "subscription" && protocol === undefined && upstreamUrl === undefined
+      ? (document.defaultEnabledProtocols ?? []).flatMap(selected => {
+        const url = document.protocolUpstreamUrls?.[selected];
+        return selected !== resolvedProtocol && document.supportedProtocols.includes(selected) && url
+          ? [[selected, { upstreamUrl: url }]] : [];
+      }) : [];
+    const usePresetAuth = authMode === "api-key" && document.defaultAuthHeader &&
+      (document.sharedAuthHeader || document.defaultAuthHeader.toLowerCase() !== "authorization" ||
+        (resolvedProtocol !== "anthropic-messages" && !endpoints.some(([selected]) => selected === "anthropic-messages")));
     const gatewayDoc = {
       specVersion: document.specVersion,
       name,
@@ -205,8 +214,9 @@ export function createAdopter(invoke, root = agoraRoot, { pluginVersion = invoke
       authMode,
       ...(authMode === "subscription" ? {} : { adapter: document.id }),
       ...(subscriptionTarget !== undefined ? { subscriptionTarget } : {}),
-      ...(document.defaultAuthHeader && authMode === "api-key" ? { authHeader: document.defaultAuthHeader } : {}),
-      ...(document.defaultAuthPrefix !== undefined && document.defaultAuthHeader && authMode === "api-key"
+      ...(endpoints.length ? { endpoints: Object.fromEntries(endpoints) } : {}),
+      ...(usePresetAuth ? { authHeader: document.defaultAuthHeader } : {}),
+      ...(document.defaultAuthPrefix !== undefined && usePresetAuth
         ? { authPrefix: document.defaultAuthPrefix } : {}),
       ...(defaultModel ? { defaultModel } : {}),
     };

@@ -1,0 +1,47 @@
+{
+  "specVersion": "1",
+  "id": "infini-ai",
+  "name": "无问芯穹 · Infini-AI",
+  "supportedProtocols": [
+    "openai-chat",
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://cloud.infini-ai.com/maas/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://cloud.infini-ai.com/maas/v1",
+    "anthropic-messages": "https://cloud.infini-ai.com/maas"
+  },
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://cloud.infini-ai.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "sharedAuthHeader": true,
+  "description": "无问芯穹 · Infini-AI 适配器预设，支持 openai-chat / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "无问芯穹 · Infini-AI",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "anthropic-messages"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "infini-ai",
+    "label": "无问芯穹 · Infini-AI",
+    "domains": [
+      "cloud.infini-ai.com",
+      "docs.infini-ai.com"
+    ]
+  },
+  "adapter": "infini-ai"
+}

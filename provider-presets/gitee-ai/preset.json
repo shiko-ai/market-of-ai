@@ -1,0 +1,52 @@
+{
+  "specVersion": "1",
+  "id": "gitee-ai",
+  "name": "模力方舟 · Gitee AI",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://api.moark.com/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.moark.com/v1",
+    "openai-responses": "https://moark.com/v1",
+    "anthropic-messages": "https://moark.com/anthropic"
+  },
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://moark.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "sharedAuthHeader": true,
+  "description": "模力方舟 · Gitee AI 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "模力方舟 · Gitee AI",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "gitee-ai",
+    "label": "模力方舟 · Gitee AI",
+    "domains": [
+      "api.moark.com",
+      "moark.com",
+      "www.moark.com",
+      "api.moark.ai"
+    ]
+  },
+  "adapter": "gitee-ai"
+}

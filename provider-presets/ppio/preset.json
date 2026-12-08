@@ -1,0 +1,47 @@
+{
+  "specVersion": "1",
+  "id": "ppio",
+  "name": "派欧云 · PPIO",
+  "supportedProtocols": [
+    "openai-chat",
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://api.ppio.com/openai/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.ppio.com/openai/v1",
+    "anthropic-messages": "https://api.ppio.com/anthropic"
+  },
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://ppio.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "sharedAuthHeader": true,
+  "description": "派欧云 · PPIO 适配器预设，支持 openai-chat / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "派欧云 · PPIO",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "anthropic-messages"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "ppio",
+    "label": "派欧云 · PPIO",
+    "domains": [
+      "api.ppio.com",
+      "ppio.com"
+    ]
+  },
+  "adapter": "ppio"
+}

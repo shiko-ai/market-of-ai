@@ -1,0 +1,37 @@
+{
+  "specVersion": "1",
+  "id": "nebius",
+  "name": "Nebius Token Factory",
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.tokenfactory.nebius.com/v1",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://tokenfactory.nebius.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Nebius Token Factory 适配器预设，支持 openai-chat。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Nebius Token Factory",
+    "官方API"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "nebius",
+    "label": "Nebius Token Factory",
+    "domains": [
+      "api.tokenfactory.nebius.com",
+      "tokenfactory.nebius.com"
+    ]
+  },
+  "adapter": "nebius"
+}

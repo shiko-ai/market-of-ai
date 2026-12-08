@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "id": "provider-presets/infini-ai",
+  "type": "provider_preset",
+  "market_group": "infra",
+  "name": "无问芯穹 · Infini-AI",
+  "summary": "无问芯穹 · Infini-AI 适配器预设，支持 openai-chat / anthropic-messages。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "无问芯穹 · Infini-AI",
+    "官方API"
+  ],
+  "compat": {
+    "desktop_min": "0.3.16"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "preset": "preset.json",
+    "readme": "readme.md"
+  }
+}

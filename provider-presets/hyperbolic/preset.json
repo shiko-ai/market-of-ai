@@ -1,0 +1,37 @@
+{
+  "specVersion": "1",
+  "id": "hyperbolic",
+  "name": "Hyperbolic",
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.hyperbolic.ai/inference/v1",
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://app.hyperbolic.ai/models",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Hyperbolic 适配器预设，支持 openai-chat。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Hyperbolic",
+    "官方API"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "hyperbolic",
+    "label": "Hyperbolic",
+    "domains": [
+      "api.hyperbolic.ai",
+      "app.hyperbolic.ai"
+    ]
+  },
+  "adapter": "hyperbolic"
+}

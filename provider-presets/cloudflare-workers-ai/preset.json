@@ -1,0 +1,36 @@
+{
+  "specVersion": "1",
+  "id": "cloudflare-workers-ai",
+  "name": "Cloudflare Workers AI",
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://dash.cloudflare.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Cloudflare Workers AI 适配器预设，支持 openai-chat。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Cloudflare Workers AI",
+    "自定义端点"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "cloudflare-workers-ai",
+    "label": "Cloudflare Workers AI",
+    "domains": [
+      "api.cloudflare.com",
+      "dash.cloudflare.com"
+    ]
+  },
+  "adapter": "cloudflare-workers-ai"
+}

@@ -1,0 +1,40 @@
+{
+  "specVersion": "1",
+  "id": "azure-openai",
+  "name": "Azure OpenAI / Microsoft Foundry",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://ai.azure.com",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "api-key",
+  "defaultAuthPrefix": "",
+  "sharedAuthHeader": true,
+  "description": "Azure OpenAI / Microsoft Foundry 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Azure OpenAI / Microsoft Foundry",
+    "自定义端点"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "azure-openai",
+    "label": "Azure OpenAI / Microsoft Foundry",
+    "domains": [
+      "*.openai.azure.com",
+      "*.services.ai.azure.com",
+      "ai.azure.com"
+    ]
+  },
+  "adapter": "azure-openai"
+}

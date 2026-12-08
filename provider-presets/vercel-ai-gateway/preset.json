@@ -1,0 +1,49 @@
+{
+  "specVersion": "1",
+  "id": "vercel-ai-gateway",
+  "name": "Vercel AI Gateway",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://ai-gateway.vercel.sh/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://ai-gateway.vercel.sh/v1",
+    "openai-responses": "https://ai-gateway.vercel.sh/v1",
+    "anthropic-messages": "https://ai-gateway.vercel.sh"
+  },
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://vercel.com/ai-gateway",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Vercel AI Gateway 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Vercel AI Gateway",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "vercel-ai-gateway",
+    "label": "Vercel AI Gateway",
+    "domains": [
+      "ai-gateway.vercel.sh",
+      "vercel.com"
+    ]
+  },
+  "adapter": "vercel-ai-gateway"
+}

@@ -1,0 +1,34 @@
+{
+  "specVersion": "1",
+  "id": "litellm",
+  "name": "LiteLLM Proxy",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "quotaMode": "balance-api",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "LiteLLM Proxy 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "LiteLLM Proxy",
+    "自定义端点"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "litellm",
+    "label": "LiteLLM Proxy",
+    "domains": []
+  },
+  "adapter": "litellm"
+}

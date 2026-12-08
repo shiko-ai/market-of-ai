@@ -1,0 +1,39 @@
+{
+  "specVersion": "1",
+  "id": "google-vertex",
+  "name": "Google Vertex AI",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://console.cloud.google.com/vertex-ai",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Google Vertex AI 适配器预设，支持 openai-chat / openai-responses。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Google Vertex AI",
+    "自定义端点"
+  ],
+  "capabilities": {
+    "listModels": false,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "google-vertex",
+    "label": "Google Vertex AI",
+    "domains": [
+      "aiplatform.googleapis.com",
+      "aiplatform.us.rep.googleapis.com",
+      "cloud.google.com",
+      "console.cloud.google.com"
+    ]
+  },
+  "adapter": "google-vertex"
+}

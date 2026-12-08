@@ -1,0 +1,48 @@
+{
+  "specVersion": "1",
+  "id": "chutes",
+  "name": "Chutes AI",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "defaultUpstreamUrl": "https://llm.chutes.ai/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://llm.chutes.ai/v1",
+    "openai-responses": "https://responses.chutes.ai/v1"
+  },
+  "quotaMode": "balance-api",
+  "consoleUrl": "https://chutes.ai/app/settings/api-keys",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Chutes AI 适配器预设，支持 openai-chat / openai-responses。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Chutes AI",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": true,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "chutes",
+    "label": "Chutes AI",
+    "domains": [
+      "llm.chutes.ai",
+      "responses.chutes.ai",
+      "api.chutes.ai",
+      "chutes.ai"
+    ]
+  },
+  "adapter": "chutes"
+}

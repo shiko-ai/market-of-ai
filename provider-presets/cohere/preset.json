@@ -1,0 +1,37 @@
+{
+  "specVersion": "1",
+  "id": "cohere",
+  "name": "Cohere",
+  "supportedProtocols": [
+    "openai-chat"
+  ],
+  "defaultUpstreamUrl": "https://api.cohere.ai/compatibility/v1",
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://dashboard.cohere.com/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Cohere 适配器预设，支持 openai-chat。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Cohere",
+    "官方API"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "cohere",
+    "label": "Cohere",
+    "domains": [
+      "api.cohere.ai",
+      "dashboard.cohere.com"
+    ]
+  },
+  "adapter": "cohere"
+}

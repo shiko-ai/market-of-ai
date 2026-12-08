@@ -1,0 +1,46 @@
+{
+  "specVersion": "1",
+  "id": "huggingface",
+  "name": "Hugging Face Inference Providers",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "defaultUpstreamUrl": "https://router.huggingface.co/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://router.huggingface.co/v1",
+    "openai-responses": "https://router.huggingface.co/v1"
+  },
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://huggingface.co/settings/inference-providers",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "Hugging Face Inference Providers 适配器预设，支持 openai-chat / openai-responses。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "Hugging Face Inference Providers",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "openai-responses"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "huggingface",
+    "label": "Hugging Face Inference Providers",
+    "domains": [
+      "router.huggingface.co",
+      "huggingface.co"
+    ]
+  },
+  "adapter": "huggingface"
+}

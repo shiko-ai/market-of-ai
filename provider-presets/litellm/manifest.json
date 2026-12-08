@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "id": "provider-presets/litellm",
+  "type": "provider_preset",
+  "market_group": "infra",
+  "name": "LiteLLM Proxy",
+  "summary": "LiteLLM Proxy 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "license": "Apache-2.0",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "LiteLLM Proxy",
+    "自定义端点"
+  ],
+  "compat": {
+    "desktop_min": "0.3.16"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "preset": "preset.json",
+    "readme": "readme.md"
+  }
+}

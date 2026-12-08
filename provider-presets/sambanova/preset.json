@@ -1,0 +1,49 @@
+{
+  "specVersion": "1",
+  "id": "sambanova",
+  "name": "SambaNova Cloud",
+  "supportedProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "defaultUpstreamUrl": "https://api.sambanova.ai/v1",
+  "protocolUpstreamUrls": {
+    "openai-chat": "https://api.sambanova.ai/v1",
+    "openai-responses": "https://api.sambanova.ai/v1",
+    "anthropic-messages": "https://api.sambanova.ai"
+  },
+  "quotaMode": "manual-only",
+  "consoleUrl": "https://cloud.sambanova.ai/",
+  "defaultAuthMode": "api-key",
+  "defaultAuthHeader": "Authorization",
+  "defaultAuthPrefix": "Bearer ",
+  "description": "SambaNova Cloud 适配器预设，支持 openai-chat / openai-responses / anthropic-messages。",
+  "categories": [
+    "模型网关",
+    "工程"
+  ],
+  "tags": [
+    "SambaNova Cloud",
+    "官方API"
+  ],
+  "defaultEnabledProtocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "capabilities": {
+    "listModels": true,
+    "queryQuota": false,
+    "classifyError": true
+  },
+  "egress": {
+    "categoryId": "sambanova",
+    "label": "SambaNova Cloud",
+    "domains": [
+      "api.sambanova.ai",
+      "cloud.sambanova.ai"
+    ]
+  },
+  "adapter": "sambanova"
+}
