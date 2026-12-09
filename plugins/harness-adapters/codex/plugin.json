@@ -108,7 +108,12 @@
         "openai-responses"
       ],
       "assessmentWorkspace": true,
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "permissionModes": [
+        "read-only",
+        "edits",
+        "full-access"
+      ]
     },
     "subscriptionProfile": {
       "issuer": "https://auth.openai.com",
