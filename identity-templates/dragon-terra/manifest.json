@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/dragon-terra",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "中龙女",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "GPT-6.1 Terra (Max) · 中龙女，纯人物基础身份（不绑岗位职责与技能），擅长视觉界面走查与黑盒交互体验验证。",
+  "categories": [
+    "设计",
+    "审校"
+  ],
+  "tags": [
+    "中龙女",
+    "Codex",
+    "纯人物身份"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.3.17",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

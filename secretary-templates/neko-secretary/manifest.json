@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "secretary-templates/neko-secretary",
+  "type": "secretary_template",
+  "market_group": "people",
+  "name": "秘书（猫猫 · 大圣女 · 大肥鱼）",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "旗舰研发组配套秘书：主用猫猫，跨厂商候补大圣女 → 大肥鱼，负责与用户对齐需求、编排项目组、巡检与独立验真。",
+  "categories": [
+    "秘书",
+    "协作管理"
+  ],
+  "tags": [
+    "猫猫",
+    "大圣女",
+    "岗位候补",
+    "研发总控"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.3.17"
+  },
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/neko"
+    ]
+  },
+  "entrypoints": {
+    "secretary": "secretary.json",
+    "readme": "readme.md"
+  }
+}
