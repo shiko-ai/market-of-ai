@@ -82,7 +82,12 @@
         "openai-chat",
         "openai-responses"
       ],
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "permissionModes": [
+        "read-only",
+        "edits",
+        "full-access"
+      ]
     }
   }
 }

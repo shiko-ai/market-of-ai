@@ -79,6 +79,25 @@ test("dsh shares isolated login and managed patches while keeping local links an
   t.after(() => { if (previous === undefined) delete process.env.DSH_PERMISSION_MODE; else process.env.DSH_PERMISSION_MODE = previous; });
   const plan = await adapter.prepareLaunch({ entryPath, cwd, action: "resume", nativeSessionId: "s1", environment });
   assert.equal(plan.env.DSH_PERMISSION_MODE, "danger-full-access");
+  for (const unsupported of ["read-only", "edits"] as const) {
+    await assert.rejects(
+      adapter.prepareLaunch({ entryPath, cwd, action: "resume", nativeSessionId: "s1", environment, permissionMode: unsupported }),
+      { code: "FAILED_PRECONDITION", message: /does not support identity permission mode/ },
+    );
+    await assert.rejects(
+      adapter.openSession({ entryPath, cwd, action: "new", environment, permissionMode: unsupported }),
+      { code: "FAILED_PRECONDITION", message: /does not support identity permission mode/ },
+    );
+  }
+  const restrictedPlan = await adapter.prepareLaunch({
+    entryPath, cwd, action: "resume", nativeSessionId: "s1", environment, omitTools: true, permissionMode: "full-access",
+  });
+  assert.equal(restrictedPlan.env.DSH_PERMISSION_MODE, undefined);
+  delete process.env.DSH_PERMISSION_MODE;
+  for (const permissionMode of ["inherit", "full-access"] as const) {
+    const launch = await adapter.prepareLaunch({ entryPath, cwd, action: "resume", nativeSessionId: "s1", environment, permissionMode });
+    assert.equal(launch.env.DSH_PERMISSION_MODE, permissionMode === "full-access" ? "danger-full-access" : undefined);
+  }
   const dotfile = join(cwd, "dotfile.yml"), custom = join(cwd, "custom.yml");
   for (const path of [dotfile, custom]) await writeFile(path, "- id: fixture\n");
   await rm(source[0]);

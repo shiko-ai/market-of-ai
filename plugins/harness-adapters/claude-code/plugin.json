@@ -81,7 +81,12 @@
       "supportedModelProtocols": [
         "anthropic-messages"
       ],
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "permissionModes": [
+        "read-only",
+        "edits",
+        "full-access"
+      ]
     }
   }
 }
