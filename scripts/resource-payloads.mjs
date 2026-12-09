@@ -134,10 +134,49 @@ function identity(doc, target, manifest, requireRef) {
   tools(doc.tools, requireRef);
 }
 
+const fallbackFields = ["mode", "maxWaitHours"];
+const hintFields = ["name", "harness", "model", "reasoningEffort"];
+const publicHintText = value => nonEmpty(value) && !/[\p{Cc}\p{Zl}\p{Zp}\\]|:\/\/|(?:^|\/)\.{1,2}(?:\/|$)|(?:^|\s)(?:bearer\s|sk-|gh[pousr]_|github_pat_|(?:api[-_ ]?key|authorization|password|secret|token)\s*[:=])/iu.test(value)
+  && !/^(?:[~/]|[a-z]:\/)|[?#]|:[^\s/]+@/iu.test(value.trim());
+
+function checkIdentityHint(hint, field) {
+  check(record(hint) && Object.keys(hint).length > 0 && Object.keys(hint).every(key => hintFields.includes(key)), `${field} 必须包含有效的公开提示字段`);
+  check(hint.name === undefined || publicHintText(hint.name) && !hint.name.includes("/") && [...hint.name.trim()].length <= 80, `${field}.name 无效`);
+  check(hint.harness === undefined || id(hint.harness), `${field}.harness 无效`);
+  check(hint.model === undefined || publicHintText(hint.model) && !/\s/u.test(hint.model.trim()), `${field}.model 无效`);
+  check(hint.reasoningEffort === undefined || publicHintText(hint.reasoningEffort) && !hint.reasoningEffort.includes("/"), `${field}.reasoningEffort 无效`);
+}
+
+function checkFallbackPolicy(policy, field) {
+  if (policy === undefined) return;
+  check(record(policy) && Object.keys(policy).every(key => fallbackFields.includes(key)), `${field} 只支持 mode 与 maxWaitHours`);
+  check(policy.mode === undefined || ["prompt", "auto"].includes(policy.mode), `${field}.mode 无效`);
+  check(policy.maxWaitHours === undefined || Number.isFinite(policy.maxWaitHours) && policy.maxWaitHours >= 0 && policy.maxWaitHours <= 720,
+    `${field}.maxWaitHours 须在 0 到 720 之间`);
+}
+
+function checkSlotHints({ identity, identityHint, fallbackIdentities, fallbackIdentityHints }, field) {
+  if (identityHint !== undefined) checkIdentityHint(identityHint, `${field}.identityHint`);
+  if (fallbackIdentities !== undefined) {
+    check(Array.isArray(fallbackIdentities) && fallbackIdentities.length <= 8 && fallbackIdentities.every(id),
+      `${field}.fallbackIdentities 须为最多 8 个原生身份 ID`);
+    check(new Set(fallbackIdentities).size === fallbackIdentities.length, `${field}.fallbackIdentities 包含重复 ID`);
+    check(identity === undefined || !fallbackIdentities.includes(identity), `${field}.fallbackIdentities 不能包含主身份`);
+  }
+  if (fallbackIdentityHints !== undefined) {
+    check(fallbackIdentities?.length && record(fallbackIdentityHints), `${field}.fallbackIdentityHints 需要非空的 fallbackIdentities 和提示对象`);
+    for (const [key, hint] of Object.entries(fallbackIdentityHints)) {
+      check(fallbackIdentities.includes(key), `${field}.fallbackIdentityHints 包含未声明的候补 ID (${key})`);
+      checkIdentityHint(hint, `${field}.fallbackIdentityHints.${key}`);
+    }
+  }
+}
+
 function group(doc, requireRef) {
   check(typeof doc.updatedAt === "string" && Number.isFinite(Date.parse(doc.updatedAt))
     && typeof doc.rules === "string", "group 需要 updatedAt 和 rules");
   check(Array.isArray(doc.members) && doc.members.length > 0, "group.members 必须为非空数组");
+  checkFallbackPolicy(doc.fallback, "group.fallback");
   const members = new Map();
   for (const member of doc.members) {
     check(record(member) && id(member.id) && !["user", "system", "secretary"].includes(member.id)
@@ -148,6 +187,7 @@ function group(doc, requireRef) {
     check((member.identity !== undefined) !== (member.harness !== undefined), `成员 ${member.id} 需要 identity 或 harness`);
     if (member.identity !== undefined) requireRef("identity_templates", member.identity);
     else recommendedTarget({ target_id: member.harness }, true);
+    checkSlotHints(member, `group.members.${member.id}`);
     tools(member.tools, requireRef);
     members.set(member.id, member);
   }
@@ -334,8 +374,8 @@ function plugin(type, slug, version, archive, files) {
 
 const templateFields = {
   identity: ["harness", "systemPrompt"],
-  group: ["updatedAt", "leadMemberId", "rules", "members"],
-  secretary: ["identity", "bio", "soul", "memory"],
+  group: ["updatedAt", "leadMemberId", "rules", "members", "fallback"],
+  secretary: ["identity", "bio", "soul", "memory", "fallback", "fallbackIdentities", "fallbackIdentityHints", "identityHint"],
   preset: [
     "supportedProtocols", "defaultUpstreamUrl", "protocolUpstreamUrls", "regionalEndpoints",
     "defaultAuthMode", "defaultAuthHeader", "defaultAuthPrefix", "defaultHeaders",
@@ -382,7 +422,7 @@ function publicTemplate(entry, doc, priorDoc) {
       if (!record(member)) return false;
       const priorMember = priorMembers.get(member.id);
       if (typeof member.identity !== "string" && !legacyPreserved(member, priorMember, "harness")) return false;
-      return onlyPublicOrPreserved(member, priorMember, ["id", "name", "role", "identity"]);
+      return onlyPublicOrPreserved(member, priorMember, ["id", "name", "role", "identity", "identityHint", "fallbackIdentities", "fallbackIdentityHints"]);
     }), "group.members 只能声明公开角色与锁定身份");
   }
   if (entry === "preset") {
@@ -457,6 +497,8 @@ export function validatePayload({ slug, absDir, expected }, manifest, priorDoc =
     case "secretary":
       requireRef("identity_templates", doc.identity);
       check(["bio", "soul", "memory"].every(key => typeof doc[key] === "string"), "secretary 需要 bio、soul 和 memory");
+      checkFallbackPolicy(doc.fallback, "secretary.fallback");
+      checkSlotHints(doc, "secretary");
       return;
     case "preset": return preset(doc);
     case "mcp": return mcp(doc, slug);
