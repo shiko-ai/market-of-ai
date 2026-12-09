@@ -12,6 +12,7 @@ import type { PairingSessionState } from "./types.js";
 
 const appId = "cli_0123456789abcdef", appSecret = "fixture-lark-secret";
 const sender = "ou_fixture_user", outsider = "ou_other_user", botId = "ou_fixture_bot";
+const mediaPayloads = { img_key: Buffer.from("89504e470d0a1a0a", "hex"), audio_key: Buffer.from("OggS audio"), file_key: Buffer.from("%PDF- file") };
 const privateChat = "oc_private_chat", group = "oc_fixture_group";
 const main: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_ID };
 const ui: RpcCallContext = { callerKind: "ui", callerId: PLUGIN_ID };
@@ -31,8 +32,26 @@ async function fixture(t: TestContext) {
   let releaseBridge!: () => void;
   const bridgeGate = new Promise<void>((resolve) => { releaseBridge = resolve; });
   const vault = new Map<string, string>(), secret = () => vault.get(`plugins/${PLUGIN_ID}/default:${APP_SECRET_KEY}`);
-  let rejectBot = false;
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+  let rejectBot = false, rejectMedia = false, expireMediaOnce = false;
+  const receivedKeys: string[] = [], sentKinds: string[] = [];
+  t.mock.method(globalThis, "fetch", async (value: string | URL, init: RequestInit) => {
+    const url = String(value);
+    if (url.includes("/resources/")) {
+      const key = new URL(url).pathname.split("/").at(-1)!;
+      receivedKeys.push(key);
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-lark-token");
+      if (expireMediaOnce) { expireMediaOnce = false; return new Response(null, { status: 401 }); }
+      return new Response(mediaPayloads[key as keyof typeof mediaPayloads]);
+    }
+    if (url.endsWith("/images") || url.endsWith("/files")) {
+      if (rejectMedia) return Response.json({ code: 99991672 }, { status: 403 });
+      const form = await new Response(init.body, { headers: init.headers }).formData();
+      const png = url.endsWith("/images"), file = form.get(png ? "image" : "file");
+      assert.ok(file && typeof file !== "string");
+      assert.equal(form.get(png ? "image_type" : "file_type"), png ? "message" : "pdf");
+      assert.deepEqual(Buffer.from(await file.arrayBuffer()), png ? mediaPayloads.img_key : mediaPayloads.file_key);
+      return Response.json({ code: 0, data: png ? { image_key: "uploaded-img" } : { file_key: "uploaded-file" } });
+    }
     if (url.endsWith("/internal")) {
       grants.push([new URL(url).host, JSON.parse(String(init.body)).app_secret]);
       return Response.json({ code: 0, tenant_access_token: "fixture-lark-token", expire: 7200 });
@@ -40,7 +59,9 @@ async function fixture(t: TestContext) {
     if (url.endsWith("/info")) return rejectBot
       ? Response.json({ code: 10003, msg: `${secret()} fixture-lark-token ${secret()}` })
       : Response.json({ code: 0, bot: { app_name: "Fixture", open_id: botId } });
-    sent.push(JSON.parse(JSON.parse(String(init.body)).content).text);
+    const outgoing = JSON.parse(String(init.body));
+    if (outgoing.msg_type === "text") sent.push(JSON.parse(outgoing.content).text);
+    sentKinds.push(outgoing.msg_type);
     return Response.json({ code: 0, data: { message_id: "om_delivered" } });
   });
   const host: PluginContext["host"] = {
@@ -73,7 +94,8 @@ async function fixture(t: TestContext) {
   await call("channel.config.save", { enabled: true, fields: { appId }, secrets: { appSecret } });
   await call("channel.auth.action", { action: "test" });
   return {
-    call, home, inbound, sent, grants, closed, releaseBridge, snapshot: () => call<ChannelConfigGetResponse>("channel.config.get"),
+    call, home, inbound, sent, sentKinds, receivedKeys, grants, closed, releaseBridge,
+    expireMedia: () => { expireMediaOnce = true; }, rejectMedia: () => { rejectMedia = true; }, snapshot: () => call<ChannelConfigGetResponse>("channel.config.get"),
     emit: (msg: LarkInboundMessage) => sockets.at(-1)!.onMessage(msg),
     rejectBot: () => { rejectBot = true; }, secret,
   };
@@ -151,4 +173,33 @@ test("token refresh preserves send IDs and UTF-16 partial delivery uses reply th
   assert.deepEqual([grants, sent[0].uuid], [2, sent[1].uuid]);
   assert.deepEqual(sent.map(({ url, text }) => [url.split("/messages")[1], text]),
     [["/om_existing/reply", first], ["/om_existing/reply", first], ["?receive_id_type=chat_id", rest]]);
+});
+
+test("Lark reads post images, audio and files after pairing, issues typed media sends and reports im:resource rejection", async t => {
+  const f = await fixture(t);
+  await f.call("channel.pairing.manage", { action: "addSender", senderId: sender });
+  f.expireMedia();
+  const incoming = (id: string, messageType: string, content: object, from = sender) => ({
+    ...message(id, "", privateChat, from), messageType, content: JSON.stringify(content),
+  });
+  f.emit(incoming("foreign", "image", { image_key: "not-authorized" }, outsider));
+  f.emit(incoming("post", "post", { zh_cn: { title: "Photo", content: [[{ tag: "img", image_key: "img_key" }, { tag: "text", text: "Caption" }]] } }));
+  f.emit(incoming("voice", "audio", { file_key: "audio_key", duration: 2500 }));
+  f.emit(incoming("file", "file", { file_key: "file_key", file_name: "file.pdf" }));
+  await until(() => f.inbound.length === 3);
+  assert.deepEqual(f.receivedKeys, ["img_key", "img_key", "audio_key", "file_key"]);
+  assert.equal(f.grants.length, 2);
+  const media = f.inbound.map(row => (row.attachments as import("@vortex-of-ai/ai-law-contracts").ChannelAttachment[])[0]);
+  assert.deepEqual(media.map(item => item.dataBase64), Object.values(mediaPayloads).map(data => data.toString("base64")));
+  assert.equal(f.inbound[0].text, "Photo\nCaption");
+  assert.equal(media[1].durationSec, 2.5);
+  const result = await f.call("channel.deliver", { externalChatId: privateChat, replyToExternalId: "om_post", text: "", attachments: [media[0], media[2]] });
+  assert.deepEqual(result, { delivered: true, externalMessageIds: ["om_delivered", "om_delivered"] });
+  assert.deepEqual(f.sentKinds, ["image", "file"]);
+  f.rejectMedia();
+  const fallback = await f.call<{ warnings: string[] }>("channel.deliver",
+    { externalChatId: privateChat, text: "User caption", attachments: [media[2]] });
+  assert.match(fallback.warnings[0], /im:resource/);
+  assert.equal(f.sent[0], "User caption");
+  assert.match(f.sent[1], /file\.pdf/);
 });

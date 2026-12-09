@@ -1,15 +1,19 @@
+import { createHash } from "node:crypto";
 import type { Agent } from "node:https";
+import type { Readable } from "node:stream";
+import { channelEndpoint, decodeAttachmentData, rasterAttachment, sanitizeFilename, type ChannelMediaSource } from "@shiko-ai/channel-shared";
 import makeWASocket, {
-  DisconnectReason, generateMessageIDV2, initAuthCreds, isLidUser, isPnUser, jidNormalizedUser,
+  DisconnectReason, downloadMediaMessage, generateMessageIDV2, initAuthCreds, isLidUser, isPnUser, jidNormalizedUser,
   normalizeMessageContent, proto, WAMessageStatus,
-  type AuthenticationState, type BinaryNode, type SignalDataTypeMap, type WAMessage, type WAVersion,
+  type AnyMessageContent, type AuthenticationState, type BinaryNode, type MediaDownloadOptions, type SignalDataTypeMap, type WAMessage, type WAVersion,
 } from "@whiskeysockets/baileys";
 import qrcode = require("qrcode-generator");
-import { failedPrecondition, unavailable } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, invalidArgument, unavailable } from "@vortex-of-ai/ai-law-contracts";
 import type { WhatsAppAuthStore } from "./auth-store.js";
-import { abortable, type WhatsAppEvents, type WhatsAppTransport } from "./transport.js";
-import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import { abortable, type WhatsAppEvents, type WhatsAppSendOptions, type WhatsAppTransport } from "./transport.js";
+import type { ChannelAttachment, QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
 import { normalizeWhatsAppJid } from "./types.js";
+import { WHATSAPP_MEDIA_HOSTS } from "./contract.js";
 
 const silentLogger = {
   level: "silent",
@@ -42,6 +46,7 @@ export interface BaileysTransportOptions {
   versionTimeoutMs?: number;
   versionCacheTtlMs?: number;
   createSocket?: typeof makeWASocket;
+  downloadMedia?: (message: WAMessage, options: MediaDownloadOptions) => Promise<Readable>;
 }
 
 export function qrMatrix(value: string): QrMatrixData {
@@ -67,6 +72,7 @@ export class BaileysTransport implements WhatsAppTransport {
   private readonly versionTimeoutMs: number;
   private readonly versionCacheTtlMs: number;
   private readonly createSocket: typeof makeWASocket;
+  private readonly downloadMedia: NonNullable<BaileysTransportOptions["downloadMedia"]>;
   private cachedVersion?: { version: WAVersion; expiresAt: number };
 
   constructor(
@@ -77,6 +83,7 @@ export class BaileysTransport implements WhatsAppTransport {
     this.versionTimeoutMs = options.versionTimeoutMs ?? VERSION_FETCH_TIMEOUT_MS;
     this.versionCacheTtlMs = options.versionCacheTtlMs ?? VERSION_CACHE_TTL_MS;
     this.createSocket = options.createSocket ?? makeWASocket;
+    this.downloadMedia = options.downloadMedia ?? ((message, options) => downloadMediaMessage(message, "stream", options));
   }
 
   private async resolveVersion(signal: AbortSignal): Promise<WAVersion | undefined> {
@@ -149,22 +156,24 @@ export class BaileysTransport implements WhatsAppTransport {
       phoneJid(jid) ?? phoneJid(alternate) ??
       (isLidUser(jid) ? phoneJid(await socket.signalRepository.lidMapping.getPNForLID(jid)) : null);
     const pendingAcks = new Map<string, { resolve(): void; reject(error: Error): void }>();
-    const settleAck = (id: string | null | undefined, rejected: boolean) => {
+    const settleAck = (id: string | null | undefined, error?: Error) => {
       if (!id) return;
       const pending = pendingAcks.get(id);
       if (!pending) return;
       pendingAcks.delete(id);
-      if (rejected) pending.reject(unavailable("WhatsApp 服务端拒绝发送消息。", { deliveryUncertain: false }));
+      if (error) pending.reject(error);
       else pending.resolve();
     };
     const closeAcks = () => {
       for (const { reject } of pendingAcks.values()) reject(unavailable("WhatsApp 连接已关闭。"));
       pendingAcks.clear();
     };
-    socket.ws.on("CB:ack,class:message", ({ attrs }: BinaryNode) => settleAck(attrs?.id, attrs?.error !== undefined));
+    const rejected = () => unavailable("WhatsApp 服务端拒绝发送消息。", { deliveryUncertain: false });
+    socket.ws.on("CB:ack,class:message", ({ attrs }: BinaryNode) => settleAck(attrs?.id, attrs?.error === undefined ? undefined : rejected()));
     socket.ev.on("messages.update", (updates) => {
       for (const { key, update } of updates) {
-        if (update.status === WAMessageStatus.ERROR) settleAck(key.id, true);
+        if (update.status === WAMessageStatus.ERROR) settleAck(key.id, rejected());
+        else if (key.fromMe && update.status !== null && update.status !== undefined && update.status >= WAMessageStatus.SERVER_ACK) settleAck(key.id);
       }
     });
 
@@ -214,7 +223,8 @@ export class BaileysTransport implements WhatsAppTransport {
       }
     });
 
-    const forward = async ({ key, message, pushName }: WAMessage) => {
+    const forward = async (wire: WAMessage) => {
+      const { key, message, pushName } = wire;
       const remote = key.remoteJid;
       if (signal.aborted || !remote || (!isPnUser(remote) && !isLidUser(remote)) || !key.id) return;
       const content = normalizeMessageContent(message);
@@ -223,9 +233,48 @@ export class BaileysTransport implements WhatsAppTransport {
       const senderJid = key.fromMe ? ownPhoneJid
         : key.participant ? await resolveJid(key.participant, key.participantAlt) : chatJid;
       if (signal.aborted || !chatJid || !senderJid) return;
+      const image = content.imageMessage, audio = content.audioMessage;
+      const document = content.documentMessage ?? content.documentWithCaptionMessage?.message?.documentMessage;
+      const file = image ?? audio ?? document;
+      let media: ChannelMediaSource[] | undefined;
+      if (file) {
+        const bytes = file.fileLength == null ? undefined : Number(file.fileLength.toString());
+        media = [{
+          kind: image ? "image" : audio ? "audio" : "file", mimeType: file.mimetype ?? undefined,
+          filename: document?.fileName ?? undefined, bytes,
+          width: image?.width || undefined, height: image?.height || undefined, durationSec: audio?.seconds ?? undefined,
+          load: async maxBytes => {
+            if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > maxBytes)) {
+              throw invalidArgument("WhatsApp 附件大小无效或超过限额。");
+            }
+            if (file.url) channelEndpoint(file.url, "https:", WHATSAPP_MEDIA_HOSTS);
+            if (file.directPath && !/^\/(?!\/)[^\x00-\x20\\]+$/.test(file.directPath)) throw invalidArgument("WhatsApp 附件路径无效。");
+            const finished = new AbortController();
+            const deadline = AbortSignal.any([signal, finished.signal, AbortSignal.timeout(20_000)]);
+            const stream = await this.downloadMedia({ ...wire, message: image ? { imageMessage: image }
+              : audio ? { audioMessage: audio } : { documentMessage: document } }, { options: { signal: deadline, redirect: "error" } });
+            const chunks: Buffer[] = [];
+            let size = 0;
+            try {
+              for await (const chunk of stream) {
+                deadline.throwIfAborted();
+                size += chunk.length;
+                if (size > maxBytes) throw invalidArgument("WhatsApp 附件超过大小限额。");
+                chunks.push(chunk);
+              }
+            } finally { stream.destroy(); finished.abort(); }
+            const data = Buffer.concat(chunks, size);
+            if ((bytes !== undefined && data.length !== bytes)
+              || (file.fileSha256?.length === 32 && !createHash("sha256").update(data).digest().equals(file.fileSha256))) {
+              throw invalidArgument("WhatsApp 附件内容不完整。");
+            }
+            return { data, mimeType: file.mimetype ?? undefined };
+          },
+        }];
+      }
       await events.onMessage({
         chatJid, senderJid, messageId: key.id, fromMe: key.fromMe === true,
-        text: content.conversation ?? content.extendedTextMessage?.text ?? undefined,
+        text: content.conversation ?? content.extendedTextMessage?.text ?? image?.caption ?? document?.caption ?? undefined, media,
         senderName: pushName ?? undefined,
       });
     };
@@ -234,6 +283,30 @@ export class BaileysTransport implements WhatsAppTransport {
       for (const message of messages) incoming = incoming.then(() => forward(message)).catch(() => undefined);
     });
 
+    const send = async (jid: string, content: AnyMessageContent, replyTo?: string, options?: WhatsAppSendOptions, requireAck = false) => {
+      const active = options ? AbortSignal.any([signal, options.signal]) : signal;
+      active.throwIfAborted();
+      const messageId = generateMessageIDV2(socket.user?.id);
+      options?.onMessageId(messageId);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const ack = new Promise<void>((resolve, reject) => { pendingAcks.set(messageId, { resolve, reject }); });
+      try {
+        const sent = socket.sendMessage(jid, {
+          ...content, ...(replyTo ? { contextInfo: { stanzaId: replyTo, participant: jid } } : {}),
+        }, { messageId }).then(result => {
+          if (!result?.key.id) throw unavailable("WhatsApp 未返回发送回执。");
+          if (pendingAcks.has(messageId)) timer = setTimeout(() => settleAck(messageId, requireAck
+            ? unavailable("WhatsApp 未确认附件送达。", { deliveryUncertain: true }) : undefined), ACK_TIMEOUT_MS);
+          return result.key.id;
+        });
+        const [id] = await abortable(Promise.all([sent, ack]), active);
+        return id;
+      } finally {
+        clearTimeout(timer);
+        settleAck(messageId);
+      }
+    };
+
     return {
       async requestPairingCode(phoneDigits: string) {
         await abortable(firstQr, AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
@@ -241,34 +314,15 @@ export class BaileysTransport implements WhatsAppTransport {
         if (state.creds.registered) throw failedPrecondition("设备已经关联。");
         return socket.requestPairingCode(phoneDigits);
       },
-      async sendText(
-        jid: string, text: string, replyToExternalId?: string,
-        options?: { signal: AbortSignal; onMessageId(id: string): void },
-      ) {
-        const active = options ? AbortSignal.any([signal, options.signal]) : signal;
-        active.throwIfAborted();
-        const messageId = generateMessageIDV2(socket.user?.id);
-        options?.onMessageId(messageId);
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const ack = new Promise<void>((resolve, reject) => {
-          pendingAcks.set(messageId, { resolve, reject });
-        });
-        try {
-          const sent = socket.sendMessage(jid, {
-            text,
-            linkPreview: null,
-            ...(replyToExternalId ? { contextInfo: { stanzaId: replyToExternalId, participant: jid } } : {}),
-          }, { messageId }).then((result) => {
-            if (!result?.key.id) throw unavailable("WhatsApp 未返回发送回执。");
-            if (pendingAcks.has(messageId)) timer = setTimeout(() => settleAck(messageId, false), ACK_TIMEOUT_MS);
-            return result.key.id;
-          });
-          const [id] = await abortable(Promise.all([sent, ack]), active);
-          return id;
-        } finally {
-          clearTimeout(timer);
-          settleAck(messageId, false);
-        }
+      sendText(jid: string, text: string, replyTo?: string, options?: WhatsAppSendOptions) {
+        return send(jid, { text, linkPreview: null }, replyTo, options);
+      },
+      sendMedia(jid: string, attachment: ChannelAttachment, caption?: string, replyTo?: string, options?: WhatsAppSendOptions) {
+        const data = decodeAttachmentData(attachment), mimetype = attachment.mimeType;
+        const content: AnyMessageContent = rasterAttachment(attachment, data) ? { image: data, mimetype, caption }
+          : attachment.kind === "audio" && mimetype.startsWith("audio/") ? { audio: data, mimetype, ptt: false }
+          : { document: data, mimetype, fileName: sanitizeFilename(attachment.filename, mimetype), caption };
+        return send(jid, content, replyTo, options, true);
       },
       async logout() {
         if (state.creds.registered || state.creds.account) await socket.logout();

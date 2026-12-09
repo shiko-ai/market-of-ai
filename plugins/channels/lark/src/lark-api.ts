@@ -1,18 +1,31 @@
-import type { ChannelFetch } from "@shiko-ai/channel-shared";
+import {
+  attachmentFailureNotice, collectInboundMedia, decodeAttachmentData, downloadChannelMedia, encodeMultipartFormData,
+  partialChannelDelivery, rasterAttachment, sanitizeFilename, type ChannelFetch, type ChannelMediaSource,
+} from "@shiko-ai/channel-shared";
 import { randomUUID } from "node:crypto";
+import { extname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
+import { failedPrecondition, invalidArgument, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
 import { z, type ZodType } from "@vortex-of-ai/ai-tide-core";
 import type { ChannelDeliverInput, LarkTestResponse } from "./types.js";
+import { LARK_MEDIA_HOSTS } from "./contract.js";
+import type { LarkInboundMessage } from "./transport.js";
 
 const TOKEN_RENEWAL_MS = 300_000;
 const MAX_TEXT_UNITS = 4000;
 const TOKEN_EXPIRED_CODES = new Set([99991663, 99991664]);
+const FILE_TYPES = new Map([
+  [".opus", "opus"], [".mp4", "mp4"], [".pdf", "pdf"], [".doc", "doc"], [".docx", "doc"],
+  [".xls", "xls"], [".xlsx", "xls"], [".ppt", "ppt"], [".pptx", "ppt"],
+]);
 const tokenSchema = z.object({ tenant_access_token: z.string().min(1), expire: z.number().positive() });
 const botSchema = z.object({
   bot: z.object({ app_name: z.string(), open_id: z.string().optional(), activate_status: z.number().optional() }),
 });
 const sentSchema = z.object({ data: z.object({ message_id: z.string().min(1) }) });
+const imageKeySchema = z.object({ data: z.object({ image_key: z.string().min(1) }) });
+const fileKeySchema = z.object({ data: z.object({ file_key: z.string().min(1) }) });
+type Multipart = ReturnType<typeof encodeMultipartFormData>;
 const envelopeSchema = z.object({ code: z.number(), msg: z.string().optional() });
 
 export interface LarkCredentials {
@@ -50,6 +63,12 @@ function retryDelay(header: string | null): number {
   return Number.isFinite(milliseconds) ? Math.min(2000, Math.max(0, milliseconds)) : 250;
 }
 
+const postSchema = z.object({ title: z.string().optional(),
+  content: z.array(z.array(z.object({ tag: z.string(), text: z.string().optional(), image_key: z.string().optional() }))) });
+function parseContent(content?: string): unknown {
+  try { return content ? JSON.parse(content) : undefined; } catch { return undefined; }
+}
+
 export class LarkApi {
   private token?: LarkCredentials & { value: string; expiresAt: number };
 
@@ -73,6 +92,93 @@ export class LarkApi {
     };
   }
 
+  async messageMedia(auth: RequestCredentials, message: LarkInboundMessage) {
+    const parsed = z.record(z.string(), z.unknown()).safeParse(parseContent(message.content));
+    const content = parsed.data ?? {};
+    const type = message.messageType;
+    let text = message.text;
+    const sources: ChannelMediaSource[] = [];
+    const item = (type: ChannelMediaSource["kind"], key: unknown, filename?: unknown, duration?: unknown): ChannelMediaSource => ({
+      kind: type, filename: typeof filename === "string" ? filename : undefined,
+      durationSec: typeof duration === "number" && duration >= 0 ? duration / 1000 : undefined,
+      load: typeof key === "string" && /^[a-zA-Z0-9_-]{1,256}$/.test(key)
+        ? maxBytes => this.resource(auth, message.messageId, key, type === "image" ? "image" : "file", maxBytes) : undefined,
+    });
+    if (type === "image" || type === "audio" || type === "file") {
+      sources.push(item(type, type === "image" ? content.image_key : content.file_key, content.file_name, content.duration));
+    } else if (type === "post") {
+      const post = postSchema.safeParse(content).data
+        ?? Object.values(content).map(value => postSchema.safeParse(value).data).find(value => value !== undefined);
+      if (post) {
+        text = [post.title, ...post.content.map(paragraph => paragraph.map(element => {
+          if (element.tag === "img") sources.push(item("image", element.image_key));
+          return element.text ?? "";
+        }).join(""))].filter(Boolean).join("\n");
+      }
+    }
+    return { text, ...await collectInboundMedia(sources, auth.signal) };
+  }
+
+  private resource(auth: RequestCredentials, messageId: string, key: string, type: "image" | "file", maxBytes: number) {
+    const base = (this.baseUrlOverride ?? auth.baseUrl).replace(/\/+$/, "");
+    const origin = new URL(base).origin;
+    const url = `${base}/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/resources/${encodeURIComponent(key)}?type=${type}`;
+    return this.withTenantToken(auth, async token => {
+      try {
+        const result = await downloadChannelMedia(this.requestFetch, url, { hosts: LARK_MEDIA_HOSTS, localOrigin: origin,
+          configuredOrigin: origin, headers: { authorization: "Bearer " + token }, signal: auth.signal, maxBytes });
+        if (result.mimeType?.startsWith("application/json") && result.data.length < 4096) {
+          const code = envelopeSchema.safeParse(parseContent(result.data.toString("utf8"))).data?.code;
+          if (code !== undefined && TOKEN_EXPIRED_CODES.has(code)) throw new VortexError("UNAUTHORIZED", "Lark 访问令牌已过期。");
+          if (code === 99991672) throw new VortexError("FORBIDDEN", "Lark 应用缺少读取消息附件的权限。");
+        }
+        return result;
+      } catch (error) {
+        if (isVortexError(error) && error.details?.status === 401) throw new VortexError("UNAUTHORIZED", "Lark 访问令牌已过期。");
+        throw error;
+      }
+    });
+  }
+
+  async sendDelivery(auth: RequestCredentials, input: ChannelDeliverInput, beforeSend: () => Promise<void>) {
+    const ids = await this.sendText(auth, input, beforeSend), warnings: string[] = [];
+    for (const attachment of input.attachments ?? []) {
+      try {
+        const data = decodeAttachmentData(attachment), filename = sanitizeFilename(attachment.filename, attachment.mimeType);
+        const image = rasterAttachment(attachment, data);
+        await beforeSend();
+        const multipart = (field: string, type: string) => encodeMultipartFormData([
+          { name: field + "_type", data: type }, ...(image ? [] : [{ name: "file_name", data: filename }]),
+          { name: field, filename, data, mimeType: attachment.mimeType },
+        ]);
+        const fileType = FILE_TYPES.get(extname(filename).toLowerCase()) ?? "stream";
+        const content = image
+          ? (await this.authorized(imageKeySchema, "/open-apis/im/v1/images", auth, undefined, multipart("image", "message"))).data
+          : (await this.authorized(fileKeySchema, "/open-apis/im/v1/files", auth, undefined, multipart("file", fileType))).data;
+        await beforeSend();
+        ids.push(await this.sendPart(auth, input.externalChatId, image ? "image" : "file", content, !ids.length ? input.replyToExternalId : undefined));
+      } catch (error) {
+        cancelled(auth.signal);
+        warnings.push(attachmentFailureNotice(attachment, isVortexError(error) && error.code === "FORBIDDEN"
+          ? "飞书应用缺少图片或文件权限（im:resource）" : "飞书未确认附件送达"));
+      }
+    }
+    if (warnings.length) {
+      try { ids.push(...await this.sendText(auth, { ...input, text: warnings.join("\n"), replyToExternalId: ids.length ? undefined : input.replyToExternalId }, beforeSend)); }
+      catch (error) { throw partialChannelDelivery(error, ids, "飞书附件或提示未完整送达。"); }
+    }
+    return { delivered: true as const, externalMessageIds: ids, ...(warnings.length && { warnings }) };
+  }
+
+  private async sendPart(auth: RequestCredentials, chat: string, type: string, content: object, replyTo?: string) {
+    const path = replyTo ? `/open-apis/im/v1/messages/${encodeURIComponent(replyTo)}/reply`
+      : "/open-apis/im/v1/messages?receive_id_type=chat_id";
+    const { data } = await this.authorized(sentSchema, path, auth, {
+      msg_type: type, content: JSON.stringify(content), uuid: randomUUID(), ...(replyTo ? {} : { receive_id: chat }),
+    });
+    return this.redact(data.message_id, auth.appSecret);
+  }
+
   async sendText(
     auth: RequestCredentials, input: ChannelDeliverInput, beforeSend?: () => Promise<void>,
   ): Promise<string[]> {
@@ -80,14 +186,7 @@ export class LarkApi {
     try {
       for (const text of splitText(input.text)) {
         await beforeSend?.();
-        const replyTo = ids.length === 0 ? input.replyToExternalId : undefined;
-        const path = replyTo ? `/open-apis/im/v1/messages/${encodeURIComponent(replyTo)}/reply`
-          : "/open-apis/im/v1/messages?receive_id_type=chat_id";
-        const { data } = await this.authorized(sentSchema, path, auth, {
-          msg_type: "text", content: JSON.stringify({ text }), uuid: randomUUID(),
-          ...(replyTo ? {} : { receive_id: input.externalChatId }),
-        });
-        ids.push(this.redact(data.message_id, auth.appSecret));
+        ids.push(await this.sendPart(auth, input.externalChatId, "text", { text }, !ids.length ? input.replyToExternalId : undefined));
       }
     } catch (error) {
       if (!ids.length) throw error;
@@ -116,9 +215,13 @@ export class LarkApi {
   }
 
   private async authorized<T>(
-    schema: ZodType<T>, path: string, auth: RequestCredentials, body?: Record<string, unknown>,
+    schema: ZodType<T>, path: string, auth: RequestCredentials, body?: Record<string, unknown>, multipart?: Multipart,
   ): Promise<T> {
-    const send = (token: string) => this.request(schema, path, auth, body, token).catch((error) => {
+    return this.withTenantToken(auth, token => this.request(schema, path, auth, body, token, multipart));
+  }
+
+  private async withTenantToken<T>(auth: RequestCredentials, work: (token: string) => Promise<T>) {
+    const send = (token: string) => work(token).catch(error => {
       if (isVortexError(error) && error.code === "UNAUTHORIZED" && this.token?.value === token) this.clearToken();
       throw error;
     });
@@ -132,16 +235,16 @@ export class LarkApi {
   }
 
   private async request<T>(
-    schema: ZodType<T>, path: string, auth: RequestCredentials, body?: Record<string, unknown>, token?: string,
+    schema: ZodType<T>, path: string, auth: RequestCredentials, body?: Record<string, unknown>, token?: string, multipart?: Multipart,
   ): Promise<T> {
     const { signal, appSecret } = auth;
     const baseUrl = (this.baseUrlOverride ?? auth.baseUrl).replace(/\/+$/, "");
     const send = () => this.requestFetch(baseUrl + path, {
-      method: body ? "POST" : "GET",
-      headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body && JSON.stringify(body),
+      method: body || multipart ? "POST" : "GET",
+      headers: { ...((body || multipart) && { "Content-Type": multipart?.contentType ?? "application/json" }), ...(token && { Authorization: `Bearer ${token}` }) },
+      body: multipart?.body ?? (body && JSON.stringify(body)),
       redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(multipart ? 30_000 : 10_000)]),
     });
     let response: Response;
     let payload: unknown;

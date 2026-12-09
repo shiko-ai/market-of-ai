@@ -33,7 +33,10 @@
     }
   ],
   "egressHosts": [
-    "openws.work.weixin.qq.com"
+    "openws.work.weixin.qq.com",
+    "*.weixin.qq.com",
+    "*.work.weixin.qq.com",
+    "*.qpic.cn"
   ],
   "entry": {
     "module": "./dist/index.js"

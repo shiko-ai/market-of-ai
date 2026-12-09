@@ -1,4 +1,5 @@
-import { ChannelAccount, ChannelVault } from "@shiko-ai/channel-shared";
+import { collectInboundMedia, ChannelAccount, ChannelVault } from "@shiko-ai/channel-shared";
+import { createCipheriv, createDecipheriv } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -326,4 +327,68 @@ test("iLink preserves wire error codes and parses only one text quote", async ()
     details: { code: "WECHAT_SESSION_EXPIRED", ret: -14, errcode: undefined, deliveryUncertain: false },
     message: /^(?!.*-14).*微信登录已过期.*获取新二维码/,
   });
+});
+
+test("iLink preserves both inbound AES key formats and uploads encrypted media before sendmessage", async () => {
+  const image = Buffer.from("89504e470d0a1a0a", "hex"), audio = Buffer.from("#!SILK_V3audio"), file = Buffer.from("%PDF- file");
+  const key = Buffer.alloc(16, 17), base = "https://ilinkai.weixin.qq.com";
+  const encrypt = (data: Buffer) => {
+    const cipher = createCipheriv("aes-128-ecb", key, null);
+    return Buffer.concat([cipher.update(data), cipher.final()]);
+  };
+  const payloads = { image, audio, file };
+  const uploads = new Map<string, { key: Buffer; type: number; uploaded?: Buffer }>();
+  const outgoing: { type: number; body: Record<string, unknown> }[] = [];
+  const transport = new HttpWeChatTransport(async (value, init) => {
+    const url = new URL(value);
+    if (url.hostname.endsWith(".cdn.weixin.qq.com")) {
+      assert.equal(new Headers(init?.headers).has("authorization"), false);
+      if (url.pathname.endsWith("/download")) {
+        const param = url.searchParams.get("encrypted_query_param")!;
+        const data = payloads[param as keyof typeof payloads];
+        return data ? new Response(encrypt(data)) : new Response(null, { status: 404 });
+      }
+      const filekey = url.searchParams.get("filekey")!, upload = uploads.get(filekey)!;
+      const decipher = createDecipheriv("aes-128-ecb", upload.key, null);
+      upload.uploaded = Buffer.concat([decipher.update(init!.body as Buffer), decipher.final()]);
+      return new Response(null, { headers: { "x-encrypted-param": "saved-" + filekey } });
+    }
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + BOT);
+    if (url.pathname.endsWith("/getupdates")) {
+      const medium = (param: string, aes_key?: string) => ({ encrypt_query_param: param, aes_key });
+      return Response.json({ ret: 0, msgs: [{ message_type: 1, message_id: "wire-media", from_user_id: "owner@im.wechat",
+        item_list: [
+          { type: 2, image_item: { aeskey: key.toString("hex"), media: medium("image") } },
+          { type: 3, voice_item: { text: "spoken", playtime: 2500, media: medium("audio", key.toString("base64")) } },
+          { type: 4, file_item: { file_name: "name.pdf", len: String(file.length), media: medium("file", Buffer.from(key.toString("hex")).toString("base64")) } },
+          { type: 3, voice_item: { text: "fallback transcript", media: medium("missing", key.toString("base64")) } },
+          { type: 5, video_item: {} },
+        ],
+      }] });
+    }
+    const body = JSON.parse(String(init?.body));
+    if (url.pathname.endsWith("/getuploadurl")) {
+      uploads.set(body.filekey, { key: Buffer.from(body.aeskey, "hex"), type: body.media_type });
+      return Response.json({ upload_param: "signed-upload" });
+    }
+    const item = body.msg.item_list[0];
+    assert.equal(body.msg.context_token, TOKEN);
+    outgoing.push({ type: item.type, body: item.image_item ?? item.file_item });
+    return Response.json({ msg_id: "sent-" + outgoing.length });
+  });
+  const signal = new AbortController().signal;
+  const update = await transport.getUpdates(base, BOT, "", signal);
+  assert.equal(update.messages?.[0].hasUnsupportedMedia, true);
+  const media = await collectInboundMedia(update.messages?.[0].media ?? [], signal);
+  assert.deepEqual(media.attachments.slice(0, 3).map(attachment => attachment.dataBase64), Object.values(payloads).map(data => data.toString("base64")));
+  assert.equal(media.attachments[1].durationSec, 2.5);
+  assert.equal(media.attachments[3].transcript, "fallback transcript");
+  assert.equal(media.attachments[3].dataBase64, undefined);
+  for (const attachment of media.attachments.slice(0, 3)) {
+    await transport.sendMessage(base, BOT, { toUserId: "owner@im.wechat", contextToken: TOKEN, clientId: "id", text: "", attachment }, signal);
+  }
+  assert.deepEqual([...uploads.values()].map(({ type, uploaded }) => [type, uploaded]), [[1, image], [3, audio], [3, file]]);
+  assert.deepEqual(outgoing.map(item => item.type), [2, 4, 4]);
+  assert.equal(outgoing[2].body.file_name, "name.pdf");
+  assert.equal(outgoing[2].body.len, String(file.length));
 });

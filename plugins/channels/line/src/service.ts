@@ -1,4 +1,4 @@
-import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, collectInboundMedia, attachmentFailureNotice, partialChannelDelivery, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -8,7 +8,7 @@ import {
 import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
 import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
-import { LineApi, redactSecrets, type LineAuthorization, type LineBot, type LineCredentials } from "./line-api.js";
+import { LineApi, redactSecrets, type LineAuthorization, type LineBot, type LineCredentials, type LineHostedMedia } from "./line-api.js";
 import { LineStore } from "./store.js";
 import type {
   ChannelConnectionState, ChannelDeliverInput,
@@ -33,6 +33,25 @@ function listenerChanged(before: LineConfig, after: LineConfig): boolean {
 function probeFailure({ statusCode, reason }: { statusCode?: number; reason?: string }, written = false): string {
   const lead = written ? "Webhook 地址已写入 LINE 后台，但" : "";
   return `${lead}LINE 探测未通过（${statusCode ?? "无状态码"}）：${reason ?? "无法访问该地址"}。请确认隧道在线、且 LINE 后台指向本机的公网 Webhook 地址后重试。`;
+}
+
+function publicMediaUrl(raw?: string) {
+  if (!raw || raw.length > 2000 || !URL.canParse(raw)) return;
+  const url = new URL(raw);
+  const host = url.hostname.replace(/\.$/, "");
+  // Hosted images use a public HTTPS origin. The LINE service fetches the image.
+  if (url.protocol !== "https:" || url.username || url.password || url.hash) return;
+  const ipv4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  if (ipv4) {
+    const first = Number(ipv4[1]), second = Number(ipv4[2]);
+    if (first === 0 || first === 10 || first === 127 || first >= 224
+      || (first === 100 && second >= 64 && second <= 127) || (first === 169 && second === 254)
+      || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
+      || (first === 198 && (second === 18 || second === 19))) return;
+  } else if (host.startsWith("[")) {
+    if (!/^\[[23]/.test(host) || host.startsWith("[2001:db8:")) return;
+  } else if (!host.includes(".") || /(?:^|\.)(?:localhost|local|internal|test|invalid)$/.test(host)) return;
+  return url.href;
 }
 
 export class LineService {
@@ -255,7 +274,7 @@ export class LineService {
 
   deliver(input: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
     const signal = this.activity.signal;
-    const { externalChatId, text, replyToExternalId } = input;
+    const { externalChatId, text, replyToExternalId, attachments } = input;
     const prepare = () => this.withConfig(() => {
       if (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(externalChatId) || !this.findSender(externalChatId))) {
         throw failedPrecondition("发送需要已启用的 LINE 渠道及已授权的路由绑定。");
@@ -265,9 +284,29 @@ export class LineService {
     return this.outbound.run(async () => {
       const auth = await prepare();
       const quote = replyToExternalId ? this.quotes.get(replyToExternalId) : undefined;
-      const externalMessageIds = await this.api.pushText(auth, externalChatId, text,
-        quote?.chatId === externalChatId ? quote.token : undefined, async () => { await prepare(); });
-      return { delivered: true, externalMessageIds };
+      const media: LineHostedMedia[] = [], warnings: string[] = [];
+      for (const attachment of attachments ?? []) {
+        const url = attachment.kind === "file" ? undefined : publicMediaUrl(attachment.url);
+        const duration = Math.round((attachment.durationSec ?? 0) * 1000);
+        if (url && attachment.kind === "image" && /^image\/(png|jpeg)$/.test(attachment.mimeType) && (attachment.bytes ?? 0) <= 1024 ** 2) {
+          media.push({ type: "image", originalContentUrl: url, previewImageUrl: url });
+        } else if (url && attachment.kind === "audio" && /^audio\/(mpeg|mp4|x-m4a)$/.test(attachment.mimeType)
+          && Number.isSafeInteger(duration) && duration > 0) {
+          media.push({ type: "audio", originalContentUrl: url, duration });
+        } else {
+          const reason = !url ? "LINE 无本地上传接口，图片或音频需要公网 HTTPS 地址"
+            : attachment.kind === "image" ? "LINE 图片须为 PNG 或 JPEG，原图兼作预览时不能超过 1 MiB"
+            : "LINE 音频须为 MP3 或 M4A 并附有效时长";
+          warnings.push(attachmentFailureNotice(attachment, "附件未直发，" + reason));
+        }
+      }
+      const beforeSend = async () => { await prepare(); };
+      const body = [text, ...warnings].filter(Boolean).join("\n");
+      const externalMessageIds = body ? await this.api.pushText(auth, externalChatId, body,
+        quote?.chatId === externalChatId ? quote.token : undefined, beforeSend) : [];
+      try { externalMessageIds.push(...await this.api.pushMedia(auth, externalChatId, media, beforeSend)); }
+      catch (error) { throw partialChannelDelivery(error, externalMessageIds, "LINE 媒体未完整送达。"); }
+      return { delivered: true, externalMessageIds, ...(warnings.length && { warnings }) };
     });
   }
 
@@ -516,16 +555,25 @@ export class LineService {
     if (!route || signal.aborted) return;
     this.remember(event);
     if (!route.binding) return;
-    if (!text) return this.notify(event, chatId, "当前版本仅支持纯文本消息。", signal);
     if (message.quoteToken) {
       this.quotes.set(message.id, { chatId, token: message.quoteToken });
       trimRecent(this.quotes);
     }
     if (!this.hasBridge()) return this.notify(event, chatId, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
+    const kind = message.type;
+    const media = kind === "image" || kind === "audio" || kind === "file";
+    if (!text && !media) return this.notify(event, chatId, "此 LINE 消息类型暂不支持转发，请在原渠道查看。", signal);
     try {
+      const { attachments, notices } = await collectInboundMedia(media ? [{
+        kind, filename: message.fileName, bytes: message.fileSize,
+        durationSec: message.duration === undefined ? undefined : message.duration / 1000,
+        load: message.contentProvider?.type !== "external"
+          ? maxBytes => this.api.downloadMessageContent(this.authorize(signal), message.id, maxBytes) : undefined,
+      }] : [], signal);
+      if (signal.aborted || !this.findSender(chatId) || this.bindings.find(chatId) !== route.binding) return;
       await this.callBridge("channelBridge.inbound", {
         accountId: this.account.accountId, externalChatId: chatId, externalMessageId: message.id, senderId: chatId, senderName: route.sender.displayName,
-        text, target: route.binding.target,
+        text: [text, ...notices].filter(Boolean).join('\n'), ...(attachments.length && { attachments }), target: route.binding.target,
       });
     } catch (error) {
       const code = isVortexError(error) ? error.code : "INTERNAL";

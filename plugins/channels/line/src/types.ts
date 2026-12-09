@@ -1,4 +1,4 @@
-import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
+import { channelAttachmentsSchema, channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export type {
@@ -61,9 +61,9 @@ export const bindingSchemas = channelBindingSchemas(
 
 export const channelDeliverInputSchema = z.object({
   externalChatId: lineUserIdSchema,
-  text: z.string().trim().min(1, "Message text is required.").max(64_000),
+  text: z.string().trim().max(64_000), attachments: channelAttachmentsSchema.optional(),
   replyToExternalId: z.string().trim().regex(LINE_MESSAGE_ID_RE, "Invalid LINE message ID.").optional(),
-});
+}).refine(input => Boolean(input.text || input.attachments?.length), "A text message or attachment is required.");
 
 export const allowedSenderSchema = z.object({
   userId: lineUserIdSchema,

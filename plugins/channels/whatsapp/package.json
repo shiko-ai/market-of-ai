@@ -17,7 +17,7 @@
     "build": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/sync-manifest.mjs",
     "build:ts": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/store.ts --allow-dep @shiko-ai/channel-shared@src/plugin.ts --allow-dep @shiko-ai/channel-shared@src/service.ts --allow-dep @shiko-ai/channel-shared@src/types.ts --allow-dep @shiko-ai/channel-shared@src/auth-store.ts --allow-dep @whiskeysockets/baileys@src/baileys-transport.ts --allow-dep qrcode-generator@src/baileys-transport.ts --allow-dep @shiko-ai/channel-shared@src/whatsapp.test.ts",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep @shiko-ai/channel-shared@src/store.ts --allow-dep @shiko-ai/channel-shared@src/plugin.ts --allow-dep @shiko-ai/channel-shared@src/service.ts --allow-dep @shiko-ai/channel-shared@src/types.ts --allow-dep @shiko-ai/channel-shared@src/auth-store.ts --allow-dep @shiko-ai/channel-shared@src/transport.ts --allow-dep @shiko-ai/channel-shared@src/baileys-transport.ts --allow-dep @whiskeysockets/baileys@src/baileys-transport.ts --allow-dep qrcode-generator@src/baileys-transport.ts --allow-dep @shiko-ai/channel-shared@src/whatsapp.test.ts",
     "clean": "rm -rf dist",
     "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs",
     "test": "tsc -p tsconfig.json && node --test dist/*.test.js"

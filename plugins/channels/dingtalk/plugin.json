@@ -35,7 +35,11 @@
   "egressHosts": [
     "api.dingtalk.com",
     "wss-open-connection.dingtalk.com",
-    "oapi.dingtalk.com"
+    "oapi.dingtalk.com",
+    "*.dingtalk.com",
+    "*.dingtalkapps.com",
+    "*.aliyuncs.com",
+    "*.alicdn.com"
   ],
   "entry": {
     "module": "./dist/index.js"

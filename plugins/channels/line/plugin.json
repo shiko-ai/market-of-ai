@@ -32,6 +32,10 @@
       ]
     }
   ],
+  "egressHosts": [
+    "api.line.me",
+    "api-data.line.me"
+  ],
   "entry": {
     "module": "./dist/index.js"
   }

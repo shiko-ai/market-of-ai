@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { failedPrecondition, isVortexError, unavailable, VortexError } from "@vortex-of-ai/ai-law-contracts";
+import { isVortexError, unavailable, VortexError } from "@vortex-of-ai/ai-law-contracts";
 import type { ChannelFetch } from "./egress.js";
 
 export type WireObject = Record<string, unknown>;
@@ -14,25 +14,6 @@ export function jsonObject(text: string): WireObject {
 
 export const string = (value: unknown) => typeof value === "string" ? value : "";
 export const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-
-export function channelEndpoint(
-  value: string, protocol: "https:" | "wss:", hosts: readonly string[], localOrigin?: string,
-): URL {
-  const url = URL.canParse(value) ? new URL(value) : undefined;
-  const host = url?.hostname ?? "";
-  const local = url?.origin === localOrigin
-    && url?.protocol === (protocol === "wss:" ? "ws:" : "http:")
-    && (host === "127.0.0.1" || host === "[::1]" || host === "localhost");
-  const allowed = url?.protocol === protocol && !url.port && hosts.some(entry => {
-    const [prefix, suffix] = entry.split("*");
-    return suffix === undefined ? entry === host
-      : host.startsWith(prefix) && host.endsWith(suffix) && /^[a-z0-9-]+$/.test(host.slice(prefix.length, -suffix.length));
-  });
-  if (!url || url.username || url.password || url.hash || !(local || allowed)) {
-    throw failedPrecondition("渠道返回了不受信任的服务地址。");
-  }
-  return url;
-}
 
 export function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;

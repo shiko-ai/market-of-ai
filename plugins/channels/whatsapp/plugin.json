@@ -32,6 +32,12 @@
       ]
     }
   ],
+  "egressHosts": [
+    "web.whatsapp.com",
+    "mmg.whatsapp.net",
+    "*.whatsapp.net",
+    "*.fbcdn.net"
+  ],
   "entry": {
     "module": "./dist/index.js"
   }

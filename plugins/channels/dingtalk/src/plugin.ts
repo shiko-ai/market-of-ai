@@ -4,7 +4,7 @@ import { PLUGIN_MANIFEST } from "./contract.js";
 import { dingtalkTransport, dingChatId } from "./transport.js";
 
 const chatId = z.string().regex(dingChatId);
-const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim()), "请输入钉钉消息。");
+const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim() || input.attachments?.length), "请输入钉钉消息。");
 
 export function createDingtalkPlugin(options: SocketTiming & { apiBaseUrl?: string; gatewayUrl?: string; webhookBaseUrl?: string } = {}) {
   return createSocketChannel({

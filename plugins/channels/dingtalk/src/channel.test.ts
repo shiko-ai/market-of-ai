@@ -102,3 +102,66 @@ test("DingTalk surfaces registration denial with no credentials or ticket in sta
   await f.privateState([clientId, clientSecret, session], failure);
   await f.free();
 });
+
+test("DingTalk downloads rich images, voice and files, sends media via OpenAPI and downgrades a rejected upload", async t => {
+  const blobs = { photo: Buffer.from("89504e470d0a1a0a", "hex"), voice: Buffer.from("OggS audio"), file: Buffer.from("%PDF- file") };
+  let denyUpload = false;
+  const f: Awaited<ReturnType<typeof mockChannel>> = await mockChannel(t, {
+    http(request) {
+      const path = request.url.pathname;
+      if (path === "/v1.0/gateway/connections/open") return { body: { endpoint: f.gatewayUrl, ticket: "ticket" } };
+      if (path === "/v1.0/oauth2/accessToken") return { body: { accessToken: "access", expireIn: 7200 } };
+      if (path === "/v1.0/robot/messageFiles/download") {
+        assert.equal(request.headers["x-acs-dingtalk-access-token"], "access");
+        assert.equal(request.json.robotCode, clientId);
+        return { body: { downloadUrl: f.apiBaseUrl + "/blob/" + request.json.downloadCode } };
+      }
+      if (path.startsWith("/blob/")) {
+        assert.equal(request.headers["x-acs-dingtalk-access-token"], undefined);
+        return { body: blobs[path.slice(6) as keyof typeof blobs] };
+      }
+      if (path === "/media/upload") {
+        assert.equal(request.url.searchParams.get("access_token"), "access");
+        if (denyUpload) return { body: { errcode: 1 } };
+        const type = request.url.searchParams.get("type");
+        assert.ok(request.body.includes(type === "image" ? blobs.photo : blobs.file));
+        return { body: { errcode: 0, media_id: "asset-" + type } };
+      }
+      if (path === "/v1.0/robot/groupMessages/send") return { body: { processQueryKey: String(request.json.msgKey) } };
+      if (path === "/robot/sendBySession") return { body: { errcode: 0 } };
+      return { status: 404 };
+    },
+  });
+  await f.activate(createDingtalkPlugin({ apiBaseUrl: f.apiBaseUrl, gatewayUrl: f.gatewayUrl, webhookBaseUrl: f.apiBaseUrl }), { clientId, clientSecret });
+  await f.call("channel.auth.action", { action: "test" });
+  await f.bind(group);
+  const inbound = (msgtype: string, content: object, id = msgtype, from = group.slice(6)) => frame(f.current(), {
+    specVersion: "1.0", type: "CALLBACK", headers: { messageId: id, topic },
+    data: JSON.stringify({ msgId: id, conversationType: "2", conversationId: from, senderStaffId: "staff01", robotCode: clientId, msgtype, content,
+      sessionWebhook: f.apiBaseUrl + "/robot/sendBySession?session=media", sessionWebhookExpiredTime: Date.now() + 60_000 }),
+  });
+  inbound("richText", { richText: [{ text: "caption" }, { pictureDownloadCode: "photo" }] });
+  inbound("audio", { downloadCode: "voice", recognition: "Voice text", duration: 2500 });
+  inbound("file", { downloadCode: "file", fileName: "file.pdf" });
+  inbound("picture", { downloadCode: "unbound" }, "unbound", "other");
+  await until(() => f.inbound.length === 3);
+  const rows = new Map(f.inbound.map(row => [row.externalMessageId, row]));
+  assert.equal(rows.get("richText")?.text, "caption");
+  assert.equal(rows.get("audio")?.attachments?.[0].transcript, "Voice text");
+  assert.equal(rows.get("audio")?.attachments?.[0].durationSec, 2.5);
+  assert.deepEqual(["richText", "audio", "file"].map(id => rows.get(id)?.attachments?.[0].dataBase64), Object.values(blobs).map(data => data.toString("base64")));
+  assert.ok(!f.requests.some(request => request.json.downloadCode === "unbound"));
+  const attachments = [rows.get("richText")!.attachments![0], rows.get("file")!.attachments![0]];
+  assert.deepEqual(await f.call("channel.deliver", { externalChatId: group, text: "Media", attachments }),
+    { delivered: true, externalMessageIds: ["sampleText", "sampleImageMsg", "sampleFile"] });
+  const messages = f.requests.filter(request => request.url.pathname.endsWith("groupMessages/send"));
+  assert.deepEqual(messages.slice(1).map(request => JSON.parse(String(request.json.msgParam))), [
+    { photoURL: "asset-image" }, { mediaId: "asset-file", fileName: "file.pdf", fileType: "pdf" },
+  ]);
+  denyUpload = true;
+  const result = await f.call<{ warnings: string[] }>("channel.deliver",
+    { externalChatId: group, replyToExternalId: "file", text: "", attachments: attachments.slice(1) });
+  assert.match(result.warnings[0], /file\.pdf/);
+  assert.equal(f.requests.at(-1)?.url.pathname, "/robot/sendBySession");
+  assert.match(String((f.requests.at(-1)?.json.text as { content: string }).content), /file\.pdf/);
+});

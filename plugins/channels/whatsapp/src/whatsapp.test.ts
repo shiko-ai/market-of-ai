@@ -1,11 +1,14 @@
 import { ChannelVault } from "@shiko-ai/channel-shared";
+import { until } from "@shiko-ai/channel-shared/testing";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
 import { strict as assert } from "node:assert";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, unavailable, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
+import { CHANNEL_MANAGER_METHODS, type ChannelBridgeInboundInput, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, unavailable, type PluginContext, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { WhatsAppAuthStore } from "./auth-store.js";
 import { BaileysTransport, qrMatrix } from "./baileys-transport.js";
 import { WhatsAppConnection } from "./connection.js";
@@ -22,11 +25,11 @@ const OTHER = "15550100003@s.whatsapp.net";
 const MARKER = "fixture-auth-buffer";
 const creds = () => ({ registered: true, me: { id: SELF }, material: new Uint8Array(Buffer.from(MARKER)) });
 
-async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => events.onConnected(SELF)) {
+async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => events.onConnected(SELF), transportOverride?: WhatsAppTransport) {
   const home = await mkdtemp(join(tmpdir(), "shiko-wa-")), dataDir = join(home, "private");
   const accountDir = join(dataDir, "accounts", "default"), authDir = join(accountDir, "auth");
   const sent: Array<{ jid: string; text: string; replyTo?: string }> = [], inbound: string[] = [], warnings: string[] = [], emitted: string[] = [];
-  const vault = new Map<string, string>();
+  const vault = new Map<string, string>(), inboundRows: ChannelBridgeInboundInput[] = [];
   let inboundError: Error | undefined, hooks!: WhatsAppEvents, onSend: ((id: string, signal: AbortSignal) => Promise<void>) | undefined;
   const transport: WhatsAppTransport = {
     async connect(store, events, signal) {
@@ -40,6 +43,7 @@ async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => even
           const id = "out-" + (sent.length + 1);
           options?.onMessageId(id); sent.push({ jid, text, replyTo }); await onSend?.(id, options!.signal); return id;
         },
+        async sendMedia() { throw new Error('unexpected media call'); },
       };
     },
   };
@@ -60,6 +64,7 @@ async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => even
         }
         assert.deepEqual([options?.pluginId, method], [MAIN_APP_PLUGIN_ID, "channelBridge.inbound"]);
         inbound.push(String(params.externalMessageId));
+        inboundRows.push(params as unknown as ChannelBridgeInboundInput);
         if (inboundError) throw inboundError;
         return { accepted: true } as T;
       },
@@ -67,7 +72,7 @@ async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => even
       listCapabilities: () => [], onEvent: () => () => undefined, emitEvent: (topic) => emitted.push(topic),
     },
   };
-  const instance = await createWhatsAppPlugin({ transport }).activate(context);
+  const instance = await createWhatsAppPlugin({ transport: transportOverride ?? transport }).activate(context);
   t.after(async () => { await instance.dispose?.(); await rm(home, { recursive: true, force: true }); });
   const call = async <T>(method: string, params: Record<string, unknown> = {}, caller = MAIN) => await instance.methods![method](params, caller) as T;
   await call("channel.accounts.create", { accountId: "default" });
@@ -79,7 +84,7 @@ async function fixture(t: TestContext, opened = (events: WhatsAppEvents) => even
     assert.deepEqual([enabled, state, bindings], [true, "connected", [{ externalChatId: SELF, target: { kind: "secretary" } }]]);
   };
   return {
-    call, get, assertConnected, account, authDir, sent, inbound, warnings, emitted, configFile: join(home, "channels", "whatsapp.json"),
+    call, get, assertConnected, account, authDir, sent, inbound, inboundRows, warnings, emitted, configFile: join(home, "channels", "whatsapp.json"),
     link: () => call("channel.auth.action", { action: "startQr" }).then(assertConnected),
     get vaultKey() { return vault.get(`plugins/${PLUGIN_ID}/default:${AUTH_KEY_SECRET_NAME}`); },
     receive: (jid: string, messageId: string, text: string, fromMe = false) => hooks.onMessage({ chatJid: jid, senderJid: jid, messageId, text, fromMe }),
@@ -214,10 +219,66 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
     const conn = new WhatsAppConnection({ async connect(_store, _events, signal) {
       if (stallConnect) await delay(120, undefined, { signal });
       const close = async () => { closed += 1; await new Promise<void>(() => {}); };
-      return { requestPairingCode: async () => "", sendText: async () => "", logout: async () => undefined, close };
+      return { requestPairingCode: async () => "", sendText: async () => "", sendMedia: async () => "", logout: async () => undefined, close };
     } }, store, { enabled: () => false, changed() {}, connected: async () => undefined, message: async () => undefined }, 40);
     t.after(() => conn.dispose());
     await Promise.all([assert.rejects(conn.link({ kind: "qr" }), /超时/), delay(60)]);
     assert.deepEqual([conn.state, closed, /超时/.test(conn.lastError ?? "")], ["error", stallConnect ? 0 : 1, true]);
   }
+});
+
+test("Baileys loads authorized media lazily, sends image/audio/document and waits for each server ACK", async t => {
+  const ev = new EventEmitter(), ws = new EventEmitter();
+  const sent: { id: string; content: Record<string, unknown> }[] = [], loaded: string[] = [];
+  const files = { photo: Buffer.from("89504e470d0a1a0a", "hex"), voice: Buffer.from("OggS audio"), doc: Buffer.from("%PDF- file") };
+  const transport = new BaileysTransport(() => undefined, {
+    fetch: async () => new Response(null, { status: 503 }),
+    createSocket: (() => {
+      setImmediate(() => ev.emit("connection.update", { connection: "open" }));
+      return { ev, ws, user: { id: SELF }, async end() {},
+        async sendMessage(_jid: string, content: Record<string, unknown>, { messageId }: { messageId: string }) {
+          sent.push({ id: messageId, content });
+          return { key: { id: messageId } };
+        },
+      };
+    }) as never,
+    async downloadMedia(wire, opts) {
+      assert.equal(opts.options?.redirect, "error");
+      const id = wire.key.id!;
+      loaded.push(id);
+      return Readable.from([files[id as keyof typeof files]]);
+    },
+  });
+  const f = await fixture(t, undefined, transport);
+  await f.link();
+  const msg = (id: string, media: object, jid = SELF) => ({ key: { id, remoteJid: jid, fromMe: jid === SELF }, message: media });
+  const cdn = "https://mmg.whatsapp.net/media";
+  ev.emit("messages.upsert", { type: "notify", messages: [
+    msg("unbound", { imageMessage: { url: cdn } }, OTHER),
+    msg("photo", { imageMessage: { url: cdn, caption: "photo caption", width: 10, height: 20, fileLength: files.photo.length } }),
+    msg("voice", { audioMessage: { url: cdn, ptt: true, seconds: 3 } }),
+    msg("doc", { documentWithCaptionMessage: { message: { documentMessage: { url: cdn, caption: "doc caption", fileName: "report.pdf" } } } }),
+    msg("large", { documentMessage: { url: cdn, fileName: "large.pdf", fileLength: 11 * 1024 ** 2 } }),
+  ] });
+  await until(() => f.inboundRows.length === 4);
+  assert.deepEqual(loaded, ["photo", "voice", "doc"]);
+  assert.equal(f.inboundRows[0].text, "photo caption");
+  assert.equal(f.inboundRows[1].attachments?.[0].durationSec, 3);
+  assert.equal(f.inboundRows[2].text, "doc caption");
+  assert.match(f.inboundRows[3].text, /large\.pdf.*超过/);
+  const attachments = f.inboundRows.slice(0, 3).map(row => row.attachments![0]);
+  const sending = f.call<{ externalMessageIds: string[] }>("channel.deliver", { externalChatId: SELF, text: "reply",
+    replyToExternalId: "photo", attachments });
+  for (let index = 0; index < attachments.length; index++) {
+    await until(() => sent.length > index);
+    assert.equal(sent.length, index + 1);
+    ev.emit("messages.upsert", { type: "notify", messages: [msg(sent[index].id, { conversation: "echo" })] });
+    ws.emit("CB:ack,class:message", { attrs: { id: sent[index].id } });
+  }
+  assert.deepEqual((await sending).externalMessageIds, sent.map(item => item.id));
+  assert.deepEqual(sent.map(item => item.content.image ?? item.content.audio ?? item.content.document), Object.values(files));
+  assert.equal(sent[0].content.caption, "reply");
+  assert.equal(sent[1].content.ptt, false);
+  assert.equal(sent[2].content.fileName, "report.pdf");
+  assert.equal(f.inboundRows.length, 4);
 });

@@ -11,13 +11,13 @@ import {
 
 import { configSchema, DEFAULT_CONFIG } from "./store.js";
 
-export function createWeChatPlugin({ transport }: { transport?: WeChatTransport } = {}) {
+export function createWeChatPlugin({ transport, cdnBaseUrl }: { transport?: WeChatTransport; cdnBaseUrl?: string } = {}) {
   return definePlugin(PLUGIN_MANIFEST, async (context, kit) => {
     const provider = await channelProvider(context, kit, {
       name: "wechat", displayName: "微信（WeChat）", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [BOT_TOKEN_SECRET_KEY, AUTH_KEY_SECRET_KEY],
       legacyState: ["state.enc.json"],
-      create: account => new WeChatService(context, kit.events, account, transport ?? new HttpWeChatTransport(account.fetch)),
+      create: account => new WeChatService(context, kit.events, account, transport ?? new HttpWeChatTransport(account.fetch, cdnBaseUrl)),
     });
     return {
       methods: kit.rpc({

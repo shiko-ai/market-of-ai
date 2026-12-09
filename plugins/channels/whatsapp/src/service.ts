@@ -1,4 +1,4 @@
-import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, collectInboundMedia, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt } from "node:crypto";
 import {
   CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, isVortexError, unavailable, VortexError,
@@ -9,7 +9,7 @@ import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import { AUTH_RELINK_NOTICE, WhatsAppAuthStore } from "./auth-store.js";
 import { WhatsAppConnection } from "./connection.js";
 import { CHANNEL_BRIDGE_CAPABILITY, MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
-import { abortable, splitText, type WhatsAppMessage, type WhatsAppTransport } from "./transport.js";
+import { abortable, splitText, type WhatsAppMessage, type WhatsAppSendOptions, type WhatsAppTransport } from "./transport.js";
 import {
   jidToPhoneLabel, WHATSAPP_USER_JID_RE,
   type ChannelDeliverInput,
@@ -220,16 +220,21 @@ export class WhatsAppService {
       try {
         await this.withConfig(() => beforeSend(signal));
         await this.connection.useSession(skipRouteCheck, signal, async (session, active) => {
-          for (const part of splitText(input.text)) {
+          const send = async (operation: (options: WhatsAppSendOptions) => Promise<string>) => {
             await this.withConfig(() => beforeSend(active));
             active.throwIfAborted();
             submitted = true;
-            const id = await abortable(session.sendText(jid, part, input.replyToExternalId, {
-              signal: active,
-              onMessageId: (messageId) => remember(this.sentMessageIds, messageId),
-            }), active);
+            const id = await abortable(operation({ signal: active, onMessageId: messageId => remember(this.sentMessageIds, messageId) }), active);
             remember(this.sentMessageIds, id);
             externalMessageIds.push(id);
+          };
+          const first = input.attachments?.[0];
+          const caption = first && first.kind !== "audio" && input.text.length <= 1024 ? input.text.trim() || undefined : undefined;
+          if (!caption) for (const part of splitText(input.text)) {
+            await send(options => session.sendText(jid, part, input.replyToExternalId, options));
+          }
+          for (const [index, attachment] of (input.attachments ?? []).entries()) {
+            await send(options => session.sendMedia(jid, attachment, index === 0 ? caption : undefined, input.replyToExternalId, options));
           }
         });
         return { delivered: true, externalMessageIds };
@@ -334,14 +339,17 @@ export class WhatsAppService {
       remember(this.receivedIds, key);
       const target = this.bindings.find(chatJid)?.target;
       if (!target) return;
-      return body ? { target } : { reply: "当前版本仅支持纯文本消息。" };
+      return body || message.media?.length ? { target } : { reply: "此 WhatsApp 消息类型暂不支持转发，请在原渠道查看。" };
     });
     if (!action || signal.aborted) return;
     if (action.reply) return this.notify(chatJid, action.reply, signal);
     if (!this.hasBridge()) return this.notify(chatJid, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
+      const { attachments, notices } = await collectInboundMedia(message.media ?? [], signal);
+      if (signal.aborted || !this.bindings.find(chatJid) || (!this.isAllowed(chatJid) && !this.isSelf(chatJid))) return;
       await this.callBridge("channelBridge.inbound", {
-          accountId: this.account.accountId, externalChatId: chatJid, externalMessageId: messageId, senderId: senderJid, senderName, text, target: action.target,
+          accountId: this.account.accountId, externalChatId: chatJid, externalMessageId: messageId, senderId: senderJid, senderName,
+        text: [text, ...notices].filter(Boolean).join('\n'), ...(attachments.length && { attachments }), target: action.target,
       });
     } catch (error) {
       const code = isVortexError(error) ? error.code : "INTERNAL";

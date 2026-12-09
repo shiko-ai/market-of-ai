@@ -1,8 +1,8 @@
-import { ChannelBindingRegistry, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
+import { ChannelBindingRegistry, collectInboundMedia, PERMANENT_BRIDGE_ERRORS, type ChannelAccount, type ProviderConfiguration } from "@shiko-ai/channel-shared";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT,
-  failedPrecondition, isVortexError, unavailable, VortexError, type ChannelBridgeInboundResponse,
+  failedPrecondition, isVortexError, unavailable, VortexError, type ChannelAttachment,
   type ChannelDeliverInput, type ChannelDeliverResponse, type PluginContext,
 } from "@vortex-of-ai/ai-law-contracts";
 import { SerialQueue } from "@vortex-of-ai/ai-tide-core";
@@ -172,13 +172,13 @@ export class WeChatService {
     });
   }
 
-  deliver({ externalChatId, text }: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
+  deliver({ externalChatId, text, attachments }: ChannelDeliverInput, { skipRouteCheck = false } = {}): Promise<ChannelDeliverResponse> {
     const signal = this.polling.signal;
     return this.outbound.run(async () => {
       const externalMessageIds: string[] = [];
       try {
         await this.withState(() => undefined);
-        for (const segment of splitText(text)) {
+        const beforeSend = () => {
           signal.throwIfAborted();
           const login = this.sessions.current;
           if (!login || this.polling.sessionExpired || this.pendingStops) throw failedPrecondition("请先扫码登录微信。");
@@ -189,8 +189,12 @@ export class WeChatService {
           if (!this.isAllowed(externalChatId) || (!skipRouteCheck && (!this.config.enabled || !this.bindings.find(externalChatId)))) {
             throw failedPrecondition("发送需要已授权的微信私聊路由。");
           }
+          return { login, contextToken };
+        };
+        const send = async (segment: string, attachment?: ChannelAttachment) => {
+          const { login, contextToken } = beforeSend();
           const id = await this.transport.sendMessage(login.baseUrl ?? this.configuredBaseUrl(), login.botToken, {
-            toUserId: externalChatId, text: segment, contextToken, clientId: randomUUID(),
+            toUserId: externalChatId, text: segment, contextToken, clientId: randomUUID(), ...(attachment && { attachment, beforeSend }),
           }, signal).catch(async (error: unknown) => {
             if (!isVortexError(error)) throw unavailable("微信消息送达结果未知。", { deliveryUncertain: true });
             const code = error.details?.code;
@@ -202,7 +206,9 @@ export class WeChatService {
             throw new VortexError(error.code, redactSecrets(error.message, [login.botToken, contextToken]), error.details);
           });
           externalMessageIds.push(id);
-        }
+        };
+        for (const segment of splitText(text)) await send(segment);
+        for (const attachment of attachments ?? []) await send('', attachment);
         return { delivered: true, externalMessageIds };
       } catch (error) {
         const cause = isVortexError(error) ? error : unavailable("微信发送已中断。", { deliveryUncertain: true });
@@ -300,7 +306,6 @@ export class WeChatService {
       }
       if (!this.isAllowed(userId)) return;
       if (contextToken && this.sessions.rememberToken(userId, contextToken)) this.changed();
-      if (!text) return { notice: "当前版本仅支持纯文本消息。" };
       const target = this.bindings.find(userId)?.target;
       return target ? { target } : { notice: "当前私聊尚未绑定，请在 Shiko 中检查路由绑定。" };
     });
@@ -316,11 +321,16 @@ export class WeChatService {
     if (!action.target) return;
     if (!this.hasBridge()) throw unavailable("主应用渠道桥接尚未就绪，微信将继续重试。");
     try {
-      const result = await this.callBridge<ChannelBridgeInboundResponse>("channelBridge.inbound", {
+      const { attachments, notices } = await collectInboundMedia(message.media ?? [], signal);
+      const unsupported = "[此微信消息包含暂不支持的类型（如视频），请在原渠道查看]";
+      if (!text && !attachments.length && !notices.length) return notice(unsupported);
+      if (signal.aborted || !this.isAllowed(userId) || this.bindings.find(userId)?.target !== action.target) return;
+      const body = [text, ...(message.quotedText ? ["[微信引用]\n" + message.quotedText] : []),
+        ...notices, ...(message.hasUnsupportedMedia || (message.hasNonText && !message.media?.length) ? [unsupported] : [])].filter(Boolean).join("\n\n");
+      await this.callBridge("channelBridge.inbound", {
         accountId: this.account.accountId, externalChatId: userId, externalMessageId, senderId: userId,
-        text: message.quotedText ? text + "\n\n[微信引用]\n" + message.quotedText : text, target: action.target,
+        text: body, ...(attachments.length && { attachments }), target: action.target,
       });
-      if (message.hasNonText && !result.duplicate) await notice("当前版本仅支持纯文本消息，本条非文本附件未转达。");
     } catch (error) {
       const code = isVortexError(error) ? error.code : "INTERNAL";
       if (code === "ALREADY_EXISTS") return;

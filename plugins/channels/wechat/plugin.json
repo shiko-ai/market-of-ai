@@ -32,6 +32,11 @@
       ]
     }
   ],
+  "egressHosts": [
+    "novac2c.cdn.weixin.qq.com",
+    "*.cdn.weixin.qq.com",
+    "ilinkai.weixin.qq.com"
+  ],
   "entry": {
     "module": "./dist/index.js"
   }
