@@ -1,4 +1,5 @@
 import * as assert from "node:assert/strict";
+import { createHook } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { appendFile, mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
@@ -537,4 +538,152 @@ test("steer fails immediately on either side of the submission boundary", async 
   state.beforeRead = () => { state.connected = false; };
   await assert.rejects(session.steer("continue"), { code: "UNAVAILABLE", details: { deliveryUncertain: true } });
   assert.deepEqual([submit.mock.callCount(), read.mock.callCount()], [1, 1]);
+});
+
+test("Antigravity idle async-reply syncs background callbacks deterministically without duplicating send() or polling when idle", { timeout: 10_000 }, async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), "shiko-ag-async-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const convId = "conv-async-sync";
+  const file = transcriptFile(convId, dataDir, true);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, "");
+
+  let runState = "RUN_STATE_IDLE";
+  let getCalls = 0;
+  const host = {
+    connected: true,
+    registerMcp() {},
+    unregisterMcp() {},
+    untrackMcpProxy() {},
+    async callBridge(method: string, params: { text?: string; offset?: number; statOnly?: boolean;
+      turnInput?: AntigravityTurnInput; turnPayload?: string; turnInputSeen?: boolean; turnSteerPayloads?: string[] }) {
+      if (method === "conversation.get") {
+        getCalls += 1;
+        return { state: { runState } };
+      }
+      if (method === "conversation.nativeTranscriptCursor") return undefined;
+      if (method === "conversation.turnEvidence") return {};
+      if (method === "conversation.send") {
+        await appendFile(file, jsonl([
+          { type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] sender=system priority=MESSAGE_PRIORITY_HIGH content=${params.text}\n</SYSTEM_MESSAGE>` },
+          { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", content: "Turn 1 acknowledged." },
+        ]));
+        return { submitted: true };
+      }
+      if (method === "conversation.transcript") {
+        return readTranscriptRange(file, params.offset, params.statOnly, params.turnInput && params.turnPayload !== undefined ? {
+          input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen === true, steerPayloads: params.turnSteerPayloads,
+        } : undefined);
+      }
+      return {};
+    },
+  } as unknown as AntigravityBridgeHost;
+
+  const liveFsEvents = new Set<number>();
+  const fsHook = createHook({
+    init(id, type) { if (type === "FSEVENTWRAP") liveFsEvents.add(id); },
+    destroy(id) { liveFsEvents.delete(id); },
+  }).enable();
+  t.after(() => fsHook.disable());
+  assert.equal(liveFsEvents.size, 0);
+  const session = new AntigravityDesktopSession(host, convId, undefined, undefined, 15, undefined, dataDir);
+  t.after(() => session.close());
+  const asyncReplies: Extract<HarnessTurnEvent, { type: "async-reply" }>[] = [];
+  session.onEvent((event) => {
+    if (event.type === "async-reply") asyncReplies.push(event);
+  });
+
+  // 1. Ordinary send() must not produce a duplicate async-reply.
+  const turn1 = await session.send("Run background task", { messageId: "m1" });
+  assert.equal(turn1.text, "Turn 1 acknowledged.");
+  await delay(60);
+  assert.equal(asyncReplies.length, 0);
+
+  // 2. Idle session with no transcript writes performs zero background runState polls (P-1a).
+  const pollsBeforeIdleWait = getCalls;
+  await delay(80);
+  assert.equal(getCalls, pollsBeforeIdleWait);
+
+  // 3. Background callback + tool call + partial streaming must NOT emit prematurely.
+  const task1Offset = (await stat(file)).size;
+  runState = "RUN_STATE_RUNNING";
+  await appendFile(file, jsonl([
+    { type: "SYSTEM_MESSAGE", content: `The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-08T15:31:25Z sender=${convId}/task-101 priority=MESSAGE_PRIORITY_HIGH content=Task 101 finished\n</SYSTEM_MESSAGE>` },
+    { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", content: "Checking output...", tool_calls: [{ id: "tc-1", name: "read_file" }] },
+    { type: "GENERIC", tool_call_id: "tc-1", status: "DONE", content: "ok" },
+    { type: "PLANNER_RESPONSE", status: "RUNNING", model: "gemini-3", content: "Partial stream..." },
+  ]));
+  await delay(70);
+  assert.equal(asyncReplies.length, 0);
+
+  // 4. Final DONE reply written while runState is still RUNNING waits until RUN_STATE_IDLE without needing another file write.
+  await appendFile(file, jsonl([
+    { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", input_tokens: 500, cache_read_tokens: 1500, output_tokens: 40, content: "Background task 101 conclusion." },
+  ]));
+  await delay(50);
+  assert.equal(asyncReplies.length, 0);
+  runState = "RUN_STATE_IDLE";
+  const waitUntil = async (pred: () => boolean, timeoutMs = 1_500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!pred() && Date.now() < deadline) await delay(15);
+    assert.ok(pred(), "Timed out waiting for async-reply");
+  };
+  await waitUntil(() => asyncReplies.length === 1);
+  assert.equal(asyncReplies[0].type, "async-reply");
+  assert.equal(asyncReplies[0].replyId, `ag-async:${convId}:${task1Offset}`);
+  assert.equal(asyncReplies[0].text, "Background task 101 conclusion.");
+  assert.equal(asyncReplies[0].servedModel, "gemini-3");
+  assert.deepEqual(
+    [
+      asyncReplies[0].metrics?.model,
+      asyncReplies[0].metrics?.contextUsedTokens,
+      asyncReplies[0].metrics?.contextWindowTokens,
+      asyncReplies[0].metrics?.contextPercent,
+    ],
+    ["gemini-3", 2000, 1_000_000, 0],
+  );
+
+  // 5. Multiple sequential callbacks + external desktop turn sealed in one burst emit both callbacks in order and ignore desktop USER_INPUT & restartNotice.
+  const batchBase = (await stat(file)).size;
+  const cbA = jsonl([
+    { type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=background_callback content=Subagent A finished\n</SYSTEM_MESSAGE>` },
+    { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", content: "Subagent A conclusion." },
+  ]);
+  const cbBOffset = batchBase + Buffer.byteLength(cbA);
+  const cbB = jsonl([
+    { type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] sender=${convId}/task-202 priority=MESSAGE_PRIORITY_HIGH content=Task 202 finished\n</SYSTEM_MESSAGE>` },
+    { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", content: "Task 202 conclusion." },
+  ]);
+  const externalTurn = jsonl([
+    { type: "USER_INPUT", content: "Manual desktop message" },
+    restartNotice,
+    { type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3", content: "Manual desktop reply" },
+  ]);
+  runState = "RUN_STATE_RUNNING";
+  await appendFile(file, cbA + cbB + externalTurn);
+  await waitUntil(() => asyncReplies.length === 3);
+  assert.deepEqual(
+    asyncReplies.slice(1).map(({ replyId, text }) => [replyId, text]),
+    [
+      [`ag-async:${convId}:${batchBase}`, "Subagent A conclusion."],
+      [`ag-async:${convId}:${cbBOffset}`, "Task 202 conclusion."],
+    ],
+  );
+  runState = "RUN_STATE_IDLE";
+  await delay(60);
+  assert.equal(asyncReplies.length, 3);
+
+  // 6. close() releases fs.watch and timers completely with zero lingering handles or late events.
+  assert.equal(liveFsEvents.size, 1);
+  await session.close();
+  await delay(20);
+  assert.equal(liveFsEvents.size, 0);
+  const pollsAfterClose = getCalls;
+  await appendFile(file, jsonl([
+    { type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] sender=${convId}/task-999 priority=MESSAGE_PRIORITY_HIGH content=Late task\n</SYSTEM_MESSAGE>` },
+    { type: "PLANNER_RESPONSE", status: "DONE", content: "Late reply after close" },
+  ]));
+  await delay(80);
+  assert.equal(asyncReplies.length, 3);
+  assert.equal(getCalls, pollsAfterClose);
 });

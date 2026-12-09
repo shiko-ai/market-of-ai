@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { watch, type FSWatcher } from "node:fs";
 import { lstat } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   HARNESS_STEER_REASONS,
@@ -29,7 +30,8 @@ import {
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
   extractAntigravityMetrics, hasCompletedTranscriptReply, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
-  readTranscriptHistory, transcriptFile, type AntigravityTurnInput, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
+  readAsyncCallbackTurns, readTranscriptHistory, transcriptEndOffsetSync, transcriptFile,
+  type AntigravityTurnInput, type AsyncCallbackTurn, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
 
 const METRICS_THROTTLE_MS = 500;
@@ -38,6 +40,7 @@ const STEER_LATE_CONFIRMATION_MS = 180_000;
 const STEER_IDLE_GRACE_MS = 4_000;
 const STEER_PROBE_TIMEOUT_MS = 1_000;
 const MAX_LATE_STEER_WATCHERS = 4;
+const IDLE_SETTLE_MAX_ATTEMPTS = 24;
 
 function stripSpeed(metrics: HarnessSessionMetrics | undefined): HarnessSessionMetrics | undefined {
   if (!metrics || (metrics.tokensPerSec === undefined && metrics.speedBasis === undefined)) return metrics;
@@ -80,6 +83,16 @@ export class AntigravityDesktopSession implements HarnessSession {
   private activeQuestionWatch?: BlockingQuestionWatchdog;
   private readonly steerAbort = new AbortController();
   private readonly activeSteerWatchers = new Set<Promise<void>>();
+  private lastSyncedFile?: string;
+  private lastSyncedOffset = 0;
+  private idleWatcher?: FSWatcher;
+  private idleWatchedDir?: string;
+  private idleDebounceTimer?: NodeJS.Timeout;
+  private idleSettleTimer?: NodeJS.Timeout;
+  private idleSettleAttempts = 0;
+  private idleScanPromise?: Promise<void>;
+  private idleRescanRequested = false;
+  private readonly emittedAsyncReplyIds = new Set<string>();
   private closed = false;
 
   constructor(
@@ -97,6 +110,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     this.id = `antigravity-${randomUUID()}`;
     this._nativeSessionId = nativeSessionId;
     this.pendingSystemPrompt = systemPrompt?.trim() || undefined;
+    if (this._nativeSessionId) this.ensureIdleWatch(true);
   }
 
   get nativeSessionId(): string | null {
@@ -203,6 +217,8 @@ export class AntigravityDesktopSession implements HarnessSession {
 
     const messageId = options.messageId ?? randomUUID();
     const activeTurnSteers = this.activeTurnSteers = new Set<string>();
+    this.pauseIdleTimers();
+    let syncedCursor: { file: string; offset: number } | undefined;
     const prevMetrics = this.lastMetrics;
     const observedAtByStep = new Map<string, number>();
     const questionWatch = new BlockingQuestionWatchdog((event) => this.emit(event), "Antigravity", this.questionWarnDelayMs);
@@ -342,6 +358,9 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (live?.turnState === "steered") {
           reachedNextInput = true;
           confirmed = true;
+          if (live.size !== undefined) {
+            syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: live.size };
+          }
           break;
         }
         if (live?.size !== undefined) streamOffset = live.size;
@@ -370,6 +389,7 @@ export class AntigravityDesktopSession implements HarnessSession {
             const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
             if (steered || confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
+              syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: appended.size };
               confirmed = true;
               break;
             }
@@ -420,6 +440,17 @@ export class AntigravityDesktopSession implements HarnessSession {
       questionWatch.clear();
       if (this.activeQuestionWatch === questionWatch) this.activeQuestionWatch = undefined;
       this.activeTurnSteers = undefined;
+      if (!this.closed && this._nativeSessionId) {
+        if (syncedCursor) {
+          this.lastSyncedFile = syncedCursor.file;
+          this.lastSyncedOffset = syncedCursor.offset;
+        }
+        this.ensureIdleWatch(!syncedCursor);
+        if (syncedCursor) {
+          const currentEnd = transcriptEndOffsetSync(syncedCursor.file);
+          if (currentEnd !== undefined && currentEnd > syncedCursor.offset) this.scheduleIdleScan();
+        }
+      }
     }
   }
 
@@ -564,9 +595,206 @@ export class AntigravityDesktopSession implements HarnessSession {
     return () => this.listeners.delete(listener);
   }
 
+  private pauseIdleTimers(): void {
+    this.idleRescanRequested = false;
+    this.idleSettleAttempts = 0;
+    if (this.idleDebounceTimer) {
+      clearTimeout(this.idleDebounceTimer);
+      this.idleDebounceTimer = undefined;
+    }
+    if (this.idleSettleTimer) {
+      clearTimeout(this.idleSettleTimer);
+      this.idleSettleTimer = undefined;
+    }
+  }
+
+  private closeIdleWatcher(): void {
+    this.pauseIdleTimers();
+    if (this.idleWatcher) {
+      try { this.idleWatcher.close(); } catch {}
+      this.idleWatcher = undefined;
+    }
+    this.idleWatchedDir = undefined;
+  }
+
+  private ensureIdleWatch(baselineIfUnset: boolean): void {
+    const conversationId = this._nativeSessionId;
+    if (this.closed || !conversationId) return;
+    let file: string;
+    try {
+      file = transcriptFile(conversationId, this.transcriptDir);
+    } catch {
+      return;
+    }
+    if (baselineIfUnset || this.lastSyncedFile === undefined) {
+      const end = transcriptEndOffsetSync(file);
+      if (end !== undefined) {
+        this.lastSyncedFile = file;
+        this.lastSyncedOffset = end;
+      }
+    }
+    const logsDir = dirname(file);
+    if (this.idleWatcher && this.idleWatchedDir === logsDir) return;
+    this.closeIdleWatcher();
+    try {
+      const watcher = watch(logsDir, { persistent: false }, (_eventType, filename) => {
+        if (this.closed || this.activeTurnSteers) return;
+        if (filename && filename !== "transcript.jsonl" && filename !== "transcript_full.jsonl") return;
+        this.scheduleIdleScan();
+      });
+      watcher.on("error", () => {
+        if (this.idleWatcher === watcher) this.closeIdleWatcher();
+      });
+      this.idleWatcher = watcher;
+      this.idleWatchedDir = logsDir;
+    } catch {
+      // Logs directory may not exist yet for a newly attached/mocked session.
+    }
+  }
+
+  private scheduleIdleScan(): void {
+    if (this.closed || this.activeTurnSteers) return;
+    if (this.idleSettleTimer) {
+      clearTimeout(this.idleSettleTimer);
+      this.idleSettleTimer = undefined;
+    }
+    this.idleSettleAttempts = 0;
+    if (this.idleDebounceTimer) clearTimeout(this.idleDebounceTimer);
+    const debounceMs = Math.min(150, Math.max(10, this.pollIntervalMs));
+    this.idleDebounceTimer = setTimeout(() => {
+      this.idleDebounceTimer = undefined;
+      this.triggerIdleScan();
+    }, debounceMs);
+    this.idleDebounceTimer.unref();
+  }
+
+  private scheduleIdleSettle(): void {
+    if (this.closed || this.activeTurnSteers || this.idleSettleTimer || this.idleSettleAttempts >= IDLE_SETTLE_MAX_ATTEMPTS) {
+      return;
+    }
+    this.idleSettleAttempts += 1;
+    this.idleSettleTimer = setTimeout(() => {
+      this.idleSettleTimer = undefined;
+      this.triggerIdleScan();
+    }, Math.max(10, this.pollIntervalMs));
+    this.idleSettleTimer.unref();
+  }
+
+  private triggerIdleScan(): void {
+    if (this.closed || this.activeTurnSteers) return;
+    if (this.idleScanPromise) {
+      this.idleRescanRequested = true;
+      return;
+    }
+    const scan = this.scanIdleTranscript().catch(() => undefined).finally(() => {
+      if (this.idleScanPromise === scan) this.idleScanPromise = undefined;
+      if (this.idleRescanRequested && !this.closed && !this.activeTurnSteers) {
+        this.idleRescanRequested = false;
+        this.scheduleIdleScan();
+      }
+    });
+    this.idleScanPromise = scan;
+  }
+
+  private emitAsyncReply(conversationId: string, turn: AsyncCallbackTurn, nextOffset: number): void {
+    this.lastSyncedOffset = Math.max(this.lastSyncedOffset, nextOffset);
+    const text = turn.text?.trim();
+    if (!text) return;
+    const replyId = `ag-async:${conversationId}:${turn.startOffset}`;
+    if (this.emittedAsyncReplyIds.has(replyId)) return;
+    this.emittedAsyncReplyIds.add(replyId);
+    if (this.emittedAsyncReplyIds.size > 500) {
+      const oldest = this.emittedAsyncReplyIds.values().next().value;
+      if (oldest !== undefined) this.emittedAsyncReplyIds.delete(oldest);
+    }
+    if (turn.metrics) {
+      this.lastMetrics = mergeAntigravityMetrics(this.lastMetrics, turn.metrics);
+      if (turn.metrics.tokensPerSec === undefined) this.lastMetrics = stripSpeed(this.lastMetrics);
+    }
+    this.emit({
+      type: "async-reply",
+      replyId,
+      text,
+      ...(turn.servedModel ? { servedModel: turn.servedModel } : {}),
+      ...(turn.metrics ? { metrics: this.lastMetrics ?? turn.metrics } : {}),
+    });
+  }
+
+  private async scanIdleTranscript(): Promise<void> {
+    const conversationId = this._nativeSessionId;
+    if (this.closed || this.activeTurnSteers || !conversationId) return;
+    let currentFile: string;
+    try {
+      currentFile = transcriptFile(conversationId, this.transcriptDir);
+    } catch {
+      return;
+    }
+    if (this.lastSyncedFile !== currentFile) {
+      const end = transcriptEndOffsetSync(currentFile);
+      if (end !== undefined) {
+        this.lastSyncedFile = currentFile;
+        this.lastSyncedOffset = end;
+      }
+      return;
+    }
+    const scan = await readAsyncCallbackTurns(currentFile, this.lastSyncedOffset);
+    if (this.closed || this.activeTurnSteers || this._nativeSessionId !== conversationId || this.lastSyncedFile !== currentFile) {
+      return;
+    }
+    if (scan.shrank) {
+      this.lastSyncedOffset = scan.safeSkipOffset;
+      return;
+    }
+    if (scan.turns.length === 0) {
+      if (scan.safeSkipOffset > this.lastSyncedOffset) this.lastSyncedOffset = scan.safeSkipOffset;
+      return;
+    }
+    let hasUnsettledTrailing = false;
+    let allConsumed = true;
+    for (const turn of scan.turns) {
+      if (turn.sealed) {
+        if (turn.text) this.emitAsyncReply(conversationId, turn, turn.endOffset);
+        else this.lastSyncedOffset = Math.max(this.lastSyncedOffset, turn.endOffset);
+        continue;
+      }
+      if (!turn.text) {
+        allConsumed = false;
+        break;
+      }
+      if (!this.host.connected) {
+        allConsumed = false;
+        break;
+      }
+      const { state } = await this.observeRunState(conversationId);
+      if (this.closed || this.activeTurnSteers || this._nativeSessionId !== conversationId || this.lastSyncedFile !== currentFile) {
+        return;
+      }
+      if (state === "RUN_STATE_IDLE") {
+        const latestEnd = transcriptEndOffsetSync(currentFile);
+        if (latestEnd !== undefined && latestEnd > scan.size) {
+          this.idleRescanRequested = true;
+          return;
+        }
+        this.idleSettleAttempts = 0;
+        this.emitAsyncReply(conversationId, turn, turn.endOffset);
+      } else {
+        allConsumed = false;
+        if (turn.strictDone && (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING")) {
+          hasUnsettledTrailing = true;
+        }
+      }
+      break;
+    }
+    if (allConsumed && scan.safeSkipOffset > this.lastSyncedOffset) {
+      this.lastSyncedOffset = scan.safeSkipOffset;
+    }
+    if (hasUnsettledTrailing) this.scheduleIdleSettle();
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.closeIdleWatcher();
     this.steerAbort.abort();
     this.activeQuestionWatch?.clear();
     this.activeQuestionWatch = undefined;
@@ -577,7 +805,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       this.host.untrackMcpProxy(this.mcpProxy);
       await this.mcpProxy.close().catch(() => {});
     }
-    await Promise.all(this.activeSteerWatchers);
+    await Promise.all([...this.activeSteerWatchers, ...(this.idleScanPromise ? [this.idleScanPromise] : [])]);
     this.emit({ type: "session-closed" });
   }
 
