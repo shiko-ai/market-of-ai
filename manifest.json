@@ -3,7 +3,7 @@
   "repo": "shiko-ai/market-of-ai",
   "mirror_base_url": "",
   "taxonomy_sha": "4edbe807ad9e18bb",
-  "item_count": 99,
+  "item_count": 109,
   "items": [
     {
       "id": "group-templates/dispatch-lead-delivery-team",
@@ -194,6 +194,110 @@
           "version": "1.0.0",
           "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
           "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ]
+    },
+    {
+      "id": "group-templates/neko-whale-dragon-flagship",
+      "type": "group_template",
+      "market_group": "people",
+      "name": "猫猫大肥鱼龙女 · 旗舰全栈研发组",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "全局负责大肥鱼（纯调度与 10 分钟巡检）+ 架构猫猫双锚统领，每业务方向配独立完整 7 席闭环（方向负责猫猫前端合流 + 纯后端大龙女 + 多头/空头/黑盒操作手册三路审查 + 双常识裁判肥鱼全量裁剪），兼顾不漏坑、不过度设计与零反复 CR 内耗。",
+      "categories": [
+        "研发",
+        "协作管理",
+        "架构",
+        "审校"
+      ],
+      "tags": [
+        "猫猫大肥鱼龙女",
+        "多头空头审查",
+        "双常识裁判",
+        "纯调度负责人",
+        "黑盒交互走查"
+      ],
+      "license": "MIT",
+      "dependencies": {
+        "identity_templates": [
+          "identity-templates/whale-lead",
+          "identity-templates/neko-architect",
+          "identity-templates/neko-track-lead",
+          "identity-templates/dragon-backend",
+          "identity-templates/dragon-bull-reviewer",
+          "identity-templates/neko-bear-reviewer",
+          "identity-templates/dragon-ux-reviewer",
+          "identity-templates/whale-judge"
+        ],
+        "skills": [
+          "skills/shiko-group-lead"
+        ]
+      },
+      "entrypoints": {
+        "group": "group.json",
+        "readme": "readme.md"
+      },
+      "path": "group-templates/neko-whale-dragon-flagship",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "compat": {},
+      "source": "official",
+      "content_sha256": "705d1f648a1eee648bd38464d78d4552362b7a990ae8fd44007ff54635728cf2",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/dragon-backend",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "5cce573c67c8c29b86c7f462a894aca05d74617aff24abb5e5a9d52e964fcdd5"
+        },
+        {
+          "id": "identity-templates/dragon-bull-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "e0c0fde67ea44992fa03f40724f9d50770de95e31586a95052085584ffd722df"
+        },
+        {
+          "id": "identity-templates/dragon-ux-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "1a7397df6d7a19ba868ecb677ebd3d4829ab069e936b152289893e7fc43d3eaa"
+        },
+        {
+          "id": "identity-templates/neko-architect",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "f4d5394edf8b82e8aac7d45cde687b7c198a80519fc3e483e52e974813521fde"
+        },
+        {
+          "id": "identity-templates/neko-bear-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "f172b209138c60e140a6c9a62f71d5a814b8b6bfff074d1734997c930b3b2a47"
+        },
+        {
+          "id": "identity-templates/neko-track-lead",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "96e47646df95e6ec6fe1bcdc958448c54c6dde5c8680b13cec58ba46394cfafd"
+        },
+        {
+          "id": "identity-templates/whale-judge",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d"
+        },
+        {
+          "id": "identity-templates/whale-lead",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "4d4effbd5e521eadcaf2295bb377701f03dbdc1402ce1f3bd6df4662c9dec7cd"
         },
         {
           "id": "skills/shiko-group-lead",
@@ -616,6 +720,109 @@
       "dependency_lock": []
     },
     {
+      "id": "identity-templates/dragon-backend",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "纯后端大龙女",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "方向纯后端大龙女，专注底层逻辑、数据存储、接口实现与精简单测，严守边界不碰前端界面文件，交付简洁高内聚实现。",
+      "categories": [
+        "研发",
+        "工程"
+      ],
+      "tags": [
+        "大龙女",
+        "纯后端",
+        "精简单测"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/dragon-backend",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "5cce573c67c8c29b86c7f462a894aca05d74617aff24abb5e5a9d52e964fcdd5",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/dragon-bull-reviewer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "多头审查员特大龙女",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "独立单轮多头审查员特大龙女，只读不改代码、背靠背审查，专注发现本轮改造中遗漏的边界缺口、安全权限与状态漏洞。",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "特大龙女",
+        "多头审查",
+        "漏洞排查"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/dragon-bull-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "e0c0fde67ea44992fa03f40724f9d50770de95e31586a95052085584ffd722df",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/dragon-ux-reviewer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "交互审查员中龙女",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "纯黑盒交互审查员中龙女，严禁读源码或改代码，只依据用户操作手册走查真实交互流程是否走通顺畅，无前端改动不启动。",
+      "categories": [
+        "产品",
+        "设计",
+        "审校"
+      ],
+      "tags": [
+        "中龙女",
+        "黑盒交互",
+        "操作手册走查"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/dragon-ux-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "1a7397df6d7a19ba868ecb677ebd3d4829ab069e936b152289893e7fc43d3eaa",
+      "dependency_lock": []
+    },
+    {
       "id": "identity-templates/fullstack-engineer",
       "type": "identity_template",
       "market_group": "people",
@@ -654,6 +861,144 @@
       "updated_at": "2026-12-07T12:16:54+08:00",
       "source": "official",
       "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/neko-architect",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "架构猫猫",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "全局架构猫猫，接管业务方向与技术骨架，负责拆分业务方向、把关单轮方案评审；小型项目可直接出方案交大龙女落地。",
+      "categories": [
+        "研发",
+        "架构"
+      ],
+      "tags": [
+        "猫猫",
+        "架构设计",
+        "方案评审"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/neko-architect",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "f4d5394edf8b82e8aac7d45cde687b7c198a80519fc3e483e52e974813521fde",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/neko-bear-reviewer",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "空头审查员猫猫",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "独立单轮空头审查员猫猫，只读不改代码、背靠背审查，专注揪出本轮改造中的过度设计、冗余抽象、防御套娃与测试膨胀。",
+      "categories": [
+        "研发",
+        "审校"
+      ],
+      "tags": [
+        "猫猫",
+        "空头审查",
+        "反过度设计"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/neko-bear-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "f172b209138c60e140a6c9a62f71d5a814b8b6bfff074d1734997c930b3b2a47",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/neko-secretary",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "秘书猫猫",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "面向用户的专职秘书猫猫，负责梳理与澄清需求、转交项目组实施并汇报关键里程碑与需拍板事项。",
+      "categories": [
+        "秘书",
+        "协作管理"
+      ],
+      "tags": [
+        "猫猫",
+        "秘书",
+        "需求对接"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/neko-secretary",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "63b250510f6d6202a880b3a0c04182d618ec5a6d5a2006085b8a5b7441d8cbd8",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/neko-track-lead",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "方向负责猫猫",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "业务方向负责猫猫，承担本方向技术方案与接口设计、前端界面实现、组织三路审查与双常识裁判，并在砍噪后拍板合流上线。",
+      "categories": [
+        "研发",
+        "设计",
+        "工程"
+      ],
+      "tags": [
+        "猫猫",
+        "方向负责",
+        "前端实现",
+        "终裁合流"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/neko-track-lead",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "96e47646df95e6ec6fe1bcdc958448c54c6dde5c8680b13cec58ba46394cfafd",
       "dependency_lock": []
     },
     {
@@ -736,6 +1081,73 @@
       "updated_at": "2026-12-07T12:16:54+08:00",
       "source": "official",
       "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/whale-judge",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "常识裁判肥鱼",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。",
+      "categories": [
+        "协作管理",
+        "审校"
+      ],
+      "tags": [
+        "大肥鱼",
+        "常识裁判",
+        "双路减法"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/whale-judge",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d",
+      "dependency_lock": []
+    },
+    {
+      "id": "identity-templates/whale-lead",
+      "type": "identity_template",
+      "market_group": "people",
+      "name": "项目组负责大肥鱼",
+      "version": "1.0.0",
+      "owner_github": "official",
+      "summary": "全局纯调度负责人大肥鱼，绝不写代码不碰技术细节，专注需求转交、拆排期、每 10 分钟巡检催棒、清障与最终交付。",
+      "categories": [
+        "协作管理"
+      ],
+      "tags": [
+        "大肥鱼",
+        "纯调度负责人",
+        "巡检清障"
+      ],
+      "license": "MIT",
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "dependencies": {},
+      "entrypoints": {
+        "identity": "identity.json",
+        "readme": "readme.md"
+      },
+      "path": "identity-templates/whale-lead",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "updated_at": "2026-12-08T21:31:16-05:00",
+      "source": "official",
+      "content_sha256": "4d4effbd5e521eadcaf2295bb377701f03dbdc1402ce1f3bd6df4662c9dec7cd",
       "dependency_lock": []
     },
     {
@@ -4014,6 +4426,71 @@
       "source": "official"
     },
     {
+      "id": "group-templates/neko-whale-dragon-flagship",
+      "version": "1.0.0",
+      "path": "group-templates/neko-whale-dragon-flagship",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "705d1f648a1eee648bd38464d78d4552362b7a990ae8fd44007ff54635728cf2",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/dragon-backend",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "5cce573c67c8c29b86c7f462a894aca05d74617aff24abb5e5a9d52e964fcdd5"
+        },
+        {
+          "id": "identity-templates/dragon-bull-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "e0c0fde67ea44992fa03f40724f9d50770de95e31586a95052085584ffd722df"
+        },
+        {
+          "id": "identity-templates/dragon-ux-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "1a7397df6d7a19ba868ecb677ebd3d4829ab069e936b152289893e7fc43d3eaa"
+        },
+        {
+          "id": "identity-templates/neko-architect",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "f4d5394edf8b82e8aac7d45cde687b7c198a80519fc3e483e52e974813521fde"
+        },
+        {
+          "id": "identity-templates/neko-bear-reviewer",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "f172b209138c60e140a6c9a62f71d5a814b8b6bfff074d1734997c930b3b2a47"
+        },
+        {
+          "id": "identity-templates/neko-track-lead",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "96e47646df95e6ec6fe1bcdc958448c54c6dde5c8680b13cec58ba46394cfafd"
+        },
+        {
+          "id": "identity-templates/whale-judge",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d"
+        },
+        {
+          "id": "identity-templates/whale-lead",
+          "version": "1.0.0",
+          "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+          "content_sha256": "4d4effbd5e521eadcaf2295bb377701f03dbdc1402ce1f3bd6df4662c9dec7cd"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "group-templates/product-design-trio",
       "version": "1.0.0",
       "path": "group-templates/product-design-trio",
@@ -4247,6 +4724,45 @@
       "source": "official"
     },
     {
+      "id": "identity-templates/dragon-backend",
+      "version": "1.0.0",
+      "path": "identity-templates/dragon-backend",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "5cce573c67c8c29b86c7f462a894aca05d74617aff24abb5e5a9d52e964fcdd5",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/dragon-bull-reviewer",
+      "version": "1.0.0",
+      "path": "identity-templates/dragon-bull-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "e0c0fde67ea44992fa03f40724f9d50770de95e31586a95052085584ffd722df",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/dragon-ux-reviewer",
+      "version": "1.0.0",
+      "path": "identity-templates/dragon-ux-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "1a7397df6d7a19ba868ecb677ebd3d4829ab069e936b152289893e7fc43d3eaa",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
       "id": "identity-templates/fullstack-engineer",
       "version": "1.0.0",
       "path": "identity-templates/fullstack-engineer",
@@ -4256,6 +4772,58 @@
       "compat": {
         "desktop_min": "0.1.0",
         "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/neko-architect",
+      "version": "1.0.0",
+      "path": "identity-templates/neko-architect",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "f4d5394edf8b82e8aac7d45cde687b7c198a80519fc3e483e52e974813521fde",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/neko-bear-reviewer",
+      "version": "1.0.0",
+      "path": "identity-templates/neko-bear-reviewer",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "f172b209138c60e140a6c9a62f71d5a814b8b6bfff074d1734997c930b3b2a47",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/neko-secretary",
+      "version": "1.0.0",
+      "path": "identity-templates/neko-secretary",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "63b250510f6d6202a880b3a0c04182d618ec5a6d5a2006085b8a5b7441d8cbd8",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/neko-track-lead",
+      "version": "1.0.0",
+      "path": "identity-templates/neko-track-lead",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "96e47646df95e6ec6fe1bcdc958448c54c6dde5c8680b13cec58ba46394cfafd",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "antigravity-desktop"
       },
       "source": "official"
     },
@@ -4308,6 +4876,32 @@
       "compat": {
         "desktop_min": "0.1.0",
         "target_id": "codex-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/whale-judge",
+      "version": "1.0.0",
+      "path": "identity-templates/whale-judge",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/whale-lead",
+      "version": "1.0.0",
+      "path": "identity-templates/whale-lead",
+      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
+      "content_sha256": "4d4effbd5e521eadcaf2295bb377701f03dbdc1402ce1f3bd6df4662c9dec7cd",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
       },
       "source": "official"
     },
@@ -7091,7 +7685,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 4,
-  "head_sha": "cff45e0dcbf38e529d5bdbd0d2bc8c0f689261a7",
-  "generated_at": "2026-12-09T07:54:06+08:00"
+  "catalog_revision": 5,
+  "head_sha": "0c919301972762444934040a79c9b03ff8167394",
+  "generated_at": "2026-12-09T10:50:34+08:00"
 }
