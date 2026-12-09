@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-antigravity-cli",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "AI的密径 · AI Passage — Google Antigravity CLI (agy) ACP harness adapter plugin.",
   "type": "module",
   "main": "dist/index.js",
