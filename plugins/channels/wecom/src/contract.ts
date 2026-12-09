@@ -8,7 +8,7 @@ export const PLUGIN_MANIFEST = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: "shiko.channel-wecom",
   name: "企业微信 · WeCom 渠道",
-  version: "0.1.0",
+  version: "0.1.1",
   kind: "capability",
   description: "WeCom Intelligent Bot long-connection channel with private pairing and Vault credentials.",
   platforms: ["any"],
