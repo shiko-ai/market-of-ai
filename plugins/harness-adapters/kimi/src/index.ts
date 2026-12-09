@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -22,16 +23,17 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, buildAcpMcpServers, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, buildAcpMcpServers, captureAcpCommands, composeTuiCleanups, createTuiTempDir, discoverStandardNativeAssets, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate, prepareStandardCliTuiLaunch } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KimiAuthController } from "./auth.js";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
-import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
+import { hasKimiGatewaySession, listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import { readDaimonConfig } from "./daimon-config.js";
@@ -44,6 +46,7 @@ import {
   KIMI_TARGET_ID,
   kimiEnv,
   kimiExtraDirs,
+  kimiIdentityProfile,
   MACOS_KIMI_DAIMON_PATHS,
   nativeKimiDir,
   resolveKimiEntryPath,
@@ -54,6 +57,8 @@ export { KIMI_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -212,6 +217,61 @@ export class KimiAdapter implements HarnessAdapter {
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options, sandboxTempRoot } = prepareOptions;
+    const entry = await realpath(options.entryPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return options.entryPath;
+      throw error;
+    });
+    if ([options.entryPath, entry].some(path => isKimiDaimonEntry(path) || path.toLowerCase().endsWith(".app")))
+      throw notSupported("Kimi Desktop cannot open a terminal session. Select the standalone kimi CLI.");
+    const env = kimiEnv(options.entryPath, options.environment);
+    const args: string[] = [];
+    if (options.nativeSessionId) args.push("-S", options.nativeSessionId);
+    if (options.permissionMode === "read-only") args.push("--plan");
+    if (options.permissionMode === "full-access") args.push("--yolo");
+    for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
+    const endpoint = options.modelEndpoint;
+    const identity = kimiIdentityProfile(options.environment);
+    if (!identity && options.mcpServers?.length) throw tuiMcpUnsupported();
+    if (endpoint && options.nativeSessionId &&
+        (!identity || !await hasKimiGatewaySession(identity, options.nativeSessionId, options.cwd)))
+      throw failedPrecondition("Kimi gateway session history is unavailable in this identity.",
+        { code: "KIMI_GATEWAY_HISTORY_UNAVAILABLE" });
+    const cleanups: (() => Promise<void>)[] = [];
+    try {
+      let model = options.model;
+      if (endpoint) {
+        const gateway = await prepareKimiGatewayHome(endpoint, model, {
+          ...options.environment, tempDir: sandboxTempRoot ?? options.environment?.tempDir,
+        });
+        gateway.apply(env);
+        cleanups.push(gateway.cleanup);
+        model = gateway.model;
+      }
+      if (model) args.push("-m", model);
+      if (options.mcpServers?.length) {
+        const file = join(env.KIMI_CODE_HOME ?? nativeKimiDir(), "mcp.json");
+        const cleanup = await prepareTuiMcpProfile(prepareOptions, file, "mcpServers", identity,
+          servers => Object.fromEntries(Object.entries(servers).map(([name, { type, ...server }]) =>
+            [name, type === "sse" ? { ...server, transport: "sse" } : server])));
+        if (cleanup) cleanups.push(cleanup);
+      }
+      let skillMountDir: string | undefined;
+      if (options.skills?.length) {
+        const root = sandboxTempRoot ?? options.environment?.tempDir;
+        const skill = await createTuiTempDir(root ? await ensureDir(root) : undefined);
+        cleanups.push(skill.cleanup);
+        skillMountDir = join(skill.dir, "skills");
+        args.push("--skills-dir", skillMountDir);
+      }
+      return await prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir, cleanups });
+    } catch (error) {
+      await composeTuiCleanups(cleanups)?.().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
@@ -248,11 +308,7 @@ export class KimiAdapter implements HarnessAdapter {
       }
       if (options.modelEndpoint) {
         gatewayHome = await prepareKimiGatewayHome(options.modelEndpoint, options.model, options.environment);
-        plan.env.HOME = gatewayHome.home;
-        plan.env.KIMI_SHARE_DIR = plan.env.KIMI_CODE_HOME = join(gatewayHome.home, ".kimi-code");
-        delete plan.env.KIMI_API_KEY;
-        delete plan.env.MOONSHOT_API_KEY;
-        delete plan.env.USERPROFILE;
+        gatewayHome.apply(plan.env);
       }
       connection = await connectKimiAcp(plan, options.timeoutMs ?? 12_000);
     } catch (error) {
@@ -358,7 +414,7 @@ export const kimiAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },

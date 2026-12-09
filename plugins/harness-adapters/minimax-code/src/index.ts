@@ -8,6 +8,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
   failedPrecondition,
   isVortexError,
   unavailable,
@@ -27,6 +28,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
@@ -35,6 +37,7 @@ import {
   AcpReplayCollector, AcpStdioSession, adapterMethods, buildAcpMcpServers, captureAcpCommands,
   classifyAcpError, commonCliExtraDirs, connectAcpStdio, extractAcpUsageUpdate, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, readAcpHistory, serveHarnessAdapter, type AcpUsageUpdate,
+  composeTuiCleanups, prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { inspectMiniMaxAuthDir, MiniMaxAuthController } from "./auth.js";
 
@@ -50,6 +53,8 @@ const ACP_ARGS = ["acp"];
 const AUTH_ENV = "MINIMAX_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -168,6 +173,29 @@ function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?
   });
 }
 
+async function prepareSessionResources(options: HarnessSessionOptions, env: Record<string, string>) {
+  const endpoint = options.modelEndpoint;
+  const profile = env[PROFILE_ENV];
+  const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+  const cleanups: (() => Promise<void>)[] = [];
+  const cleanup = composeTuiCleanups([async () => {
+    try { await composeTuiCleanups(cleanups)?.(); } finally { release?.(); }
+  }])!;
+  try {
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id?.trim();
+      if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
+      await configureGateway(profile, endpoint, model);
+      cleanups.push(() => rm(join(profile, "config.yaml"), { force: true }));
+    }
+    if (options.skills?.length) cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
+    return release || cleanups.length ? cleanup : undefined;
+  } catch (error) {
+    await cleanup().catch(() => undefined);
+    throw error;
+  }
+}
+
 export class MiniMaxCodeAdapter implements HarnessAdapter {
   private readonly auth = new MiniMaxAuthController(MINIMAX_CODE_TARGET_ID, nativeProfileDir, (environment) => profileEnv(environment));
   authStart = (options: Parameters<MiniMaxAuthController["start"]>[0]) => this.auth.start(options);
@@ -282,30 +310,22 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    if (options.mcpServers?.length) throw notSupported("This CLI cannot load the supplied MCP configuration in an isolated terminal session.",
+      { code: "TUI_MCP_UNSUPPORTED" });
+    const env = profileEnv(options.environment, Boolean(options.modelEndpoint));
+    const args = !options.modelEndpoint && options.model?.trim() ? ["--model", options.model.trim()] : [];
+    if (options.nativeSessionId) args.push("--session", options.nativeSessionId);
+    const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env) };
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const endpoint = options.modelEndpoint, profile = plan.env[PROFILE_ENV];
-    const config = join(profile, "config.yaml");
-    const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
-    const cleanups: Array<() => Promise<void>> = [];
-    const cleanup = async () => {
-      await Promise.allSettled(cleanups.splice(0).map(fn => fn()));
-      try {
-        if (endpoint && basename(profile) === SHIKO_PROFILE) {
-          await secureConfig(config).catch(() => undefined);
-          await rm(config, { force: true }).catch(() => undefined);
-        }
-      } finally { release?.(); }
-    };
-    const connection = await (async () => {
-      if (endpoint) {
-        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-        if (!model) throw failedPrecondition("Select a MiniMax gateway model.");
-        await configureGateway(profile, endpoint, model);
-      }
-      cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
-      return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
-    })().catch(async error => { await cleanup().catch(() => undefined); throw error; });
+    const cleanup = await prepareSessionResources(options, plan.env);
+    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
+      .catch(async error => { await cleanup?.().catch(() => undefined); throw error; });
     const { peer, agentCapabilities } = connection;
     const commands = captureAcpCommands(peer);
     try {
@@ -347,7 +367,7 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       const nativeSessionId = requestedId ?? attached?.sessionId;
       if (!attached || !nativeSessionId) throw unavailable("MiniMax Code did not return an ACP session ID.");
 
-      if (options.modelEndpoint) await secureConfig(config);
+      if (options.modelEndpoint) await secureConfig(join(plan.env[PROFILE_ENV], "config.yaml"));
       const model = options.modelEndpoint ? undefined : options.model?.trim();
       let configOptions = attached.configOptions ?? [];
       const findOption = (configId: string) => configOptions.find(option => option.id === configId);
@@ -402,7 +422,7 @@ export const miniMaxCodeAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for MiniMax Code CLI via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createMiniMaxCodeAdapter(), context);

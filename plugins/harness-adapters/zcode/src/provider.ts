@@ -1,15 +1,17 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  busy, failedPrecondition, notSupported,
+  busy, failedPrecondition, invalidArgument, notSupported,
   type HarnessListModelsResult, type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
-import { gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
+import { createTuiTempDir, gatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString } from "./shared.js";
 
 const PROVIDER_ID = "shiko-gateway";
-const activeGatewayProfiles = new Set<string>();
+type CliConfig = Record<string, unknown>;
+type CliConfigPatch = (config: CliConfig) => CliConfig;
+const activeCliProfiles = new Set<string>();
 
 function kind(protocol: HarnessModelEndpoint["protocol"]) {
   if (protocol === "anthropic-messages") return "anthropic";
@@ -69,8 +71,8 @@ export async function prepareZcodeGatewayConfig(
   storageDir: string,
   endpoint: HarnessModelEndpoint,
   requestedModel: string | undefined,
+  patch?: CliConfigPatch,
 ): Promise<{ restore: () => Promise<void> }> {
-  const file = join(storageDir, "cli", "config.json");
   const { models, main } = modelRows(endpoint, requestedModel);
   const provider = {
     [PROVIDER_ID]: {
@@ -88,14 +90,23 @@ export async function prepareZcodeGatewayConfig(
       }])),
     },
   };
-  if (activeGatewayProfiles.has(storageDir)) throw busy("ZCode gateway profile is already in use.");
-  activeGatewayProfiles.add(storageDir);
+  return prepareZcodeCliConfig(storageDir, config => ({
+    ...patch?.(config), model: { main: `${PROVIDER_ID}/${main}` }, provider,
+  }));
+}
+
+export async function prepareZcodeCliConfig(storageDir: string, patch: CliConfigPatch) {
+  const file = join(storageDir, "cli", "config.json");
+  if (activeCliProfiles.has(storageDir)) throw busy("ZCode CLI profile is already in use.");
+  activeCliProfiles.add(storageDir);
+  let original: CliConfig, fields: string[];
   try {
-    await ensureDir(join(storageDir, "cli"));
-    const config = await readConfig(file);
-    await writeJsonAtomic(file, { ...config, model: { main: `${PROVIDER_ID}/${main}` }, provider }, { mode: 0o600 });
+    original = await readConfig(file);
+    const changes = patch(original);
+    fields = Object.keys(changes);
+    await writeJsonAtomic(file, { ...original, ...changes }, { mode: 0o600 });
   } catch (error) {
-    activeGatewayProfiles.delete(storageDir);
+    activeCliProfiles.delete(storageDir);
     throw error;
   }
   let restoring: Promise<void> | undefined;
@@ -103,16 +114,37 @@ export async function prepareZcodeGatewayConfig(
     restore: () => restoring ??= (async () => {
       try {
         const current = await readConfig(file);
-        delete current.provider;
-        delete current.model;
+        for (const key of fields) {
+          if (Object.hasOwn(original, key)) current[key] = original[key];
+          else delete current[key];
+        }
         await writeJsonAtomic(file, current, { mode: 0o600 });
       } finally {
-        activeGatewayProfiles.delete(storageDir);
+        activeCliProfiles.delete(storageDir);
       }
     })(),
   };
 }
 
+export async function prepareZcodeTuiModelFile(personalFile: string, model: string, tempRoot?: string) {
+  const separator = model.indexOf("/");
+  if (separator <= 0 || separator === model.length - 1) throw invalidArgument("ZCode models use provider/model IDs.");
+  const original = await readConfig(personalFile);
+  const { dir, cleanup } = await createTuiTempDir(tempRoot ? await ensureDir(tempRoot) : undefined);
+  const file = join(dir, "provider_config.json");
+  try {
+    const config = asRecord(original.config);
+    if (config) {
+      const defaultModelSelection = { providerId: model.slice(0, separator), modelId: model.slice(separator + 1) };
+      await writeFile(file, JSON.stringify({ ...original, config: { ...config, defaultModelSelection } }), { mode: 0o600 });
+    }
+    // With no personal file the standalone CLI imports the temporary legacy model selection.
+    return { file, cleanup };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}
 
 export async function seedZcodeCliConfig(storageDir: string, sourceDirs: string[]): Promise<void> {
   const file = join(storageDir, "cli", "config.json");

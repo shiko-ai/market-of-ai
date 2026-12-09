@@ -1,0 +1,22 @@
+{
+  "name": "@shiko-ai/cli-tui-core",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep smol-toml@src/index.ts --allow-dep yaml@src/index.ts"
+  },
+  "dependencies": {
+    "@vortex-of-ai/ai-law-contracts": "link:../../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../../vortex-of-ai/packages/ai-tide-core",
+    "smol-toml": "1.9.1",
+    "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

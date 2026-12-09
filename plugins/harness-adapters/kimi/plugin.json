@@ -31,7 +31,9 @@
         "adapter.history.list",
         "adapter.models.list",
         "adapter.usage.read",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -75,7 +77,9 @@
       "appBundleEntries": [
         "Contents/Resources/resources/daimon-bundle/bin/kimi-daimon"
       ],
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -60,6 +60,8 @@ export interface DesktopAppProfile {
   configDirEnv?: string;
   /** Whether the Electron app accepts `--user-data-dir <dir>` for isolated profile launches. */
   supportsUserDataDir?: boolean;
+  /** Whether the app handles an explicit directory launch request. */
+  openDesktopDirectory?: boolean;
   /** Optional relative path inside the `.app` bundle to an embedded headless CLI (e.g. WorkBuddy `@genie/agent-cli`). */
   bundledCliRelPath?: string;
   /** Extra environment variables required when invoking the embedded headless CLI. */
@@ -208,7 +210,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
   private profile: DesktopAppProfile;
   private ready?: Promise<void>;
 
-  constructor(private readonly defaults: DesktopAppProfile) {
+  constructor(private readonly defaults: DesktopAppProfile, private readonly runDesktopProcess = runProcess) {
     this.profile = defaults;
     this.targetId = defaults.targetId;
     this.displayName = defaults.displayName;
@@ -235,7 +237,7 @@ export class AgentDesktopAdapter implements HarnessAdapter {
       steer: false,
       openDesktop: process.platform === "darwin",
       openDesktopPlatforms: ["darwin"],
-      openDesktopDirectory: false,
+      openDesktopDirectory: defaults.openDesktopDirectory === true,
       recoveryActions: Object.freeze(["reopen-desktop"] as const),
       supportedModelProtocols: protocols,
       toolFreeSessions: false,
@@ -406,7 +408,8 @@ export class AgentDesktopAdapter implements HarnessAdapter {
     const isolatedDir = options.environment?.configDir;
     const args = this.profile.supportsUserDataDir && isolatedDir ? [`--user-data-dir=${resolve(isolatedDir)}`] : undefined;
     const env = options.environment?.env;
-    await openDesktopApp(app, { args, env, newInstance: Boolean(args?.length) });
+    const directory = this.capabilities.openDesktopDirectory && options.openDirectory === true && options.cwd ? resolve(options.cwd) : undefined;
+    await openDesktopApp(app, { args, env, newInstance: Boolean(args?.length), directory }, this.runDesktopProcess);
     return { opened: true };
   }
 

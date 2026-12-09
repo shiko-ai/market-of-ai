@@ -8,7 +8,7 @@ import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
 import { checkNativeSessionId, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { type DaimonConversation } from "./daimon-store.js";
 import { readDaimonWire } from "./daimon-wire.js";
-import { asRecord, asString, KIMI_TARGET_ID, nativeKimiDir } from "./shared.js";
+import { asRecord, asString, kimiGatewayProfile, kimiIdentityProfile, KIMI_TARGET_ID, nativeKimiDir } from "./shared.js";
 
 type SessionDir = {
   dir: string;
@@ -20,9 +20,10 @@ type SessionDir = {
   updatedAt?: string;
 };
 
-function sessionsRoot(environment?: HarnessEnvironmentSpec) {
-  const profile = environment?.dataDir ?? environment?.configDir ?? environment?.env?.KIMI_SHARE_DIR;
-  return resolve(join(profile ?? nativeKimiDir(), "sessions"));
+function sessionRoots(environment?: HarnessEnvironmentSpec) {
+  const profile = kimiIdentityProfile(environment);
+  const profiles = profile ? [profile, kimiGatewayProfile(profile)] : [nativeKimiDir()];
+  return profiles.map(dir => resolve(dir, "sessions"));
 }
 
 async function stateAt(dir: string, root: string): Promise<SessionDir | undefined> {
@@ -42,9 +43,11 @@ async function stateAt(dir: string, root: string): Promise<SessionDir | undefine
 export async function listKimiCliSessions({
   environment, cwd, limit = 50,
 }: HarnessListNativeSessionsOptions): Promise<HarnessNativeSessionSummary[]> {
-  const root = sessionsRoot(environment);
-  const info = await lstat(root).catch(() => undefined);
-  if (!info?.isDirectory()) return [];
+  const rows = (await Promise.all(sessionRoots(environment).map(root => sessionsIn(root, cwd)))).flat();
+  return rows.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")).slice(0, limit);
+}
+
+async function sessionsIn(root: string, cwd?: string) {
   const rows: Array<HarnessNativeSessionSummary & { updatedAt?: string }> = [];
   for (const workspace of await readdir(root, { withFileTypes: true }).catch(() => [])) {
     if (!workspace.isDirectory()) continue;
@@ -65,37 +68,47 @@ export async function listKimiCliSessions({
       });
     }
   }
-  return rows.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")).slice(0, limit);
+  return rows;
 }
 
 async function findSession(root: string, nativeSessionId: string): Promise<SessionDir | undefined> {
   const requested = checkNativeSessionId(nativeSessionId);
   const candidates = new Set([requested, requested.startsWith("session_") ? requested : `session_${requested}`]);
-  for (const workspace of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+  const canonicalRoot = await realpath(root).catch(() => undefined);
+  if (!canonicalRoot) return;
+  for (const workspace of await readdir(canonicalRoot, { withFileTypes: true })) {
     if (!workspace.isDirectory()) continue;
-    const workspaceDir = join(root, workspace.name);
+    const workspaceDir = join(canonicalRoot, workspace.name);
     for (const entry of await readdir(workspaceDir, { withFileTypes: true }).catch(() => [])) {
       if (!entry.isDirectory() || !candidates.has(entry.name)) continue;
       const info = await realpath(join(workspaceDir, entry.name)).catch(() => undefined);
-      if (!info || !isPathWithin(root, info)) continue;
-      const session = await stateAt(info, root);
+      if (!info || !isPathWithin(canonicalRoot, info)) continue;
+      const session = await stateAt(info, canonicalRoot);
       if (session) return session;
     }
   }
+}
+
+export async function hasKimiGatewaySession(profile: string, nativeSessionId: string, cwd: string): Promise<boolean> {
+  const session = await findSession(join(kimiGatewayProfile(profile), "sessions"), nativeSessionId);
+  return Boolean(session && (!session.cwd || resolve(session.cwd) === resolve(cwd)));
 }
 
 export async function readKimiCliHistory(options: HarnessHistoryOptions & {
   environment?: HarnessEnvironmentSpec;
   nativeSessionId: string;
 }): Promise<HarnessHistoryResult> {
-  const root = sessionsRoot(options.environment);
-  const session = await findSession(root, options.nativeSessionId);
+  let session: SessionDir | undefined;
+  for (const root of sessionRoots(options.environment)) {
+    session = await findSession(root, options.nativeSessionId);
+    if (session) break;
+  }
   if (!session) throw notFound("Kimi session history is unavailable in this profile.");
   const conversation: DaimonConversation = {
     key: session.nativeSessionId,
     kernelId: session.nativeSessionId,
     cwd: session.cwd ?? options.environment?.configDir ?? process.cwd(),
-    root,
+    root: session.root,
     wire: join(session.dir, "agents", session.agent ?? "main", "wire.jsonl"),
   };
   const wire = await readDaimonWire(conversation);

@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -32,6 +34,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KiroCliAuthController } from "./auth.js";
 
@@ -44,6 +47,8 @@ const BINARIES = ["kiro-cli", "q"];
 const CLI_VERSION_RANGE = ">=1.0.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -213,6 +218,19 @@ export class KiroCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args: ["acp"], cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const env = kiroEnv(options.environment);
+    const args = ["chat"];
+    if (options.nativeSessionId) args.push("--resume-id", options.nativeSessionId);
+    if (options.model?.trim()) args.push("--model", options.model.trim());
+    if (options.reasoningEffort && options.reasoningEffort !== "default") args.push("--effort", options.reasoningEffort);
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env[PROFILE_ENV], "settings", "mcp.json"),
+      "mcpServers", options.environment?.env?.[PROFILE_ENV]);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
@@ -286,7 +304,7 @@ export const kiroCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for AWS Kiro CLI (kiro-cli / q) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createKiroCliAdapter(), context);

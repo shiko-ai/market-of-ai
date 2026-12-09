@@ -29,7 +29,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -69,7 +71,9 @@
       "supportedModelProtocols": [
         "openai-chat",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -1,3 +1,4 @@
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -24,6 +25,7 @@ import {
   type HarnessSendOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type HarnessSessionStatus,
   type HarnessTurnEvent,
   type HarnessTurnResult,
@@ -37,6 +39,7 @@ import {
   mountHarnessSkills,
   pageHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { AmpAuthController, inspectAmpDataDir } from "./auth.js";
 
@@ -47,6 +50,8 @@ const BINARIES = ["amp"];
 const CLI_VERSION_RANGE = ">=0.0.1";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -498,6 +503,21 @@ export class AmpCliAdapter implements HarnessAdapter {
     };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const env = ampEnv(options.environment);
+    const args = options.nativeSessionId ? ["threads", "continue", options.nativeSessionId] : [];
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.XDG_CONFIG_HOME, "amp", "settings.json"),
+      "amp.mcpServers", options.environment?.env?.XDG_CONFIG_HOME,
+      servers => Object.fromEntries(Object.entries(servers).map(([name, server]) => {
+        if (server.type !== "stdio") return [name, { url: server.url, headers: server.headers }];
+        const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+        return [name, { command, args, env }];
+      })));
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.XDG_CONFIG_HOME, "amp", "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const mcpConfigJson = buildAmpMcpConfigJson(options.mcpServers);
@@ -527,7 +547,7 @@ export const ampCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Sourcegraph Amp CLI (amp) via native --execute --stream-json and threads continue.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAmpCliAdapter(), context);

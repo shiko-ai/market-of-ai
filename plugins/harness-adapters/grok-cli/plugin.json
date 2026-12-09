@@ -32,7 +32,9 @@
         "adapter.history.list",
         "adapter.models.list",
         "adapter.quota.readOffline",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -83,7 +85,9 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -29,7 +29,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -66,7 +68,9 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": true,
+      "tuiResume": false
     }
   }
 }

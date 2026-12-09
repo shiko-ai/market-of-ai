@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -6,7 +6,8 @@ import {
   type HarnessEnvironmentSpec, type HarnessModelEndpoint,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir } from "@vortex-of-ai/ai-tide-core";
-import { gatewayBaseUrl as normalizeGatewayBaseUrl } from "@vortex-of-ai/ai-tide-core/adapter";
+import { composeTuiCleanups, gatewayBaseUrl as normalizeGatewayBaseUrl, reserveGatewayProfile } from "@vortex-of-ai/ai-tide-core/adapter";
+import { kimiGatewayProfile, kimiIdentityProfile } from "./shared.js";
 const PROVIDER = "shiko-gateway";
 
 function tomlString(value: string) {
@@ -56,19 +57,55 @@ export async function prepareKimiGatewayHome(
   requestedModel: string | undefined,
   environment?: HarnessEnvironmentSpec,
 ) {
-  const base = await ensureDir(resolve(environment?.tempDir ?? tmpdir()));
-  const root = await mkdtemp(join(base, "kimi-gateway-home-"));
+  const generated = kimiGatewayConfig(endpoint, requestedModel);
+  const identity = kimiIdentityProfile(environment);
+  const home = identity ? undefined : await mkdtemp(join(await ensureDir(resolve(environment?.tempDir ?? tmpdir())), "kimi-gateway-"));
+  const profile = identity ? kimiGatewayProfile(identity) : join(home!, ".kimi-code");
+  const configFile = join(profile, "config.toml");
+  const release = await reserveGatewayProfile(profile).catch(async error => {
+    if (home) await rm(home, { recursive: true, force: true });
+    throw error;
+  });
+  let stage: string | undefined;
+  let installed = false;
+  let hadOriginal = false;
+  const cleanup = composeTuiCleanups([async () => {
+    try {
+      if (home) {
+        await rm(home, { recursive: true, force: true });
+      } else if (stage) {
+        if (installed) {
+          if (hadOriginal) await rename(join(stage, "original.toml"), configFile);
+          else await rm(configFile, { force: true });
+        }
+        await rm(stage, { recursive: true, force: true });
+      }
+    } finally { release(); }
+  }])!;
   try {
-    const configHome = join(root, ".kimi-code");
-    await mkdir(configHome, { recursive: true, mode: 0o700 });
-    const generated = kimiGatewayConfig(endpoint, requestedModel);
-    await writeFile(join(configHome, "config.toml"), generated.config, { mode: 0o600 });
-    return {
-      home: root,
-      cleanup: async () => { await rm(root, { recursive: true, force: true }).catch(() => undefined); },
-    };
+    stage = await mkdtemp(join(profile, ".shiko-gateway-"));
+    const original = await lstat(configFile).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (original) {
+      if (!original.isFile()) throw failedPrecondition("Kimi gateway config.toml must be a regular file.");
+      await writeFile(join(stage, "original.toml"), await readFile(configFile), { mode: original.mode & 0o777 });
+      hadOriginal = true;
+    }
+    const candidate = join(stage, "config.toml");
+    await writeFile(candidate, generated.config, { mode: 0o600 });
+    await rename(candidate, configFile);
+    installed = true;
+    return { apply(env: Record<string, string>) {
+      if (home) env.HOME = home;
+      env.KIMI_SHARE_DIR = env.KIMI_CODE_HOME = profile;
+      delete env.KIMI_API_KEY;
+      delete env.MOONSHOT_API_KEY;
+      delete env.KIMI_CODE_API_KEY;
+      if (home) delete env.USERPROFILE;
+    }, model: generated.model, cleanup };
   } catch (error) {
-    await rm(root, { recursive: true, force: true }).catch(() => undefined);
+    await cleanup().catch(() => undefined);
     throw error;
   }
 }

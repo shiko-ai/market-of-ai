@@ -1,3 +1,4 @@
+import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -33,6 +35,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CopilotAuthController, inspectCopilotAuthDir } from "./auth.js";
 
@@ -45,6 +48,8 @@ const BINARIES = ["copilot"];
 const CLI_VERSION_RANGE = ">=0.0.350";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -259,6 +264,21 @@ export class CopilotCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: [, ...args] } = await this.prepareLaunch(options);
+    if (options.nativeSessionId) args.push("--resume=" + options.nativeSessionId);
+    if (options.permissionMode === "full-access") args.push("--allow-all-tools");
+    for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
+    const mcp = await prepareTuiMcpFile(prepareOptions, servers => ({
+      mcpServers: Object.fromEntries(Object.entries(servers).map(([name, server]) => [
+        name, { ...server, type: server.type === "stdio" ? "local" : server.type, tools: ["*"] },
+      ])),
+    }));
+    if (mcp) args.push("--additional-mcp-config=@" + mcp.file);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"), cleanups: mcp ? [mcp.cleanup] : [] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
@@ -335,7 +355,7 @@ export const copilotCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for GitHub Copilot CLI (@github/copilot) via ACP stdio with BYOK gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createCopilotCliAdapter(), context);
