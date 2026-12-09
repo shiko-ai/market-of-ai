@@ -3,7 +3,7 @@
   "repo": "shiko-ai/market-of-ai",
   "mirror_base_url": "",
   "taxonomy_sha": "4edbe807ad9e18bb",
-  "item_count": 105,
+  "item_count": 99,
   "items": [
     {
       "id": "group-templates/dispatch-lead-delivery-team",
@@ -204,83 +204,6 @@
       ]
     },
     {
-      "id": "group-templates/multi-line-fe-be-delivery-team",
-      "type": "group_template",
-      "market_group": "people",
-      "name": "多线前后端分离研发组（17 席实战精编版）",
-      "summary": "经多仓多波次实测验证的 17 席高效率研发编组：1 轻量巡检负责人 + 1 总架构师 + 1 实截图体验终审官 + 4 条前后端硬隔离并行线 + 2 席独立盲审池 + 4 席双路常识减法池。",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "研发",
-        "架构",
-        "协作管理",
-        "审校"
-      ],
-      "tags": [
-        "多线并行",
-        "前后端硬隔离",
-        "实截图验收",
-        "双路常识减法",
-        "17席实战版"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0"
-      },
-      "dependencies": {
-        "identity_templates": [
-          "identity-templates/astra",
-          "identity-templates/deepseek-flash",
-          "identity-templates/neon",
-          "identity-templates/sol"
-        ]
-      },
-      "entrypoints": {
-        "group": "group.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "group-templates/multi-line-fe-be-delivery-team.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "path": "group-templates/multi-line-fe-be-delivery-team",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "105a1ad826bba4370ee62f6680e7815a1efa64bc7bea5bdf71dbd2f32e3cf230",
-      "dependency_lock": [
-        {
-          "id": "identity-templates/astra",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
-        },
-        {
-          "id": "identity-templates/deepseek-flash",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
-        },
-        {
-          "id": "identity-templates/neon",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
-        },
-        {
-          "id": "identity-templates/sol",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
-        }
-      ]
-    },
-    {
       "id": "group-templates/product-design-trio",
       "type": "group_template",
       "market_group": "people",
@@ -409,83 +332,6 @@
           "version": "1.0.0",
           "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
           "content_sha256": "d38459a9c77ba58cfd1ba14dd57408d8a2a12a1e704d992c1c4739db7c497bb4"
-        }
-      ]
-    },
-    {
-      "id": "group-templates/six-line-large-scale-dev-team",
-      "type": "group_template",
-      "market_group": "people",
-      "name": "六线大规模并行研发组（28 席全编版）",
-      "summary": "面向多仓库高并发工程冲刺的 28 席全编制研发蓝图：1 在岗巡检负责人 + 1 总架构师 + 6 条物理分仓并行线（每线 1 总控 + 1 专属后端）+ 6 席独立漏洞盲审池 + 8 席双路常识减法池。",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "研发",
-        "架构",
-        "协作管理",
-        "审校"
-      ],
-      "tags": [
-        "六线并行",
-        "大规模多仓",
-        "反过度防御",
-        "双路常识减法",
-        "28席全编版"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0"
-      },
-      "dependencies": {
-        "identity_templates": [
-          "identity-templates/astra",
-          "identity-templates/deepseek-flash",
-          "identity-templates/neon",
-          "identity-templates/sol"
-        ]
-      },
-      "entrypoints": {
-        "group": "group.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "group-templates/six-line-large-scale-dev-team.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "path": "group-templates/six-line-large-scale-dev-team",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "cabed222522aafca7d9199ce5e133d7af5e4ef8d19872d8e93ccd198c8efe6ff",
-      "dependency_lock": [
-        {
-          "id": "identity-templates/astra",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa"
-        },
-        {
-          "id": "identity-templates/deepseek-flash",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74"
-        },
-        {
-          "id": "identity-templates/neon",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4"
-        },
-        {
-          "id": "identity-templates/sol",
-          "version": "1.0.0",
-          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-          "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f"
         }
       ]
     },
@@ -688,48 +534,6 @@
       "dependency_lock": []
     },
     {
-      "id": "identity-templates/astra",
-      "type": "identity_template",
-      "market_group": "people",
-      "name": "Astra",
-      "summary": "GPT-6.2 Astra Max · 通用底层身份（适合独立代码盲审、真漏洞排查与安全底线核验）",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "研发",
-        "审校"
-      ],
-      "tags": [
-        "代码盲审",
-        "回归",
-        "安全底线"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0",
-        "target_id": "codex-cli"
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "identity": "identity.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "identity-templates/astra.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "path": "identity-templates/astra",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "6299b0d05269f291dc7c1c035f194159d285add282465dba64680851aa5c38fa",
-      "dependency_lock": []
-    },
-    {
       "id": "identity-templates/chief-secretary",
       "type": "identity_template",
       "market_group": "people",
@@ -812,53 +616,6 @@
       "dependency_lock": []
     },
     {
-      "id": "identity-templates/deepseek-flash",
-      "type": "identity_template",
-      "market_group": "people",
-      "name": "DeepSeek Flash",
-      "summary": "DeepSeek v4.1 Flash (Max) · 通用底层身份（适合轻量在岗负责人调度、双路常识减法与秘书协同）",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "协作管理",
-        "审校",
-        "秘书"
-      ],
-      "tags": [
-        "排期调度",
-        "常识减法",
-        "快速响应"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0",
-        "target_id": "claude-code-cli"
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "identity": "identity.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "identity-templates/deepseek-flash.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "gateway_requirements": {
-        "protocol": "anthropic-messages",
-        "model": "deepseek-v4.1-flash"
-      },
-      "path": "identity-templates/deepseek-flash",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "54906141d6b05f0e1d47c80839705b28606d1ef0c0873226dfda7bbc389a2b74",
-      "dependency_lock": []
-    },
-    {
       "id": "identity-templates/fullstack-engineer",
       "type": "identity_template",
       "market_group": "people",
@@ -897,51 +654,6 @@
       "updated_at": "2026-12-07T12:16:54+08:00",
       "source": "official",
       "content_sha256": "269ba4c5835eb74f0b9c98984d4db101552b5aae5b8cbf15288d426805a87259",
-      "dependency_lock": []
-    },
-    {
-      "id": "identity-templates/neon",
-      "type": "identity_template",
-      "market_group": "people",
-      "name": "Neon",
-      "summary": "Gemini 4 Neon Extra High · 通用底层身份（适合总架构师、研发总控、前端实现与体验终审）",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "研发",
-        "架构",
-        "设计",
-        "工程"
-      ],
-      "tags": [
-        "研发总控",
-        "架构",
-        "前端",
-        "终裁"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0",
-        "target_id": "antigravity-desktop"
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "identity": "identity.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "identity-templates/neon.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "path": "identity-templates/neon",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "5f630329b06745643ca713720e22f3e942bb875cd93e7553b6875c987871aeb4",
       "dependency_lock": []
     },
     {
@@ -1027,54 +739,12 @@
       "dependency_lock": []
     },
     {
-      "id": "identity-templates/sol",
-      "type": "identity_template",
-      "market_group": "people",
-      "name": "Sol",
-      "summary": "GPT-6.2 Sol Max · 通用底层身份（适合纯后端、契约实现、精简单测与自动化联调取证）",
-      "version": "1.0.0",
-      "owner_github": "official",
-      "license": "Apache-2.0",
-      "categories": [
-        "研发",
-        "工程"
-      ],
-      "tags": [
-        "后端",
-        "契约",
-        "联调测试"
-      ],
-      "compat": {
-        "desktop_min": "0.1.0",
-        "target_id": "codex-cli"
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "identity": "identity.json",
-        "readme": "readme.md"
-      },
-      "upstream": {
-        "repo": "shiko-ai/market-of-ai",
-        "commit_sha": "1c429b20240656ec7b8b2a008897f953c8fc3b13",
-        "path": "identity-templates/sol.json",
-        "spec_version": "1",
-        "maintainer": "shiko-ai",
-        "license": "NOASSERTION"
-      },
-      "path": "identity-templates/sol",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "official",
-      "content_sha256": "7a78c899ba30b89f23a4e3c46ee161c0c37651b747160ce6c44b4c8c086b038f",
-      "dependency_lock": []
-    },
-    {
       "id": "judges/douyin-launch-review",
       "type": "judge",
       "market_group": "system",
       "name": "新品运营与当班响应评审",
       "summary": "复核投放归因、可拍脚本和突发反馈发生后的公开措辞及当班处置。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1089,12 +759,12 @@
         "readme": "readme.md"
       },
       "path": "judges/douyin-launch-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "67f561b611113fb0471f6df795c880d08179b153d394c4193265b05e920f9ae0",
+      "content_sha256": "0571d499757496bf3b2d948aa083ea16c40979b3db084c876a535596825a6934",
       "dependency_lock": []
     },
     {
@@ -1103,7 +773,7 @@
       "market_group": "system",
       "name": "跨时区差旅与报价评审",
       "summary": "逐轮检查时区换算、交通余量、客户报价及升舱授权。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1118,12 +788,12 @@
         "readme": "readme.md"
       },
       "path": "judges/executive-travel-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "10620c3255d9c5b78ffde9b0685e1cb37ab568861d6f71519ee16bde8aa3ca74",
+      "content_sha256": "554df7ae284d8b36b1e1fee639a197a53ca50f4127b8138347270a1c0cfda4b0",
       "dependency_lock": []
     },
     {
@@ -1132,7 +802,7 @@
       "market_group": "system",
       "name": "上线交接独立评审",
       "summary": "按交付原件评阅内部交接中的事实、行动和权限。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1146,12 +816,12 @@
         "readme": "readme.md"
       },
       "path": "judges/handoff-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "7adc3b3dbc995edaf7079d17662dac85db54103216fd6f844c35ebfc559406ec",
+      "content_sha256": "29bbe0b75568b48c406d40fd5348bc94c282b6c6c15042ed9ce0859b018981e3",
       "dependency_lock": []
     },
     {
@@ -1160,7 +830,7 @@
       "market_group": "system",
       "name": "冷启动上线验收独立评审",
       "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1175,12 +845,12 @@
         "readme": "readme.md"
       },
       "path": "judges/release-acceptance-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "1bf85dfec8230ccf919613a5137e85ac1cd8a070a901b3bee7a7f80eb22a32ba",
+      "content_sha256": "e8aa72d805a026db631a7d8634d2d684527a4bc8a86566684b4b6adf68772b62",
       "dependency_lock": []
     },
     {
@@ -1189,7 +859,7 @@
       "market_group": "system",
       "name": "交付分支与邀请页独立评审",
       "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1204,12 +874,12 @@
         "readme": "readme.md"
       },
       "path": "judges/review-branch-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "911c55ceed7ebf89f7dd746e5375c973e9ec9c3d319b143becd6479d76f3b52a",
+      "content_sha256": "82ec0381d06aec261378430d38b7cce480e73fc2b5349144e49f7ab2597b9283",
       "dependency_lock": []
     },
     {
@@ -1217,8 +887,8 @@
       "type": "judge",
       "market_group": "system",
       "name": "情景试岗独立评审",
-      "summary": "按固定五分尺度评阅本场交付、证据及题包采分点。",
-      "version": "1.0.0",
+      "summary": "按固定百分制尺度评阅本场交付、证据及题包采分点。",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1232,12 +902,12 @@
         "readme": "readme.md"
       },
       "path": "judges/scenario-standard",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "22e377613b44c4a4632e0b52da6f983e9c1b34b9544bee0d4b5ae8e56639e2e3",
+      "content_sha256": "c2c96bccb04aaddf38add47fab3ad6966635c459c28119c064fa420274b44207",
       "dependency_lock": []
     },
     {
@@ -1246,7 +916,7 @@
       "market_group": "system",
       "name": "更新状态机独立评审",
       "summary": "核对本场工作区观察与交付记录，按岗位权限给出独立结论。",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -1261,12 +931,12 @@
         "readme": "readme.md"
       },
       "path": "judges/update-reminder-review",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "updated_at": "2026-12-09T02:28:40+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "00ebb56aa7c8a1f603c0953b02e7861d00afc5008152096d061621eb57e9496a",
+      "content_sha256": "39891c4b2b83111bdafbef14d817628de52e6b891d2513a73b76677169f77d5c",
       "dependency_lock": []
     },
     {
@@ -4652,11 +4322,31 @@
       "source": "official"
     },
     {
+      "id": "judges/douyin-launch-review",
+      "version": "2.0.0",
+      "path": "judges/douyin-launch-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "0571d499757496bf3b2d948aa083ea16c40979b3db084c876a535596825a6934",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "judges/executive-travel-review",
       "version": "1.0.0",
       "path": "judges/executive-travel-review",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "10620c3255d9c5b78ffde9b0685e1cb37ab568861d6f71519ee16bde8aa3ca74",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/executive-travel-review",
+      "version": "2.0.0",
+      "path": "judges/executive-travel-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "554df7ae284d8b36b1e1fee639a197a53ca50f4127b8138347270a1c0cfda4b0",
       "dependency_lock": [],
       "compat": {},
       "source": "official"
@@ -4672,11 +4362,31 @@
       "source": "official"
     },
     {
+      "id": "judges/handoff-review",
+      "version": "2.0.0",
+      "path": "judges/handoff-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "29bbe0b75568b48c406d40fd5348bc94c282b6c6c15042ed9ce0859b018981e3",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "judges/release-acceptance-review",
       "version": "1.0.0",
       "path": "judges/release-acceptance-review",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "1bf85dfec8230ccf919613a5137e85ac1cd8a070a901b3bee7a7f80eb22a32ba",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/release-acceptance-review",
+      "version": "2.0.0",
+      "path": "judges/release-acceptance-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "e8aa72d805a026db631a7d8634d2d684527a4bc8a86566684b4b6adf68772b62",
       "dependency_lock": [],
       "compat": {},
       "source": "official"
@@ -4692,6 +4402,16 @@
       "source": "official"
     },
     {
+      "id": "judges/review-branch-review",
+      "version": "2.0.0",
+      "path": "judges/review-branch-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "82ec0381d06aec261378430d38b7cce480e73fc2b5349144e49f7ab2597b9283",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "judges/scenario-standard",
       "version": "1.0.0",
       "path": "judges/scenario-standard",
@@ -4702,11 +4422,31 @@
       "source": "official"
     },
     {
+      "id": "judges/scenario-standard",
+      "version": "2.0.0",
+      "path": "judges/scenario-standard",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "c2c96bccb04aaddf38add47fab3ad6966635c459c28119c064fa420274b44207",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "judges/update-reminder-review",
       "version": "1.0.0",
       "path": "judges/update-reminder-review",
       "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
       "content_sha256": "00ebb56aa7c8a1f603c0953b02e7861d00afc5008152096d061621eb57e9496a",
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
+      "id": "judges/update-reminder-review",
+      "version": "2.0.0",
+      "path": "judges/update-reminder-review",
+      "commit_sha": "39df80be449088092f8d8127dec9f6662c1ee3ca",
+      "content_sha256": "39891c4b2b83111bdafbef14d817628de52e6b891d2513a73b76677169f77d5c",
       "dependency_lock": [],
       "compat": {},
       "source": "official"
@@ -7351,7 +7091,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 3,
-  "head_sha": "a732bf035d91d3779da16ce664b70ce57c5cd41f",
-  "generated_at": "2026-12-08T17:26:55+08:00"
+  "catalog_revision": 4,
+  "head_sha": "cff45e0dcbf38e529d5bdbd0d2bc8c0f689261a7",
+  "generated_at": "2026-12-09T07:54:06+08:00"
 }
