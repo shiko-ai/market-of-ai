@@ -17,7 +17,7 @@ export const PLUGIN_MANIFEST: PluginManifest = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
-  version: "0.3.13",
+  version: "0.3.14",
   kind: "capability",
   description:
     "External WhatsApp multi-device channel plugin with Vault-wrapped encrypted auth state, private pairing allowlist, and async secretary routing.",
