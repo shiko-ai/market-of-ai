@@ -183,6 +183,8 @@ function group(doc, requireRef) {
       && nonEmpty(member.name) && typeof member.role === "string"
       && (member.disabled === undefined || typeof member.disabled === "boolean")
       && (member.instructions === undefined || typeof member.instructions === "string"), "group.members 成员无效");
+    check(member.overrideName === undefined || nonEmpty(member.overrideName)
+      && member.overrideName.trim().length <= 80 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(member.overrideName), "group.members.overrideName 须为不超过 80 字符的非空单行");
     check(!members.has(member.id), `成员 ID 重复 (${member.id})`);
     check((member.identity !== undefined) !== (member.harness !== undefined), `成员 ${member.id} 需要 identity 或 harness`);
     if (member.identity !== undefined) requireRef("identity_templates", member.identity);
@@ -422,7 +424,7 @@ function publicTemplate(entry, doc, priorDoc) {
       if (!record(member)) return false;
       const priorMember = priorMembers.get(member.id);
       if (typeof member.identity !== "string" && !legacyPreserved(member, priorMember, "harness")) return false;
-      return onlyPublicOrPreserved(member, priorMember, ["id", "name", "role", "identity", "identityHint", "fallbackIdentities", "fallbackIdentityHints"]);
+      return onlyPublicOrPreserved(member, priorMember, ["id", "name", "role", "identity", "overrideName", "identityHint", "fallbackIdentities", "fallbackIdentityHints"]);
     }), "group.members 只能声明公开角色与锁定身份");
   }
   if (entry === "preset") {

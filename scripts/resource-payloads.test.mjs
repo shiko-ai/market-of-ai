@@ -201,7 +201,7 @@ test("public group and secretary templates accept optional fallback identities w
       owner_github, entrypoints: { group: "group.json" }, dependencies: { identity_templates: ["identity-templates/primary"] },
     }, { "group.json": {
       ...native, updatedAt: "2026-11-30T00:00:00.000Z", leadMemberId: "lead", rules: "", fallback: { mode: "auto" },
-      members: [{ id: "lead", name: "Lead", role: "Lead", identity: "primary", identityHint: { model: "gpt-5" }, ...candidate }],
+      members: [{ id: "lead", name: "Lead {identity}", overrideName: "架构{identity}", role: "Lead", identity: "primary", identityHint: { model: "gpt-5" }, ...candidate }],
     } });
     f.pack(`secretary-templates/${owner_github}`, "secretary_template", "people", {
       owner_github, entrypoints: { secretary: "secretary.json" }, dependencies: { identity_templates: ["identity-templates/primary"] },
@@ -217,6 +217,12 @@ test("public group and secretary templates accept optional fallback identities w
     },
   });
   f.validate();
+  const groupFile = path.join(f.root, "group-templates", "example-author", "group.json");
+  const doc = JSON.parse(fs.readFileSync(groupFile, "utf8"));
+  for (const overrideName of [" ", "架构\n{identity}", "{identity}" + "名".repeat(71)]) {
+    json(groupFile, { ...doc, members: [{ ...doc.members[0], overrideName }] });
+    f.validate(/group\.members\.overrideName/);
+  }
 });
 
 test("rejects invalid fallback policies, references and non-public identity hints", t => {
