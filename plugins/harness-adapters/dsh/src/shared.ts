@@ -32,10 +32,17 @@ export function nativeDshHome(): string {
   return fromEnv ? fromEnv : join(homedir(), ".dsh");
 }
 
-export function dshEnv(environment?: HarnessEnvironmentSpec, requestedMode?: IdentityPermissionMode): Record<string, string> {
+export function dshEnv(
+  environment?: HarnessEnvironmentSpec,
+  requestedMode?: IdentityPermissionMode,
+  restricted = false,
+): Record<string, string> {
   const dshHome = environment?.env?.DSH_HOME ?? environment?.dataDir ?? environment?.configDir;
-  const permissionMode = requestedMode === "full-access" ? "danger-full-access"
-    : environment?.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE?.trim();
+  const permissionMode = restricted
+    ? undefined
+    : requestedMode === "full-access"
+      ? "danger-full-access"
+      : environment?.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE?.trim();
   return buildIsolatedEnv(process.env, {
     ...environment?.env,
     HOME: environment?.homeDir ?? environment?.env?.HOME ?? homedir(),

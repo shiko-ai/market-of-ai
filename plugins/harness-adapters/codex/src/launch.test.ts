@@ -31,7 +31,7 @@ read((msg) => {
   const args = process.argv.slice(2);
   if (msg.method === "config/read") return reply(msg, { config: args.includes('default_permissions="shiko-assessment"')
     ? { default_permissions: "shiko-assessment", features: { shell_tool: false, unified_exec: false } }
-    : { sandbox_mode: "danger-full-access", approval_policy: "on-request" } });
+    : { sandbox_mode: "danger-full-access", approval_policy: "never" } });
   if (msg.method === "thread/read") return reply(msg, { thread: { id: msg.params.threadId, turns: [] } });
   if (msg.method === "thread/resume" && msg.params.threadId === "busy")
     return send({ id: msg.id, error: { code: -32600, message: "thread already has an active writer" } });
@@ -49,10 +49,11 @@ read((msg) => {
   const outer = { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: "1" };
   for (const [permissionMode, action, env, restriction, sandbox, approval] of [
     ["read-only", "new", undefined, {}, "read-only", "never"],
+    ["edits", "new", undefined, {}, "workspace-write", "on-request"],
     ["edits", "resume", undefined, {}, "workspace-write", "on-request"],
     ["full-access", "new", undefined, {}, "danger-full-access", "never"],
-    ["edits", "resume", outer, {}, undefined, "on-request"],
-    ["read-only", "resume", outer, {}, undefined, "never"],
+    ["edits", "resume", outer, {}, "danger-full-access", "on-request"],
+    ["read-only", "resume", outer, {}, "danger-full-access", "never"],
     ["full-access", "new", outer, { assessmentWorkspace: true }, undefined, "never"],
     ["full-access", "new", outer, { omitTools: true }, undefined, "never"],
   ] as const) {

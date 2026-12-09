@@ -351,7 +351,8 @@ export class QwenCodeAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = buildConfiguredMcpServerNames(options.mcpServers);
-    const { permissionMode } = options;
+    const restricted = Boolean(options.assessmentWorkspace || options.omitTools);
+    const permissionMode = restricted ? undefined : options.permissionMode;
     const mode = permissionMode && permissionMode !== "inherit"
       ? { "read-only": "plan", edits: "auto", "full-access": "yolo" }[permissionMode]
       : await readEffectiveQwenApprovalMode(plan);

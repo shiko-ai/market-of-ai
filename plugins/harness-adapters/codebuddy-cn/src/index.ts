@@ -257,7 +257,8 @@ export class CodebuddyAdapter implements HarnessAdapter {
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    const { permissionMode } = options;
+    const restricted = Boolean(options.assessmentWorkspace || options.omitTools);
+    const permissionMode = restricted ? undefined : options.permissionMode;
     if (options.modelEndpoint) {
       if (permissionMode && permissionMode !== "inherit") {
         throw failedPrecondition("CodeBuddy gateway sessions do not support explicit identity permission modes.");

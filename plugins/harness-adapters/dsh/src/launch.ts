@@ -172,7 +172,12 @@ export async function prepareDshLaunch(
     if (dir) await ensureDir(dir);
   }
 
-  const env = dshEnv(environment, options.permissionMode);
+  const restricted = Boolean(options.assessmentWorkspace || options.omitTools);
+  const requestedMode = restricted ? undefined : options.permissionMode;
+  if (requestedMode && requestedMode !== "inherit" && requestedMode !== "full-access") {
+    throw failedPrecondition(`DeepSeek Harness (dsh) does not support identity permission mode "${requestedMode}".`);
+  }
+  const env = dshEnv(environment, requestedMode, restricted);
   const patches = buildDshPatchEntries(options, env);
   const mcpServers = await buildDshMcpServers(options, env);
   const args = ["--profile", "acp"];

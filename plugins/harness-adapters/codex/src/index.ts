@@ -426,9 +426,18 @@ export class CodexAdapter implements HarnessAdapter {
     const restricted = options.assessmentWorkspace || options.omitTools;
     const permissionMode = restricted ? undefined : options.permissionMode;
     const explicitPermissionMode = Boolean(permissionMode && permissionMode !== "inherit");
-    if (restricted || permissionMode === "read-only" || permissionMode === "full-access") threadSettings.approvalPolicy = "never";
-    if (permissionMode && permissionMode !== "inherit" && !hasOuterWriteBoundary(launch.env)) {
-      threadSettings.sandbox = { "read-only": "read-only", edits: "workspace-write", "full-access": "danger-full-access" }[permissionMode];
+    if (restricted) {
+      threadSettings.approvalPolicy = "never";
+    } else if (permissionMode && permissionMode !== "inherit") {
+      threadSettings.approvalPolicy = { "read-only": "never", edits: "on-request", "full-access": "never" }[permissionMode];
+    }
+    if (!restricted) {
+      const sandbox = hasOuterWriteBoundary(launch.env)
+        ? "danger-full-access"
+        : permissionMode && permissionMode !== "inherit"
+          ? { "read-only": "read-only", edits: "workspace-write", "full-access": "danger-full-access" }[permissionMode]
+          : undefined;
+      if (sandbox) threadSettings.sandbox = sandbox;
     }
     if (options.model) threadSettings.model = options.model;
     if (options.systemPrompt) threadSettings.developerInstructions = options.systemPrompt;

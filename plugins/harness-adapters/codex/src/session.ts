@@ -39,7 +39,6 @@ import {
   type AppServerConn,
 } from "./app-server.js";
 import { queueCodexMessage, readQueuedTurn } from "./desktop-queue.js";
-import { hasOuterWriteBoundary } from "./launch.js";
 import { handleTurnNotification, type PendingTurn } from "./turn-events.js";
 import { parseCodexRateLimits, readCodexOfflineQuota } from "./quota.js";
 
@@ -350,7 +349,6 @@ export class CodexAppServerSession implements HarnessSession {
         asRecord(this.threadSettings.config) ?? undefined,
         this.timeoutMs,
       );
-      if (hasOuterWriteBoundary(this.launch.env)) delete permissionOverrides.sandbox;
       const resumed = asRecord(await resumeCodexThread(peer, {
         ...permissionOverrides,
         ...this.threadSettings,
