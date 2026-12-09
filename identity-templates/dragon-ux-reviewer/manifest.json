@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/dragon-ux-reviewer",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "交互审查员中龙女",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "纯黑盒交互审查员中龙女，严禁读源码或改代码，只依据用户操作手册走查真实交互流程是否走通顺畅，无前端改动不启动。",
+  "categories": [
+    "产品",
+    "设计",
+    "审校"
+  ],
+  "tags": [
+    "中龙女",
+    "黑盒交互",
+    "操作手册走查"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}
