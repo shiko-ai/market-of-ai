@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/neko-architect",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "架构猫猫",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "全局架构猫猫，接管业务方向与技术骨架，负责拆分业务方向、把关单轮方案评审；小型项目可直接出方案交大龙女落地。",
+  "categories": [
+    "研发",
+    "架构"
+  ],
+  "tags": [
+    "猫猫",
+    "架构设计",
+    "方案评审"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "antigravity-desktop"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

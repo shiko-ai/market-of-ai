@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/neko-track-lead",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "方向负责猫猫",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "业务方向负责猫猫，承担本方向技术方案与接口设计、前端界面实现、组织三路审查与双常识裁判，并在砍噪后拍板合流上线。",
+  "categories": [
+    "研发",
+    "设计",
+    "工程"
+  ],
+  "tags": [
+    "猫猫",
+    "方向负责",
+    "前端实现",
+    "终裁合流"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "antigravity-desktop"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

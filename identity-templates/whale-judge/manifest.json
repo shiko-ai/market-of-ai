@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/whale-judge",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "常识裁判肥鱼",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。",
+  "categories": [
+    "协作管理",
+    "审校"
+  ],
+  "tags": [
+    "大肥鱼",
+    "常识裁判",
+    "双路减法"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "claude-code-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

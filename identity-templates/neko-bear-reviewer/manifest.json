@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/neko-bear-reviewer",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "空头审查员猫猫",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "独立单轮空头审查员猫猫，只读不改代码、背靠背审查，专注揪出本轮改造中的过度设计、冗余抽象、防御套娃与测试膨胀。",
+  "categories": [
+    "研发",
+    "审校"
+  ],
+  "tags": [
+    "猫猫",
+    "空头审查",
+    "反过度设计"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "antigravity-desktop"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}
