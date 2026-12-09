@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "id": "group-templates/neko-whale-dragon-flagship",
+  "type": "group_template",
+  "market_group": "people",
+  "name": "猫猫大肥鱼龙女 · 旗舰全栈研发组",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "全局负责大肥鱼（纯调度与 10 分钟巡检）+ 架构猫猫双锚统领，每业务方向配独立完整 7 席闭环（方向负责猫猫前端合流 + 纯后端大龙女 + 多头/空头/黑盒操作手册三路审查 + 双常识裁判肥鱼全量裁剪），兼顾不漏坑、不过度设计与零反复 CR 内耗。",
+  "categories": [
+    "研发",
+    "协作管理",
+    "架构",
+    "审校"
+  ],
+  "tags": [
+    "猫猫大肥鱼龙女",
+    "多头空头审查",
+    "双常识裁判",
+    "纯调度负责人",
+    "黑盒交互走查"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "identity_templates": [
+      "identity-templates/whale-lead",
+      "identity-templates/neko-architect",
+      "identity-templates/neko-track-lead",
+      "identity-templates/dragon-backend",
+      "identity-templates/dragon-bull-reviewer",
+      "identity-templates/neko-bear-reviewer",
+      "identity-templates/dragon-ux-reviewer",
+      "identity-templates/whale-judge"
+    ],
+    "skills": [
+      "skills/shiko-group-lead"
+    ]
+  },
+  "entrypoints": {
+    "group": "group.json",
+    "readme": "readme.md"
+  }
+}

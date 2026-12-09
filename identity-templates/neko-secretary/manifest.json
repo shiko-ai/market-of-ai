@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/neko-secretary",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "秘书猫猫",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "面向用户的专职秘书猫猫，负责梳理与澄清需求、转交项目组实施并汇报关键里程碑与需拍板事项。",
+  "categories": [
+    "秘书",
+    "协作管理"
+  ],
+  "tags": [
+    "猫猫",
+    "秘书",
+    "需求对接"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "antigravity-desktop"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

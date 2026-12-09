@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/dragon-bull-reviewer",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "多头审查员特大龙女",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "独立单轮多头审查员特大龙女，只读不改代码、背靠背审查，专注发现本轮改造中遗漏的边界缺口、安全权限与状态漏洞。",
+  "categories": [
+    "研发",
+    "审校"
+  ],
+  "tags": [
+    "特大龙女",
+    "多头审查",
+    "漏洞排查"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

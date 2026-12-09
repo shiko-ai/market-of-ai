@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/dragon-backend",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "纯后端大龙女",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "方向纯后端大龙女，专注底层逻辑、数据存储、接口实现与精简单测，严守边界不碰前端界面文件，交付简洁高内聚实现。",
+  "categories": [
+    "研发",
+    "工程"
+  ],
+  "tags": [
+    "大龙女",
+    "纯后端",
+    "精简单测"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.1.0",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}
