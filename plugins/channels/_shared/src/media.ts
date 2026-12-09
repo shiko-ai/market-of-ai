@@ -113,7 +113,7 @@ export async function downloadChannelMedia(fetch: ChannelFetch, url: string | UR
         target = next;
         continue;
       }
-      if (!response.ok || response.status === 202 || !response.body) {
+      if (!response.ok || response.status === 202 || response.status === 206 || !response.body) {
         await response.body?.cancel();
         throw unavailable("渠道附件下载失败。", { status: response.status });
       }

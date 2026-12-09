@@ -15,7 +15,7 @@ const TOKEN_RENEWAL_MS = 300_000;
 const MAX_TEXT_UNITS = 4000;
 const TOKEN_EXPIRED_CODES = new Set([99991663, 99991664]);
 const FILE_TYPES = new Map([
-  [".opus", "opus"], [".mp4", "mp4"], [".pdf", "pdf"], [".doc", "doc"], [".docx", "doc"],
+  [".pdf", "pdf"], [".doc", "doc"], [".docx", "doc"],
   [".xls", "xls"], [".xlsx", "xls"], [".ppt", "ppt"], [".pptx", "ppt"],
 ]);
 const tokenSchema = z.object({ tenant_access_token: z.string().min(1), expire: z.number().positive() });

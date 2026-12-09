@@ -57,3 +57,11 @@ test("media types, validated lengths and multipart headers follow the binary pay
   assert.equal(file.name, "quote___x-inject: yes.png");
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([1, 2, 3]));
 });
+
+test("an unexpected partial HTTP response is rejected before returning attachment bytes", async () => {
+  const fetch: ChannelFetch = async () => new Response("partial", {
+    status: 206, headers: { "content-range": "bytes 0-6/42" },
+  });
+  await assert.rejects(downloadChannelMedia(fetch, "https://files.slack.com/blob", { hosts: ["files.slack.com"] }),
+    { code: "UNAVAILABLE", details: { status: 206 } });
+});

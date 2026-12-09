@@ -307,7 +307,7 @@ export class WeChatService {
       if (!this.isAllowed(userId)) return;
       if (contextToken && this.sessions.rememberToken(userId, contextToken)) this.changed();
       const target = this.bindings.find(userId)?.target;
-      return target ? { target } : { notice: "当前私聊尚未绑定，请在 Shiko 中检查路由绑定。" };
+      return target ? { target, secretaryId: this.account.metadata.secretaryId } : { notice: "当前私聊尚未绑定，请在 Shiko 中检查路由绑定。" };
     });
     if (!action || signal.aborted) return;
     const notice = async (body: string) => {
@@ -324,7 +324,7 @@ export class WeChatService {
       const { attachments, notices } = await collectInboundMedia(message.media ?? [], signal);
       const unsupported = "[此微信消息包含暂不支持的类型（如视频），请在原渠道查看]";
       if (!text && !attachments.length && !notices.length) return notice(unsupported);
-      if (signal.aborted || !this.isAllowed(userId) || this.bindings.find(userId)?.target !== action.target) return;
+      if (signal.aborted || !this.isAllowed(userId) || !this.bindings.matchesTarget(userId, action.target, action.secretaryId)) return;
       const body = [text, ...(message.quotedText ? ["[微信引用]\n" + message.quotedText] : []),
         ...notices, ...(message.hasUnsupportedMedia || (message.hasNonText && !message.media?.length) ? [unsupported] : [])].filter(Boolean).join("\n\n");
       await this.callBridge("channelBridge.inbound", {

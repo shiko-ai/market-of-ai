@@ -251,18 +251,32 @@ export class BaileysTransport implements WhatsAppTransport {
             if (file.directPath && !/^\/(?!\/)[^\x00-\x20\\]+$/.test(file.directPath)) throw invalidArgument("WhatsApp 附件路径无效。");
             const finished = new AbortController();
             const deadline = AbortSignal.any([signal, finished.signal, AbortSignal.timeout(20_000)]);
-            const stream = await this.downloadMedia({ ...wire, message: image ? { imageMessage: image }
-              : audio ? { audioMessage: audio } : { documentMessage: document } }, { options: { signal: deadline, redirect: "error" } });
+            let stream: Readable | undefined;
+            const destroy = () => stream?.destroy();
             const chunks: Buffer[] = [];
             let size = 0;
+            deadline.addEventListener("abort", destroy, { once: true });
             try {
-              for await (const chunk of stream) {
+              deadline.throwIfAborted();
+              const download = this.downloadMedia({ ...wire, message: image ? { imageMessage: image }
+                : audio ? { audioMessage: audio } : { documentMessage: document } }, { options: { signal: deadline, redirect: "error" } })
+                .then(result => {
+                  stream = result;
+                  if (deadline.aborted) result.destroy();
+                  return result;
+                });
+              for await (const chunk of await abortable(download, deadline)) {
                 deadline.throwIfAborted();
                 size += chunk.length;
                 if (size > maxBytes) throw invalidArgument("WhatsApp 附件超过大小限额。");
                 chunks.push(chunk);
               }
-            } finally { stream.destroy(); finished.abort(); }
+              deadline.throwIfAborted();
+            } finally {
+              deadline.removeEventListener("abort", destroy);
+              destroy();
+              finished.abort();
+            }
             const data = Buffer.concat(chunks, size);
             if ((bytes !== undefined && data.length !== bytes)
               || (file.fileSha256?.length === 32 && !createHash("sha256").update(data).digest().equals(file.fileSha256))) {
@@ -293,7 +307,7 @@ export class BaileysTransport implements WhatsAppTransport {
       try {
         const sent = socket.sendMessage(jid, {
           ...content, ...(replyTo ? { contextInfo: { stanzaId: replyTo, participant: jid } } : {}),
-        }, { messageId }).then(result => {
+        }, { messageId, mediaUploadTimeoutMs: 60_000 }).then(result => {
           if (!result?.key.id) throw unavailable("WhatsApp 未返回发送回执。");
           if (pendingAcks.has(messageId)) timer = setTimeout(() => settleAck(messageId, requireAck
             ? unavailable("WhatsApp 未确认附件送达。", { deliveryUncertain: true }) : undefined), ACK_TIMEOUT_MS);

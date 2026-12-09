@@ -550,7 +550,7 @@ export class LineService {
     const route = await this.withConfig(() => {
       const sender = this.findSender(chatId);
       if (signal.aborted || !sender) return;
-      return { sender, binding: this.bindings.find(chatId) };
+      return { sender, binding: this.bindings.find(chatId), secretaryId: this.account.metadata.secretaryId };
     });
     if (!route || signal.aborted) return;
     this.remember(event);
@@ -570,7 +570,7 @@ export class LineService {
         load: message.contentProvider?.type !== "external"
           ? maxBytes => this.api.downloadMessageContent(this.authorize(signal), message.id, maxBytes) : undefined,
       }] : [], signal);
-      if (signal.aborted || !this.findSender(chatId) || this.bindings.find(chatId) !== route.binding) return;
+      if (signal.aborted || !this.findSender(chatId) || !this.bindings.matchesTarget(chatId, route.binding.target, route.secretaryId)) return;
       await this.callBridge("channelBridge.inbound", {
         accountId: this.account.accountId, externalChatId: chatId, externalMessageId: message.id, senderId: chatId, senderName: route.sender.displayName,
         text: [text, ...notices].filter(Boolean).join('\n'), ...(attachments.length && { attachments }), target: route.binding.target,

@@ -157,7 +157,7 @@ export function wecomTransport(io: SocketChannelIO, { botId, secret }: Credentia
         if (!upload) throw unavailable("企业微信未返回附件上传 ID。");
         for (let index = 0; index < total; index++) {
           await command("aibot_upload_media_chunk", {
-            upload_id: upload, chunk_index: index + 1, base64_data: data.subarray(index * chunkSize, (index + 1) * chunkSize).toString("base64"),
+            upload_id: upload, chunk_index: index, base64_data: data.subarray(index * chunkSize, (index + 1) * chunkSize).toString("base64"),
           });
         }
         const finish = await command("aibot_upload_media_finish", { upload_id: upload });

@@ -337,6 +337,7 @@ test("iLink preserves both inbound AES key formats and uploads encrypted media b
     return Buffer.concat([cipher.update(data), cipher.final()]);
   };
   const payloads = { image, audio, file };
+  const downloads: string[] = [];
   const uploads = new Map<string, { key: Buffer; type: number; uploaded?: Buffer }>();
   const outgoing: { type: number; body: Record<string, unknown> }[] = [];
   const transport = new HttpWeChatTransport(async (value, init) => {
@@ -345,6 +346,8 @@ test("iLink preserves both inbound AES key formats and uploads encrypted media b
       assert.equal(new Headers(init?.headers).has("authorization"), false);
       if (url.pathname.endsWith("/download")) {
         const param = url.searchParams.get("encrypted_query_param")!;
+        downloads.push(param);
+        if (param === "plain") return new Response(image);
         const data = payloads[param as keyof typeof payloads];
         return data ? new Response(encrypt(data)) : new Response(null, { status: 404 });
       }
@@ -362,6 +365,9 @@ test("iLink preserves both inbound AES key formats and uploads encrypted media b
           { type: 3, voice_item: { text: "spoken", playtime: 2500, media: medium("audio", key.toString("base64")) } },
           { type: 4, file_item: { file_name: "name.pdf", len: String(file.length), media: medium("file", Buffer.from(key.toString("hex")).toString("base64")) } },
           { type: 3, voice_item: { text: "fallback transcript", media: medium("missing", key.toString("base64")) } },
+          { type: 2, image_item: { aeskey: "", file_name: "plain.png", media: medium("plain", "") } },
+          { type: 2, image_item: { aeskey: "invalid", file_name: "invalid-hex.png", media: medium("invalid-hex", key.toString("base64")) } },
+          { type: 2, image_item: { file_name: "invalid-base64.png", media: medium("invalid-base64", key.toString("base64") + "!") } },
           { type: 5, video_item: {} },
         ],
       }] });
@@ -384,6 +390,10 @@ test("iLink preserves both inbound AES key formats and uploads encrypted media b
   assert.equal(media.attachments[1].durationSec, 2.5);
   assert.equal(media.attachments[3].transcript, "fallback transcript");
   assert.equal(media.attachments[3].dataBase64, undefined);
+  assert.equal(media.attachments[4].kind, "image");
+  assert.equal(media.attachments[4].dataBase64, image.toString("base64"));
+  assert.deepEqual(downloads, ["image", "audio", "file", "missing", "plain"]);
+  assert.match(media.notices.join("\n"), /invalid-hex\.png[\s\S]*invalid-base64\.png/);
   for (const attachment of media.attachments.slice(0, 3)) {
     await transport.sendMessage(base, BOT, { toUserId: "owner@im.wechat", contextToken: TOKEN, clientId: "id", text: "", attachment }, signal);
   }

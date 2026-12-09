@@ -19,7 +19,7 @@ const update = (id: number, sender: number, text: string, group?: number): Teleg
 
 async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
   const home = await mkdtemp(join(tmpdir(), "shiko-telegram-")), dataDir = await mkdtemp(join(home, "private-"));
-  const state: { rejectBot?: boolean } = {}, vault = new Map<string, string>();
+  const state: { rejectBot?: boolean; onMedia?: (filename: string) => Promise<void> } = {}, vault = new Map<string, string>();
   const polls: Array<{ offset?: number; send(...updates: TelegramUpdate[]): void }> = [];
   const sent: Array<{ chat_id: string; text: string; reply_parameters?: { message_id: number } }> = [];
   const inbound: string[] = [], warnings: string[] = [], mediaRows: ChannelBridgeInboundInput[] = [], lookups: string[] = [];
@@ -30,6 +30,7 @@ async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
     if (url.includes("/file/bot")) {
       const filename = new URL(url).pathname.split("/").at(-1)!;
       assert.ok(url.includes(TOKEN));
+      await state.onMedia?.(filename);
       return new Response(mediaBytes[filename as keyof typeof mediaBytes]);
     }
     const method = url.split("/").at(-1)!;
@@ -154,6 +155,11 @@ test("authenticated sends preserve replies and offsets survive duplicate and rej
 test("Telegram routes the best eligible photo, voice and document and sends media with text or caption", async t => {
   const f = await fixture(t);
   await f.call("channel.pairing.manage", { action: "addSender", senderId: "85" });
+  f.state.onMedia = async filename => {
+    if (filename !== "photo") return;
+    const [binding] = (await f.snapshot()).bindings;
+    await f.call("channel.bindings.upsert", { binding: { ...binding, label: "Renamed during download" } });
+  };
   const wrapping = (id: number, sender: number, fields: Partial<NonNullable<TelegramUpdate["message"]>>): TelegramUpdate => {
     const event = update(id, sender, "");
     return { ...event, message: { ...event.message!, text: undefined, ...fields } };
@@ -166,8 +172,9 @@ test("Telegram routes the best eligible photo, voice and document and sends medi
     wrapping(43, 85, { document: { file_id: "document", file_name: "file.pdf", mime_type: "application/pdf" } }),
     wrapping(44, 85, { document: { file_id: "bad", file_name: "bad.bin" } }),
   );
-  await f.nextPoll();
+  const next = await f.nextPoll();
   assert.deepEqual(f.lookups, ["photo", "voice", "document", "bad"]);
+  assert.equal((await f.snapshot()).bindings[0].label, "Renamed during download");
   const [photo, voice, document, bad] = f.mediaRows;
   assert.equal(photo.text, "here");
   assert.equal(voice.attachments?.[0].durationSec, 3);
@@ -186,4 +193,10 @@ test("Telegram routes the best eligible photo, voice and document and sends medi
   assert.equal(file.name, "file.pdf");
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), mediaBytes.document);
   assert.equal(f.sent.at(-1)?.text.length, 1025);
+
+  f.state.onMedia = async () => { await f.call("channel.account.bindSecretary", { secretaryId: "new-secretary" }); };
+  next.send(wrapping(45, 85, { document: { file_id: "document" } }));
+  await f.nextPoll();
+  assert.equal((await f.snapshot()).secretaryId, "new-secretary");
+  assert.ok(!f.inbound.includes("45"));
 });

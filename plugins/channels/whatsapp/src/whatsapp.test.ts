@@ -229,15 +229,21 @@ test("BaileysTransport caches WA Web version with fallback, and link(qr) awaits 
 
 test("Baileys loads authorized media lazily, sends image/audio/document and waits for each server ACK", async t => {
   const ev = new EventEmitter(), ws = new EventEmitter();
-  const sent: { id: string; content: Record<string, unknown> }[] = [], loaded: string[] = [];
+  const sent: { id: string; content: Record<string, unknown>; mediaUploadTimeoutMs: number }[] = [], loaded: string[] = [];
+  const stalled = new Readable({ read() {} }), late = new Readable({ read() {} });
+  let resolveLate!: (stream: Readable) => void;
+  const lateDownload = new Promise<Readable>(resolve => { resolveLate = resolve; });
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms === 20_000 ? 40 : ms));
   const files = { photo: Buffer.from("89504e470d0a1a0a", "hex"), voice: Buffer.from("OggS audio"), doc: Buffer.from("%PDF- file") };
   const transport = new BaileysTransport(() => undefined, {
     fetch: async () => new Response(null, { status: 503 }),
     createSocket: (() => {
       setImmediate(() => ev.emit("connection.update", { connection: "open" }));
       return { ev, ws, user: { id: SELF }, async end() {},
-        async sendMessage(_jid: string, content: Record<string, unknown>, { messageId }: { messageId: string }) {
-          sent.push({ id: messageId, content });
+        async sendMessage(_jid: string, content: Record<string, unknown>,
+          { messageId, mediaUploadTimeoutMs }: { messageId: string; mediaUploadTimeoutMs: number }) {
+          sent.push({ id: messageId, content, mediaUploadTimeoutMs });
           return { key: { id: messageId } };
         },
       };
@@ -246,6 +252,8 @@ test("Baileys loads authorized media lazily, sends image/audio/document and wait
       assert.equal(opts.options?.redirect, "error");
       const id = wire.key.id!;
       loaded.push(id);
+      if (id === "never") return lateDownload;
+      if (id === "stalled") return stalled;
       return Readable.from([files[id as keyof typeof files]]);
     },
   });
@@ -259,9 +267,19 @@ test("Baileys loads authorized media lazily, sends image/audio/document and wait
     msg("voice", { audioMessage: { url: cdn, ptt: true, seconds: 3 } }),
     msg("doc", { documentWithCaptionMessage: { message: { documentMessage: { url: cdn, caption: "doc caption", fileName: "report.pdf" } } } }),
     msg("large", { documentMessage: { url: cdn, fileName: "large.pdf", fileLength: 11 * 1024 ** 2 } }),
+    msg("never", { documentMessage: { url: cdn, fileName: "never.pdf" } }),
+    msg("stalled", { documentMessage: { url: cdn, fileName: "stalled.pdf" } }),
+    msg("after", { conversation: "still receiving" }),
   ] });
-  await until(() => f.inboundRows.length === 4);
-  assert.deepEqual(loaded, ["photo", "voice", "doc"]);
+  await until(() => f.inboundRows.length === 7);
+  assert.deepEqual(loaded, ["photo", "voice", "doc", "never", "stalled"]);
+  assert.match(f.inboundRows[4].text, /never.pdf.*无法下载/);
+  assert.match(f.inboundRows[5].text, /stalled.pdf.*无法下载/);
+  assert.equal(f.inboundRows[6].text, "still receiving");
+  assert.ok(stalled.destroyed);
+
+  resolveLate(late);
+  await until(() => late.destroyed);
   assert.equal(f.inboundRows[0].text, "photo caption");
   assert.equal(f.inboundRows[1].attachments?.[0].durationSec, 3);
   assert.equal(f.inboundRows[2].text, "doc caption");
@@ -277,8 +295,9 @@ test("Baileys loads authorized media lazily, sends image/audio/document and wait
   }
   assert.deepEqual((await sending).externalMessageIds, sent.map(item => item.id));
   assert.deepEqual(sent.map(item => item.content.image ?? item.content.audio ?? item.content.document), Object.values(files));
+  assert.ok(sent.every(item => item.mediaUploadTimeoutMs > 0));
   assert.equal(sent[0].content.caption, "reply");
   assert.equal(sent[1].content.ptt, false);
   assert.equal(sent[2].content.fileName, "report.pdf");
-  assert.equal(f.inboundRows.length, 4);
+  assert.equal(f.inboundRows.length, 7);
 });

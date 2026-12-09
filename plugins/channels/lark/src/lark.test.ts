@@ -48,7 +48,8 @@ async function fixture(t: TestContext) {
       const form = await new Response(init.body, { headers: init.headers }).formData();
       const png = url.endsWith("/images"), file = form.get(png ? "image" : "file");
       assert.ok(file && typeof file !== "string");
-      assert.equal(form.get(png ? "image_type" : "file_type"), png ? "message" : "pdf");
+      const type = png ? "message" : file.name.endsWith(".pdf") ? "pdf" : "stream";
+      assert.equal(form.get(png ? "image_type" : "file_type"), type);
       assert.deepEqual(Buffer.from(await file.arrayBuffer()), png ? mediaPayloads.img_key : mediaPayloads.file_key);
       return Response.json({ code: 0, data: png ? { image_key: "uploaded-img" } : { file_key: "uploaded-file" } });
     }
@@ -195,7 +196,10 @@ test("Lark reads post images, audio and files after pairing, issues typed media 
   assert.equal(media[1].durationSec, 2.5);
   const result = await f.call("channel.deliver", { externalChatId: privateChat, replyToExternalId: "om_post", text: "", attachments: [media[0], media[2]] });
   assert.deepEqual(result, { delivered: true, externalMessageIds: ["om_delivered", "om_delivered"] });
-  assert.deepEqual(f.sentKinds, ["image", "file"]);
+  const av = [".mp4", ".opus"].map(extension => ({ ...media[2], filename: "file" + extension }));
+  assert.deepEqual(await f.call("channel.deliver", { externalChatId: privateChat, text: "", attachments: av }),
+    { delivered: true, externalMessageIds: ["om_delivered", "om_delivered"] });
+  assert.deepEqual(f.sentKinds, ["image", "file", "file", "file"]);
   f.rejectMedia();
   const fallback = await f.call<{ warnings: string[] }>("channel.deliver",
     { externalChatId: privateChat, text: "User caption", attachments: [media[2]] });

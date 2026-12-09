@@ -326,7 +326,7 @@ export class TelegramService {
     }
 
     const senderId = String(sender.id);
-    const target = this.bindings.find(chatId)?.target;
+    const target = this.bindings.find(chatId)?.target, { secretaryId } = this.account.metadata;
     if (signal.aborted || !this.isAllowed(senderId) || !target) return;
     if (!this.hasBridge()) {
       await this.notify(token, chatId, BRIDGE_NOT_READY, signal);
@@ -338,7 +338,7 @@ export class TelegramService {
       await this.notify(token, chatId, "此 Telegram 消息类型暂不支持转发，请在原渠道查看。", signal);
       return;
     }
-    if (signal.aborted || !this.isAllowed(senderId) || this.bindings.find(chatId)?.target !== target) return;
+    if (signal.aborted || !this.isAllowed(senderId) || !this.bindings.matchesTarget(chatId, target, secretaryId)) return;
     try {
       await this.callBridge("channelBridge.inbound", {
           accountId: this.account.accountId, externalChatId: chatId,

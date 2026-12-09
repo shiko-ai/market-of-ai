@@ -141,3 +141,39 @@ test("Slack rejects a Socket Mode endpoint outside the allowlist and holds app c
   await f.privateState([appToken, botToken], failure);
   await f.free();
 });
+
+test("Slack preserves arrival order during a slow download without blocking a different chat", async t => {
+  let releaseDownload!: () => void;
+  const pendingDownload = new Promise<void>(resolve => { releaseDownload = resolve; });
+  t.after(releaseDownload);
+  const png = Buffer.from("89504e470d0a1a0a", "hex");
+  const f: Awaited<ReturnType<typeof mockChannel>> = await mockChannel(t, {
+    http: async request => {
+      if (request.url.pathname === "/api/auth.test") return { body: { ok: true, user_id: bot, team_id: "TOWNER" } };
+      if (request.url.pathname === "/api/apps.connections.open") return { body: { ok: true, url: f.gatewayUrl + "?ticket=fixture" } };
+      await pendingDownload;
+      return { body: png };
+    },
+    connect: socket => frame(socket, { type: "hello" }),
+  });
+  await f.activate(createSlackPlugin({ apiBaseUrl: f.apiBaseUrl, gatewayUrl: f.gatewayUrl }), { appToken, botToken });
+  await f.call("channel.auth.action", { action: "test" });
+  await f.bind(dm);
+  const secondChat = "DOTHER";
+  await f.bind(secondChat);
+  const event = (id: number, channel: string, data: object) => frame(f.current(), {
+    type: "events_api", envelope_id: "env-" + id, payload: { type: "event_callback", team_id: "TOWNER",
+      event: { type: "message", channel, ts: "1700000000.00000" + id, user: "UHUMAN", ...data } },
+  });
+  event(1, dm, { files: [{ name: "slow.png", url_private_download: f.apiBaseUrl + "/slow" }] });
+  await until(() => f.requests.some(request => request.url.pathname === "/slow"));
+  event(2, dm, { text: "later text" });
+  event(3, secondChat, { text: "other chat" });
+  await until(() => f.inbound.some(row => row.externalChatId === secondChat));
+  assert.equal(f.inbound.some(row => row.externalChatId === dm), false);
+  releaseDownload();
+  await until(() => f.inbound.filter(row => row.externalChatId === dm).length === 2);
+  const [image, text] = f.inbound.filter(row => row.externalChatId === dm);
+  assert.equal(image.attachments?.[0].dataBase64, png.toString("base64"));
+  assert.equal(text.text, "later text");
+});

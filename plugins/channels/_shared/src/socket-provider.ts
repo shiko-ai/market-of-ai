@@ -138,6 +138,7 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
   private readonly pairing = new ChannelPairing();
   private readonly seen = new Map<string, true>();
   private readonly receiving = new Set<string>();
+  private readonly inboundByChat = new Map<string, Promise<void>>();
   private lifetime = new AbortController();
   private active?: Transport<D>;
   private temporary?: Transport<D>;
@@ -364,11 +365,25 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
   }
 
   private async receive(message: SocketInbound, signal: AbortSignal, loadMedia?: LoadMedia) {
-    const { chatId, messageId, senderId, senderName, privateChat, text } = message;
+    const { chatId, messageId, text } = message;
     if (signal.aborted || (!text.trim() && !message.attachments?.length && !loadMedia)) return;
     const key = chatId + "\0" + messageId;
     if (this.seen.has(key) || this.receiving.has(key)) return;
     this.receiving.add(key);
+    const previous = this.inboundByChat.get(chatId) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(() => this.routeInbound(message, signal, key, loadMedia));
+    this.inboundByChat.set(chatId, current);
+    try {
+      await current;
+    } finally {
+      this.receiving.delete(key);
+      if (this.inboundByChat.get(chatId) === current) this.inboundByChat.delete(chatId);
+    }
+  }
+
+  private async routeInbound(message: SocketInbound, signal: AbortSignal, key: string, loadMedia?: LoadMedia) {
+    if (signal.aborted) return;
+    const { chatId, messageId, senderId, senderName, privateChat, text } = message;
     try {
       const command = /^\/pair(?:\s+(\d{6}))?\s*$/.exec(text.trim());
       if (privateChat && (command || this.account.config.allowedSenders.some(row => row.senderId === senderId && !row.privateChatId))) {
@@ -400,8 +415,6 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
         if (isVortexError(error) && error.code === "ALREADY_EXISTS") remember(this.seen, key, true);
         else this.context.logger.warn("渠道入站消息暂未送达。");
       }
-    } finally {
-      this.receiving.delete(key);
     }
   }
 }

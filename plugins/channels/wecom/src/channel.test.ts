@@ -157,7 +157,7 @@ test("WeCom decrypts both padding widths, preserves voice text, and uploads ackn
   assert.equal(result.externalMessageIds.length, 2);
   assert.deepEqual(frames.filter(row => row.cmd.endsWith("_init")).map(row => [row.body.type, row.body.total_chunks]), [["image", 1], ["file", 2]]);
   const chunks = frames.filter(row => row.cmd.endsWith("_chunk")).slice(1);
-  assert.deepEqual(chunks.map(row => row.body.chunk_index), [1, 2]);
+  assert.deepEqual(chunks.map(row => row.body.chunk_index), [0, 1]);
   assert.ok(Buffer.concat(chunks.map(row => Buffer.from(String(row.body.base64_data), "base64"))).equals(big));
   assert.deepEqual(frames.filter(row => /(?:respond_msg|send_msg)$/.test(row.cmd)).map(row => row.body.msgtype), ["image", "file"]);
   rejectUploads = true;

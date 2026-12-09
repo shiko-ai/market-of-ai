@@ -169,12 +169,22 @@ export function redactSecrets(msg: string, secrets: Iterable<string | undefined>
   return redacted;
 }
 
-function mediaKey(hex?: string, encoded?: string) {
-  if (hex && /^[\da-f]{32}$/i.test(hex)) return Buffer.from(hex, "hex");
-  const bytes = Buffer.from(encoded?.trim() ?? "", "base64");
-  if (bytes.length === 16) return bytes;
-  if (bytes.length === 32 && /^[\da-f]{32}$/i.test(bytes.toString("latin1"))) return Buffer.from(bytes.toString("latin1"), "hex");
-  throw invalidArgument("微信附件密钥无效。");
+function mediaKey(rawHex: unknown, rawEncoded: unknown) {
+  const invalidKey = () => invalidArgument("微信附件密钥无效。");
+  if ((rawHex != null && typeof rawHex !== "string") || (rawEncoded != null && typeof rawEncoded !== "string")) throw invalidKey();
+  const hex = rawHex?.trim(), encoded = rawEncoded?.trim();
+  if (hex && !/^[\da-f]{32}$/i.test(hex)) throw invalidKey();
+
+  let key: Buffer | undefined;
+  if (encoded) {
+    const bytes = Buffer.from(encoded, "base64");
+    const canonical = bytes.toString("base64");
+    if (encoded !== canonical && encoded !== canonical.replace(/=+$/, "")) throw invalidKey();
+    if (bytes.length === 16) key = bytes;
+    else if (bytes.length === 32 && /^[\da-f]{32}$/i.test(bytes.toString("latin1"))) key = Buffer.from(bytes.toString("latin1"), "hex");
+    else throw invalidKey();
+  }
+  return hex ? Buffer.from(hex, "hex") : key;
 }
 
 export class HttpWeChatTransport implements WeChatTransport {
@@ -199,12 +209,15 @@ export class HttpWeChatTransport implements WeChatTransport {
       transcript: kind === "audio" ? string(value.text)?.trim() || undefined : undefined,
       durationSec: typeof value.playtime === "number" && value.playtime >= 0 ? value.playtime / 1000 : undefined,
       load: full || param ? async maxBytes => {
-        const key = mediaKey(string(value.aeskey), string(media?.aes_key));
+        const key = mediaKey(value.aeskey, media?.aes_key);
         const { data } = await downloadChannelMedia(this.requestFetch, full || this.cdn("download", { encrypted_query_param: param! }), {
-          hosts: WECHAT_MEDIA_HOSTS, localOrigin: new URL(this.cdnBaseUrl).origin, signal, maxBytes: maxBytes + 16,
+          hosts: WECHAT_MEDIA_HOSTS, localOrigin: new URL(this.cdnBaseUrl).origin, signal, maxBytes: maxBytes + (key ? 16 : 0),
         });
-        const decipher = createDecipheriv("aes-128-ecb", key, null);
-        const clear = Buffer.concat([decipher.update(data), decipher.final()]);
+        let clear = data;
+        if (key) {
+          const decipher = createDecipheriv("aes-128-ecb", key, null);
+          clear = Buffer.concat([decipher.update(data), decipher.final()]);
+        }
         if (Number.isSafeInteger(bytes) && bytes > 0 && clear.length !== bytes) throw invalidArgument("微信附件内容不完整。");
         return { data: clear };
       } : undefined,
