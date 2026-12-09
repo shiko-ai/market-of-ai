@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { makeCatalog, sha256 } from "./catalog.mjs";
 import { readSnapshot } from "./catalog-source.mjs";
+import { validatePayload } from "./resource-payloads.mjs";
 
 const validator = fileURLToPath(new URL("./validate.mjs", import.meta.url));
 const json = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
@@ -184,4 +185,70 @@ test("template purpose counts trimmed Unicode code points and matches the native
   }
   check("\u0085\uFEFF" + "🧭".repeat(7) + "\u3000", "🧭".repeat(7), /8–240/);
   check("记录接口并  核对回执", "记录接口并 核对回执", /逐字一致/);
+});
+
+test("public group and secretary templates accept optional fallback identities without dependency locks", t => {
+  const f = fixture(t);
+  f.pack("identity-templates/primary", "identity_template", "people", {
+    compat: { target_id: "codex-cli" }, entrypoints: { identity: "identity.json" },
+  }, { "identity.json": { ...native, harness: "codex-cli" } });
+  const candidate = {
+    fallbackIdentities: ["optional-backup"],
+    fallbackIdentityHints: { "optional-backup": { name: "Backup", harness: "codex-cli", model: "openai/gpt-5", reasoningEffort: "high" } },
+  };
+  for (const owner_github of ["official", "example-author"]) {
+    f.pack(`group-templates/${owner_github}`, "group_template", "people", {
+      owner_github, entrypoints: { group: "group.json" }, dependencies: { identity_templates: ["identity-templates/primary"] },
+    }, { "group.json": {
+      ...native, updatedAt: "2026-11-30T00:00:00.000Z", leadMemberId: "lead", rules: "", fallback: { mode: "auto" },
+      members: [{ id: "lead", name: "Lead {identity}", overrideName: "架构{identity}", role: "Lead", identity: "primary", identityHint: { model: "gpt-5" }, ...candidate }],
+    } });
+    f.pack(`secretary-templates/${owner_github}`, "secretary_template", "people", {
+      owner_github, entrypoints: { secretary: "secretary.json" }, dependencies: { identity_templates: ["identity-templates/primary"] },
+    }, { "secretary.json": {
+      ...native, identity: "primary", bio: "", soul: "", memory: "", identityHint: { harness: "codex-cli" },
+      fallback: { maxWaitHours: 720 }, ...candidate,
+    } });
+  }
+  f.pack("group-templates/harness-seat", "group_template", "people", { entrypoints: { group: "group.json" } }, {
+    "group.json": {
+      ...native, updatedAt: "2026-11-30T00:00:00.000Z", leadMemberId: "lead", rules: "", fallback: { maxWaitHours: 0 },
+      members: [{ id: "lead", name: "Lead", role: "Lead", harness: "codex-cli", fallbackIdentities: ["codex-cli"] }],
+    },
+  });
+  f.validate();
+  const groupFile = path.join(f.root, "group-templates", "example-author", "group.json");
+  const doc = JSON.parse(fs.readFileSync(groupFile, "utf8"));
+  for (const overrideName of [" ", "架构\n{identity}", "{identity}" + "名".repeat(71)]) {
+    json(groupFile, { ...doc, members: [{ ...doc.members[0], overrideName }] });
+    f.validate(/group\.members\.overrideName/);
+  }
+});
+
+test("rejects invalid fallback policies, references and non-public identity hints", t => {
+  const entrypoints = { secretary: "secretary.json" };
+  const dependencies = { identity_templates: ["identity-templates/primary"] };
+  const document = { ...native, identity: "primary", bio: "", soul: "", memory: "", fallbackIdentities: ["backup"] };
+  const dir = fixture(t).pack("secretary-templates/policy", "secretary_template", "people", { entrypoints, dependencies });
+  const item = { slug: "policy", absDir: dir, expected: { type: "secretary_template" } };
+  const manifest = { entrypoints, dependencies, summary: native.description, owner_github: "example-author" };
+  const check = (patch, message) => {
+    json(path.join(dir, "secretary.json"), { ...document, ...patch });
+    assert.throws(() => validatePayload(item, manifest), message);
+  };
+  check({ fallback: { unknown: true } }, /fallback.*mode.*maxWaitHours/);
+  check({ fallback: { mode: "silent" } }, /fallback\.mode/);
+  for (const maxWaitHours of [-1, 721, "10", null]) check({ fallback: { maxWaitHours } }, /fallback\.maxWaitHours/);
+  check({ fallbackIdentities: ["backup", "backup"] }, /fallbackIdentities.*重复/);
+  check({ fallbackIdentities: ["primary"] }, /fallbackIdentities.*主身份/);
+  check({ fallbackIdentities: ["identity-templates/backup"] }, /fallbackIdentities.*原生/);
+  check({ fallbackIdentities: Array.from({ length: 9 }, (_, index) => `backup-${index}`) }, /fallbackIdentities.*8/);
+  for (const fallbackIdentities of [undefined, []]) check({ fallbackIdentities, fallbackIdentityHints: {} }, /fallbackIdentityHints.*非空/);
+  check({ fallbackIdentityHints: { other: { model: "gpt-5" } } }, /fallbackIdentityHints.*未声明/);
+  for (const hint of [{}, { gateway: "local-gateway" }, { accountId: "local-account" }, { name: "/private/profile" },
+    { model: "file:///models/chat" }, { model: "home/../private" }, { model: "https://user:secret@host.test" },
+    { reasoningEffort: "Bearer secret-token" }, { reasoningEffort: "high\nextra" }]) {
+    check({ fallbackIdentityHints: { backup: hint } }, /fallbackIdentityHints\.backup/);
+  }
+  check({ identityHint: { model: "/private/model" } }, /identityHint\.model/);
 });
