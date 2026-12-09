@@ -15,16 +15,14 @@ if (process.platform === "darwin") {
   try {
     const arm64Bin = join(staging, "shiko-ax-helper-arm64");
     const x64Bin = join(staging, "shiko-ax-helper-x86_64");
-    let builtUniversal = false;
     try {
-      await run("xcrun", ["--sdk", "macosx", "swiftc", "-target", "arm64-apple-macosx12.0", "-module-cache-path", modCache, "-O", source, "-o", arm64Bin]);
-      await run("xcrun", ["--sdk", "macosx", "swiftc", "-target", "x86_64-apple-macosx12.0", "-module-cache-path", modCache, "-O", source, "-o", x64Bin]);
+      await run("xcrun", ["--sdk", "macosx", "swiftc", "-target", "arm64-apple-macosx13.0", "-module-cache-path", modCache, "-O", source, "-o", arm64Bin]);
+      await run("xcrun", ["--sdk", "macosx", "swiftc", "-target", "x86_64-apple-macosx13.0", "-module-cache-path", modCache, "-O", source, "-o", x64Bin]);
       await run("xcrun", ["lipo", "-create", arm64Bin, x64Bin, "-output", binary]);
-      builtUniversal = true;
-    } catch {
-      // Fallback to host architecture if cross-target SDK compilation is unavailable
-    }
-    if (!builtUniversal) {
+    } catch (error) {
+      if (process.env.SHIKO_REQUIRE_UNIVERSAL === "1") throw error;
+      const detail = error.stderr?.trim() || error.message;
+      console.warn(`[build-ax-helper] Universal build failed, falling back to host architecture: ${detail}`);
       await run("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", modCache, "-O", source, "-o", binary]);
     }
     await chmod(binary, 0o755);
