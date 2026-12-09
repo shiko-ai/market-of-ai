@@ -32,7 +32,9 @@
         "adapter.history.list",
         "adapter.session.fileSize",
         "adapter.models.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -74,7 +76,9 @@
         "openai-responses",
         "anthropic-messages"
       ],
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

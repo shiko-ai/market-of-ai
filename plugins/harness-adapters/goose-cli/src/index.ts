@@ -20,6 +20,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type NativeMcpAsset,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
@@ -36,6 +37,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const GOOSE_CLI_TARGET_ID = "goose-cli" as const;
@@ -45,6 +47,8 @@ const BINARIES = ["goose"];
 const CLI_VERSION_RANGE = ">=1.0.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -287,6 +291,17 @@ export class GooseCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args: ["acp"], cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env } = await this.prepareLaunch(options);
+    const args = ["session"];
+    if (options.nativeSessionId) args.push("--resume", "--session-id", options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "chat", edits: "smart_approve", "full-access": "auto" }[permission];
+    if (mode) env.GOOSE_MODE = mode;
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GOOSE_CONFIG_DIR, "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.GOOSE_CONFIG_DIR, "skills"), options.skills);
@@ -361,7 +376,7 @@ export const gooseCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Block open-source Goose CLI (goose) via ACP stdio with OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGooseCliAdapter(), context);

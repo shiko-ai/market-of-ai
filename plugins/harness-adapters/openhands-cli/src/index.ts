@@ -18,6 +18,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -33,6 +34,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { inspectOpenHandsAuthDir, OpenHandsAuthController } from "./auth.js";
 
@@ -45,6 +47,8 @@ const BINARIES = ["openhands"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -233,6 +237,15 @@ export class OpenHandsCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: [, ...args] } = await this.prepareLaunch(options);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    if (!options.modelEndpoint && options.model?.trim()) args.push("--override-with-envs");
+    if (options.permissionMode === "full-access") args.push("--always-approve");
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
@@ -307,7 +320,7 @@ export const openHandsCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for OpenHands CLI (openhands) via ACP stdio with OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createOpenHandsCliAdapter(), context);

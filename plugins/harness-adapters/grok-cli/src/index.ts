@@ -27,12 +27,14 @@ import {
   type HarnessReadQuotaOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   discoverStandardNativeAssets, gatewayBaseUrl, manualQuotaReader, mountHarnessSkills, reserveGatewayProfile, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
+  composeTuiCleanups, prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { GrokAuthController } from "./auth.js";
 import { parseGrokQuota } from "./quota.js";
@@ -50,6 +52,8 @@ const AUTH_METHODS: string[] = ["xai.api_key", "cached_token"];
 const AUTH_ENV = "XAI_API_KEY";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   quotaMode: "manual-online",
   detect: true,
@@ -153,12 +157,36 @@ function profileEnv(environment?: HarnessSessionOptions["environment"], gateway?
   });
 }
 
-async function useShortGrokSocket(plan: HarnessLaunchPlan) {
+async function useShortGrokSocket(plan: Pick<HarnessLaunchPlan, "env">) {
   if (process.platform === "win32") return async () => {};
   // macOS Unix sockets allow shorter paths than nested Shiko member profiles.
   const dir = await mkdtemp(join(tmpdir(), "shiko-grok-"));
   plan.env.GROK_AGENT_HOST_SOCKET = join(dir, "grok.sock");
   return () => rm(dir, { recursive: true, force: true });
+}
+
+async function prepareSessionResources(options: HarnessSessionOptions, env: Record<string, string>, shortSocket = true) {
+  const endpoint = options.modelEndpoint;
+  const profile = env[PROFILE_ENV];
+  const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+  const cleanups: (() => Promise<void>)[] = [];
+  const cleanup = composeTuiCleanups([async () => {
+    try { await composeTuiCleanups(cleanups)?.(); } finally { release?.(); }
+  }])!;
+  try {
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id?.trim();
+      if (!model) throw failedPrecondition("Select a Grok gateway model.");
+      await configureGateway(profile, endpoint, model);
+      env[MODEL_KEY] = endpoint.apiKey;
+    }
+    if (options.skills?.length) cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
+    if (shortSocket) cleanups.push(await useShortGrokSocket({ env }));
+    return release || cleanups.length ? cleanup : undefined;
+  } catch (error) {
+    await cleanup().catch(() => undefined);
+    throw error;
+  }
 }
 
 export class GrokAdapter implements HarnessAdapter {
@@ -299,26 +327,22 @@ export class GrokAdapter implements HarnessAdapter {
     return { models, source: "cli" };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const env = profileEnv(options.environment, Boolean(options.modelEndpoint));
+    const model = options.modelEndpoint ? MODEL_ALIAS : options.model?.trim();
+    const args = model ? ["--model", model] : [];
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env, !prepareOptions.sandboxTempRoot) };
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const endpoint = options.modelEndpoint, profile = plan.env[PROFILE_ENV];
-    const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
-    const cleanups: Array<() => Promise<void>> = [];
-    const cleanup = async () => {
-      await Promise.allSettled(cleanups.splice(0).map(fn => fn()));
-      release?.();
-    };
-    const connection = await (async () => {
-      if (endpoint) {
-        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-        if (!model) throw failedPrecondition("Select a Grok gateway model.");
-        await configureGateway(profile, endpoint, model);
-        plan.env[MODEL_KEY] = endpoint.apiKey;
-      }
-      cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
-      cleanups.push(await useShortGrokSocket(plan));
-      return connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup });
-    })().catch(async error => { await cleanup(); throw error; });
+    const profile = plan.env[PROFILE_ENV];
+    const cleanup = await prepareSessionResources(options, plan.env);
+    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
+      .catch(async error => { await cleanup?.().catch(() => undefined); throw error; });
     try {
       if (!options.modelEndpoint) await authenticate(connection, plan.env[AUTH_ENV], profile);
       const { [MODEL_KEY]: _gatewayKey, ...mcpEnv } = plan.env;
@@ -376,7 +400,7 @@ export const grokAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for xAI Grok Build via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.quota.readOffline", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.quota.readOffline", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGrokAdapter(), context);

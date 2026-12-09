@@ -23,12 +23,14 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { QoderCnAuthController, queryQoderCnLoginStatus } from "./auth.js";
 
@@ -43,6 +45,8 @@ const CONFIG_DIR_ENV = "QODERCN_CONFIG_DIR";
 const AUTH_ENV = "QODERCN_PERSONAL_ACCESS_TOKEN";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -191,6 +195,17 @@ export class QoderCnAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: [, ...args] } = await this.prepareLaunch(options);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "plan", edits: "accept_edits", "full-access": "bypass_permissions" }[permission];
+    if (mode) args.push("--permission-mode", mode);
+    for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[CONFIG_DIR_ENV], "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[CONFIG_DIR_ENV], "skills"), options.skills);
@@ -247,7 +262,7 @@ export const qoderCnAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Qoder CLI CN via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.gateway.configure"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.gateway.configure"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createQoderCnAdapter(), context);

@@ -18,6 +18,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -32,6 +33,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { AuggieAuthController, inspectAuggieAuthHome } from "./auth.js";
 
@@ -42,6 +44,8 @@ const BINARIES = ["auggie"];
 const CLI_VERSION_RANGE = ">=0.5.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: false,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -208,6 +212,11 @@ export class AuggieCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { env, args: [, ...args] } = await this.prepareLaunch(prepareOptions.options);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".augment", "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.HOME, ".augment", "skills"), options.skills);
@@ -281,7 +290,7 @@ export const auggieCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Augment Code CLI (auggie) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAuggieCliAdapter(), context);

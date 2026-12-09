@@ -18,6 +18,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -32,6 +33,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { GeminiAuthController, inspectGeminiAuthHome } from "./auth.js";
 import { readUsage } from "./usage.js";
@@ -43,6 +45,8 @@ const BINARIES = ["gemini"];
 const CLI_VERSION_RANGE = ">=0.10.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -264,6 +268,16 @@ export class GeminiCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: [, ...args] } = await this.prepareLaunch(options);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "plan", edits: "auto_edit", "full-access": "yolo" }[permission];
+    if (mode) args.push("--approval-mode", mode);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GEMINI_CLI_HOME, ".gemini", "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.GEMINI_CLI_HOME, ".gemini", "skills"), options.skills);
@@ -337,7 +351,7 @@ export const geminiCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Google open-source Gemini CLI (@google/gemini-cli) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGeminiCliAdapter(), context);

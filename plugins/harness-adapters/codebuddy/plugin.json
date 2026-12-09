@@ -32,7 +32,9 @@
         "adapter.models.list",
         "adapter.nativeAssets.discover",
         "adapter.usage.read",
-        "adapter.gateway.configure"
+        "adapter.gateway.configure",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -87,7 +89,9 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -1,3 +1,4 @@
+import { prepareTuiLaunch } from "./tui.js";
 import { discoverOpenCodeNativeAssets } from "./native.js";
 import { OpenCodeV2 } from "./v2/index.js";
 import { logoutOpenCodeV2, openCodeV2LoginStatus, shareOpenCodeV2Login, startOpenCodeV2Auth } from "./v2/auth.js";
@@ -56,6 +57,8 @@ import { readUsage } from "./usage.js";
 export { OPENCODE_TARGET_ID };
 
 const OPENCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   nativeCommands: [{ name: "compact", description: "压缩当前 OpenCode 会话", dispatch: "rpc", source: "builtin" }],
   detect: true,
@@ -125,6 +128,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   readonly displayName = "OpenCode CLI";
   readonly kind = "cli" as const;
   readonly capabilities = { ...OPENCODE_CAPABILITIES, workspaceSandboxLaunch: true };
+  readonly prepareTuiLaunch = prepareTuiLaunch;
   readonly loginSharing = "link" as const;
   discoverNativeAssets = discoverOpenCodeNativeAssets;
 
@@ -428,7 +432,7 @@ export const openCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.session.command"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.command"],
       },
     ],
   },

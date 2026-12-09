@@ -65,7 +65,8 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": true,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": false
     },
     "cliVersionRange": ">=0.218.0",
     "loginSharing": "link"

@@ -21,6 +21,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -35,6 +36,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CursorCliAuthController, inspectCursorAuthHome } from "./auth.js";
 
@@ -45,6 +47,8 @@ const BINARIES = ["cursor-agent", "agent"];
 const CLI_VERSION_RANGE = ">=2025.0.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -250,6 +254,17 @@ export class CursorCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const env = cursorEnv(options.environment);
+    const args: string[] = [];
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    if (options.model?.trim()) args.push("--model", options.model.trim());
+    if (options.permissionMode === "read-only") args.push("--mode", "plan");
+    if (options.permissionMode === "full-access") args.push("--yolo");
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".cursor", "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.HOME, ".cursor", "skills"), options.skills);
@@ -323,7 +338,7 @@ export const cursorCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Cursor Agent CLI (cursor-agent / agent) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createCursorCliAdapter(), context);

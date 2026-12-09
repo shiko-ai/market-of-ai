@@ -1,7 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
@@ -19,12 +19,14 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { ensureDir, findPathExecutables, isExecutableFile, runProcess, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import {
-  adapterMethods, configureModelsJsonGateway, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission,
+  adapterMethods, composeTuiCleanups, configureModelsJsonGateway, reserveGatewayProfile, connectAcpStdio, discoverStandardNativeAssets, isConfiguredAcpMcpPermission,
   listAcpNativeSessions, mountHarnessSkills, openAcpSession, openCodebuddyHeadlessSession, readAcpHistory, serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { CodebuddyCnAuthController } from "./auth.js";
 import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
@@ -38,6 +40,8 @@ const CLI_VERSION_RANGE = ">=2.188.0";
 // Official CN account sessions use ACP stdio with CODEBUDDY_INTERNET_ENVIRONMENT=internal;
 // Shiko gateway (`modelEndpoint`) sessions use headless `stream-json` with env-referenced `models.json`.
 const CODEBUDDY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -219,7 +223,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
     };
   }
 
-  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+  async prepareLaunch(options: HarnessSessionOptions, interactive = false): Promise<HarnessLaunchPlan> {
     const environment = options.environment;
     for (const dir of new Set([
       environment?.homeDir,
@@ -234,7 +238,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
 
     const env = codebuddyEnv(environment);
     const targetModel = resolveTargetModel(options);
-    const args = ["--acp"];
+    const args = interactive ? [] : ["--acp"];
     if (targetModel?.model) {
       args.push("--model", targetModel.model);
     }
@@ -253,7 +257,57 @@ export class CodebuddyAdapter implements HarnessAdapter {
 
     const command = resolve(options.entryPath);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    if (interactive) return { command, args, cwd: resolve(options.cwd), env: childEnv };
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
+  }
+
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args } = await this.prepareLaunch(options, true);
+    const endpoint = options.modelEndpoint;
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "plan", edits: "acceptEdits", "full-access": "bypassPermissions" }[permission];
+    if (mode) args.push("--permission-mode", mode);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const baseDir = env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir();
+    if (!endpoint) {
+      return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(baseDir, "skills") });
+    }
+
+    const modelId = resolveTargetModel(options)?.model;
+    if (!modelId) throw failedPrecondition("A CodeBuddy gateway model is required.");
+    const profile = basename(baseDir) === "shiko-profile" ? resolve(baseDir) : resolve(baseDir, "shiko-profile");
+    const file = join(profile, "models.json");
+    const release = await reserveGatewayProfile(profile);
+    let original: string | undefined, written = false;
+    const cleanup = composeTuiCleanups([async () => {
+      try {
+        if (written) {
+          if (original === undefined) await rm(file, { force: true });
+          else await writeJsonAtomic(file, JSON.parse(original.replace(/^\uFEFF/, "")), { mode: 0o600 });
+        }
+      } finally { release(); }
+    }])!;
+    try {
+      original = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      });
+      const configured = await configureModelsJsonGateway(profile, {
+        modelId, baseUrl: endpoint.baseUrl, protocol: endpoint.protocol, apiKey: "${SHIKO_CODEBUDDY_GATEWAY_KEY}",
+      });
+      if (!configured.ok) throw failedPrecondition("Could not configure the CodeBuddy gateway model.");
+      written = true;
+      env.CODEBUDDY_CONFIG_DIR = profile;
+      env.SHIKO_CODEBUDDY_GATEWAY_KEY = endpoint.apiKey;
+      const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(profile, "skills") });
+      return { ...prepared, cleanup: composeTuiCleanups([async () => {
+        try { await prepared.cleanup?.(); } finally { await cleanup(); }
+      }]) };
+    } catch (error) {
+      await cleanup().catch(() => undefined);
+      throw error;
+    }
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
@@ -352,7 +406,7 @@ export const codebuddyAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read", "adapter.gateway.configure"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.gateway.configure"],
       },
     ],
   },

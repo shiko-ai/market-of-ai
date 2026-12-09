@@ -65,7 +65,7 @@
       "openDesktopPlatforms": [
         "darwin"
       ],
-      "openDesktopDirectory": false,
+      "openDesktopDirectory": true,
       "recoveryActions": [
         "reopen-desktop"
       ],

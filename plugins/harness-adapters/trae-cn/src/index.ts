@@ -22,12 +22,14 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, isConfiguredAcpMcpPermission, linkLoginFile, listAcpNativeSessions,
   mergeNativeSessionLists, openAcpSession, readAcpHistory, serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { TraeAuthController } from "./auth.js";
 import { findTraeRolloutFile, isDirectory, locateTraeArchive, traeArchiveHomes, validTraeRollout, withTraeArchiveCopy } from "./archive.js";
@@ -45,6 +47,8 @@ const TRAE_WIRE_APIS: Record<GatewayProtocol, string> = {
 };
 
 const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -206,7 +210,7 @@ export class TraeAdapter implements HarnessAdapter {
     return { models: [...models.values()], source: "cli" };
   }
 
-  private async prepareLaunchInternal(options: HarnessSessionOptions): Promise<{ plan: HarnessLaunchPlan; knownRollout?: string }> {
+  private async prepareLaunchInternal(options: HarnessSessionOptions, interactive = false): Promise<{ plan: HarnessLaunchPlan; knownRollout?: string }> {
     const environment = options.environment;
     for (const dir of new Set([
       environment?.homeDir,
@@ -239,7 +243,7 @@ export class TraeAdapter implements HarnessAdapter {
     }
     const targetModel = resolveTargetModel(options);
     const endpoint = options.modelEndpoint;
-    const args = ["acp", "serve"];
+    const args = interactive ? [] : ["acp", "serve"];
 
     if (endpoint) {
       const protocol: GatewayProtocol = endpoint.protocol ?? "openai-chat";
@@ -261,7 +265,7 @@ export class TraeAdapter implements HarnessAdapter {
     const command = resolve(options.entryPath);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
     return {
-      plan: { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv },
+      plan: { command: interactive ? command : launcher ?? command, args: !interactive && launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv },
       knownRollout,
     };
   }
@@ -298,6 +302,17 @@ export class TraeAdapter implements HarnessAdapter {
       cwd: resolve(options.cwd ?? homedir()),
       env,
     };
+  }
+
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { plan: { env, args } } = await this.prepareLaunchInternal(options, true);
+    if (options.nativeSessionId) args.push("--resume=" + options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const sandbox = { inherit: undefined, "read-only": "read-only", edits: "workspace-write", "full-access": "danger-full-access" }[permission];
+    if (sandbox) args.push("--sandbox", sandbox);
+    for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.TRAE_HOME ?? nativeTraeHome(), "skills") });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
@@ -382,7 +397,7 @@ export const traeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

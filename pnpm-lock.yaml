@@ -543,6 +543,9 @@ importers:
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-scroll-spec':
+        specifier: link:../../../../vortex-of-ai/packages/ai-scroll-spec
+        version: link:../../../../vortex-of-ai/packages/ai-scroll-spec
       '@vortex-of-ai/ai-tide-core':
         specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
         version: link:../../../../vortex-of-ai/packages/ai-tide-core

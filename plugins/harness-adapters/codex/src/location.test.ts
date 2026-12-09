@@ -273,6 +273,7 @@ read((msg) => {
 
 test("Codex selects an executable bundled CLI and opens a custom app", async t => {
   const root = await temporary(t), app = join(root, "Custom Volume", "Codex.app"), marker = join(root, "gui-ran");
+  const launches = join(root, "desktop-launches.jsonl");
   const codex = new CodexAdapter(), [nested, bundled] = codex.capabilities.appBundleEntries!.map(entry => join(app, entry));
   const gui = join(app, "Contents", "MacOS", "codex");
   for (const path of [nested, gui]) await mkdir(dirname(path), { recursive: true });
@@ -280,11 +281,16 @@ test("Codex selects an executable bundled CLI and opens a custom app", async t =
   const guiOnly = await codex.probe(app);
   assert.deepEqual([guiOnly.available, guiOnly.reason], [false, "ENTRY_NOT_EXECUTABLE"]);
   await writeFile(nested, "", { mode: 0o644 });
-  await writeFile(bundled, `#!${process.execPath}\nconsole.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
+  await writeFile(bundled, `#!${process.execPath}
+if (process.argv[2] === "app") require("node:fs").appendFileSync(${JSON.stringify(launches)}, JSON.stringify(process.argv.slice(2)) + "\\n");
+else console.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
   const probe = await codex.probe(app), launch = await codex.prepareLaunch({ entryPath: app, cwd: root, action: "new" });
   assert.deepEqual([probe.available, probe.version, probe.entryPath, launch.command], [true, "0.175.0", bundled, bundled]);
   await assert.rejects(lstat(marker), { code: "ENOENT" });
   if (!codex.capabilities.openDesktop) return;
   await writeFile(join(app, "Contents", "Info.plist"), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.openai.codex</string></dict></plist>');
-  assert.deepEqual(await codex.openDesktop({ cwd: root, installation: { ...probe, entryPath: app }, environment: { configDir: root, env: { HOME: root } } }), { opened: true });
+  const options = { cwd: root, installation: { ...probe, entryPath: app }, environment: { configDir: root, env: { HOME: root } } };
+  assert.deepEqual(await codex.openDesktop(options), { opened: true });
+  assert.deepEqual(await codex.openDesktop({ ...options, openDirectory: false }), { opened: true });
+  assert.deepEqual((await readFile(launches, "utf8")).trim().split("\n").map(line => JSON.parse(line)), [["app", root], ["app"]]);
 });

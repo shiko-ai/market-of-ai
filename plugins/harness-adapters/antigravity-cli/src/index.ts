@@ -23,12 +23,14 @@ import {
   type QuotaWindow,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   discoverStandardNativeAssets, mountHarnessSkills, adapterMethods, commonCliExtraDirs, connectAcpStdio, isConfiguredAcpMcpPermission, listAcpNativeSessions, manualQuotaReader,
   openAcpSession, readAcpHistory, serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { AntigravityAuthController, hasIsolatedAntigravityCredentials } from "./auth.js";
 
@@ -44,6 +46,8 @@ const MODEL_ARGS = ["--output-format", "json", "models"];
 const DOCUMENTED_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   quotaMode: "manual-online",
   reasoningEfforts: DOCUMENTED_REASONING_EFFORTS,
@@ -248,6 +252,20 @@ export class AntigravityCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const env = agyEnv(options.environment);
+    const args: string[] = [];
+    if (options.nativeSessionId) args.push("--conversation", options.nativeSessionId);
+    const selection = options.model ? splitAntigravityModelEffort(options.model) : undefined;
+    const effort = options.reasoningEffort && options.reasoningEffort !== "default" ? options.reasoningEffort : selection?.effort;
+    if (selection) args.push("--model", selection.model);
+    if (effort) args.push("--effort", effort);
+    if (options.permissionMode === "read-only") args.push("--mode", "plan");
+    if (options.permissionMode === "edits") args.push("--mode", "accept-edits");
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".agents", "skills") });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.HOME, ".agents", "skills"), options.skills);
@@ -309,7 +327,7 @@ export const antigravityCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Google Antigravity CLI (agy) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.quota.readOffline"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.quota.readOffline"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAntigravityCliAdapter(), context);

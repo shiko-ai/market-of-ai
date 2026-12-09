@@ -12,6 +12,7 @@ export const profile: DesktopAppProfile = {
   targetId: "zed-desktop",
   displayName: "Zed",
   releaseTier: "beta",
+  openDesktopDirectory: true,
   appPaths: [
     "/Applications/Zed.app",
     "~/Applications/Zed.app",

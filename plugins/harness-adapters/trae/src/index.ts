@@ -44,6 +44,7 @@ const TRAE_WIRE_APIS: Record<GatewayProtocol, string> = {
 };
 
 const TRAE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: false,
   detect: false,
   launch: false,
   resume: true,

@@ -38,7 +38,9 @@
         "adapter.models.list",
         "adapter.session.quota.read",
         "adapter.quota.readOffline",
-        "adapter.session.fileSize"
+        "adapter.session.fileSize",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -113,7 +115,10 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true,
+      "openDesktopDirectory": true
     },
     "subscriptionProfile": {
       "issuer": "https://auth.openai.com",

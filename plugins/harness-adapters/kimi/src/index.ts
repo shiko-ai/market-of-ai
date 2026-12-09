@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -22,17 +22,18 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, buildAcpMcpServers, captureAcpCommands, discoverStandardNativeAssets, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, buildAcpMcpServers, captureAcpCommands, createTuiTempDir, discoverStandardNativeAssets, resolveMcpPairs, extractAcpUsageUpdate, isConfiguredAcpMcpPermission, serveHarnessAdapter, type AcpUsageUpdate, prepareStandardCliTuiLaunch } from "@vortex-of-ai/ai-tide-core/adapter";
 import { KimiAuthController } from "./auth.js";
 import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
-import { prepareKimiGatewayHome } from "./gateway.js";
+import { kimiGatewayConfig, prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import { readDaimonConfig } from "./daimon-config.js";
 import { readKimiUsage } from "./usage.js";
@@ -54,6 +55,8 @@ export { KIMI_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const KIMI_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -212,6 +215,52 @@ export class KimiAdapter implements HarnessAdapter {
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options, sandboxTempRoot } = prepareOptions;
+    if (isKimiDaimonEntry(options.entryPath) || options.entryPath.toLowerCase().endsWith(".app"))
+      throw notSupported("Kimi Desktop cannot open a terminal session. Select the standalone kimi CLI.");
+    const env = kimiEnv(options.entryPath, options.environment);
+    const args: string[] = [];
+    if (options.nativeSessionId) args.push("-S", options.nativeSessionId);
+    if (options.permissionMode === "read-only") args.push("--plan");
+    if (options.permissionMode === "full-access") args.push("--yolo");
+    for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
+    const endpoint = options.modelEndpoint;
+    let model = options.model;
+    if (!endpoint && !options.skills?.length && !options.mcpServers?.length) {
+      if (model) args.push("-m", model);
+      return prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+    }
+
+    const tempDir = options.environment?.tempDir;
+    const root = sandboxTempRoot ?? (tempDir ? await ensureDir(tempDir) : undefined);
+    const { dir, cleanup } = await createTuiTempDir(root);
+    try {
+      if (endpoint) {
+        const gateway = kimiGatewayConfig(endpoint, model);
+        const config = join(dir, "config.toml");
+        await writeFile(config, gateway.config, { mode: 0o600 });
+        model = gateway.model;
+        args.push("--config-file", config);
+      }
+      if (model) args.push("-m", model);
+      if (options.mcpServers?.length) {
+        const mcpServers = Object.fromEntries(options.mcpServers.map(server => [server.name, server.transport === "stdio"
+          ? { command: server.command, args: server.args ?? [], env: resolveMcpPairs(server.env) }
+          : { type: server.transport, url: server.url, headers: resolveMcpPairs(server.headers) }]));
+        const file = join(dir, "mcp.json");
+        await writeFile(file, JSON.stringify({ mcpServers }), { mode: 0o600 });
+        args.push("--mcp-config-file", file);
+      }
+      const skillMountDir = options.skills?.length ? join(dir, "skills") : undefined;
+      if (skillMountDir) args.push("--skills-dir", skillMountDir);
+      return await prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir, cleanups: [cleanup] });
+    } catch (error) {
+      await cleanup().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     if (isKimiDaimonEntry(resolveKimiEntryPath(options.entryPath))) {
@@ -358,7 +407,7 @@ export const kimiAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },
