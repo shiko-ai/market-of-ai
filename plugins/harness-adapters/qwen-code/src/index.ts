@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile, geminiMcpServers } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { readUsage } from "./usage.js";
 import { homedir } from "node:os";
@@ -16,12 +17,14 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   discoverStandardNativeAssets, gatewayBaseUrl, mountHarnessSkills, adapterMethods, connectAcpStdio, mergeNativeSessionLists, listAcpNativeSessions, openAcpSession, readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { QwenAuthController } from "./auth.js";
 import { listQwenModels, qwenLocation, qwenLoginStatus, readJsonObjectStatus, shareQwenLogin } from "./location.js";
@@ -34,6 +37,8 @@ export { QWEN_CODE_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.29.0";
 
 const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -270,7 +275,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
     };
   }
 
-  async prepareLaunch(options: HarnessSessionOptions): Promise<HarnessLaunchPlan> {
+  async prepareLaunch(options: HarnessSessionOptions, interactive = false): Promise<HarnessLaunchPlan> {
     const environment = options.environment;
     for (const dir of new Set([
       environment?.homeDir,
@@ -291,7 +296,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
     }
     const targetModel = resolveTargetModel(options);
     const endpoint = options.modelEndpoint;
-    const args = ["--acp"];
+    const args = interactive ? [] : ["--acp"];
 
     if (endpoint) {
       if (endpoint.protocol === "anthropic-messages") {
@@ -321,6 +326,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
 
     const command = resolve(options.entryPath);
     const { SHIKO_SANDBOX_EXEC: launcher, SHIKO_SANDBOX_WRITE_BOUNDARY: _writeBoundary, SHIKO_SANDBOX_TMP_ROOT: _tempRoot, ...childEnv } = env;
+    if (interactive) return { command, args, cwd: resolve(options.cwd), env: childEnv };
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd: resolve(options.cwd), env: childEnv };
   }
 
@@ -346,6 +352,19 @@ export class QwenCodeAdapter implements HarnessAdapter {
       cwd: resolve(options.cwd ?? homedir()),
       env,
     };
+  }
+
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args } = await this.prepareLaunch(options, true);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "plan", edits: "auto-edit", "full-access": "yolo" }[permission];
+    if (mode) args.push("--approval-mode", mode);
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.QWEN_HOME ?? join(env.HOME, ".qwen"), "settings.json"),
+      "mcpServers", options.environment?.env?.QWEN_HOME, geminiMcpServers);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.QWEN_HOME ?? join(env.HOME, ".qwen"), "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
@@ -439,7 +458,7 @@ export const qwenCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.session.fileSize", "adapter.usage.read"],
       },
     ],
   },

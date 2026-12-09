@@ -267,15 +267,17 @@ export function quitDesktopApp(appNameOrPath: string): Promise<boolean> {
 
 export async function openDesktopApp(
   appPath: string,
-  options: { args?: string[]; env?: Record<string, string>; newInstance?: boolean } = {},
+  options: { args?: string[]; env?: Record<string, string>; newInstance?: boolean; directory?: string } = {},
+  run = runProcess,
 ): Promise<void> {
   const openArgs = [
     ...(options.newInstance ? ["-n"] : []),
     "-a",
     appPath,
+    ...(options.directory ? [options.directory] : []),
     ...(options.args?.length ? ["--args", ...options.args] : []),
   ];
-  const result = await runProcess("/usr/bin/open", openArgs, {
+  const result = await run("/usr/bin/open", openArgs, {
     timeoutMs: 15_000,
     ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
   });

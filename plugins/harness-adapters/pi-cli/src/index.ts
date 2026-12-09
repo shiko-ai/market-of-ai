@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
   failedPrecondition,
   unavailable,
   type GatewayProtocol,
@@ -20,6 +21,7 @@ import {
   type HarnessLoginStatus,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
@@ -38,6 +40,7 @@ import {
   mountHarnessSkills,
   reserveGatewayProfile,
   serveHarnessAdapter,
+  composeTuiCleanups, prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { inspectPiAuthDir, PiAuthController } from "./auth.js";
 import { PiRpcSession } from "./rpc-session.js";
@@ -56,6 +59,8 @@ const BINARIES = ["pi"];
 const CLI_VERSION_RANGE = ">=0.40.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -181,6 +186,30 @@ async function writePiGatewayModels(
     { mode: 0o600 },
   );
   return file;
+}
+
+async function prepareSessionResources(options: HarnessSessionOptions, env: Record<string, string>) {
+  const endpoint = options.modelEndpoint;
+  const profile = env[PROFILE_ENV];
+  const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+  const cleanups: (() => Promise<void>)[] = [];
+  const cleanup = composeTuiCleanups([async () => {
+    try { await composeTuiCleanups(cleanups)?.(); } finally { release?.(); }
+  }])!;
+  try {
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id?.trim();
+      if (!model) throw failedPrecondition("Select a Pi gateway model.");
+      const models = await writePiGatewayModels(profile, endpoint, model);
+      cleanups.push(() => rm(models, { force: true }));
+      env[GATEWAY_KEY_ENV] = endpoint.apiKey;
+    }
+    if (options.skills?.length) cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
+    return release || cleanups.length ? cleanup : undefined;
+  } catch (error) {
+    await cleanup().catch(() => undefined);
+    throw error;
+  }
 }
 
 export class PiCliAdapter implements HarnessAdapter {
@@ -345,31 +374,19 @@ export class PiCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    if (options.mcpServers?.length) throw notSupported("This CLI cannot load the supplied MCP configuration in an isolated terminal session.",
+      { code: "TUI_MCP_UNSUPPORTED" });
+    const { env, args: [, , ...args] } = await this.prepareLaunch(options);
+    const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env) };
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
-    const endpoint = options.modelEndpoint;
-    const agentDir = plan.env[PROFILE_ENV];
-    const release = endpoint ? await reserveGatewayProfile(agentDir) : undefined;
-    let modelsFile: string | undefined;
-    const cleanups: Array<() => Promise<void>> = [];
-    const cleanup = async () => {
-      await Promise.allSettled(cleanups.splice(0).map((fn) => fn()));
-      try {
-        if (modelsFile && basename(agentDir) === SHIKO_PROFILE) {
-          await rm(modelsFile, { force: true }).catch(() => undefined);
-        }
-      } finally {
-        release?.();
-      }
-    };
+    const cleanup = await prepareSessionResources(options, plan.env) ?? (async () => {});
     try {
-      if (endpoint) {
-        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-        if (!model) throw failedPrecondition("Select a Pi gateway model.");
-        modelsFile = await writePiGatewayModels(agentDir, endpoint, model);
-        plan.env[GATEWAY_KEY_ENV] = endpoint.apiKey;
-      }
-      cleanups.push(await mountHarnessSkills(join(agentDir, "skills"), options.skills));
       const session = new PiRpcSession(this.targetId, plan, cleanup);
       await session.initialize(options.timeoutMs ?? 15_000);
       return session;
@@ -393,7 +410,7 @@ export const piCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Pi Coding Agent (@mariozechner/pi-coding-agent) via --mode rpc with native steer and 3-protocol gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createPiCliAdapter(), context);

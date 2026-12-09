@@ -83,7 +83,8 @@
       "workspaceSandboxLaunch": true,
       "permissionModes": [
         "full-access"
-      ]
+      ],
+      "openTui": false
     }
   }
 }

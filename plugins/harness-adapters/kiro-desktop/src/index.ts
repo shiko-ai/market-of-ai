@@ -12,6 +12,7 @@ export const profile: DesktopAppProfile = {
   targetId: "kiro-desktop",
   displayName: "Kiro",
   releaseTier: "beta",
+  openDesktopDirectory: true,
   appPaths: ["/Applications/Kiro.app", "~/Applications/Kiro.app"],
   bundleIds: ["dev.kiro.desktop"],
   processNames: ["Kiro"],

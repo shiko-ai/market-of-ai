@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { lstat, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -21,6 +22,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import {
@@ -44,6 +46,7 @@ import {
   readAcpHistory,
   reserveGatewayProfile,
   serveHarnessAdapter,
+  composeTuiCleanups, prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { DroidAuthController, inspectDroidAuthHome } from "./auth.js";
 
@@ -57,6 +60,8 @@ const GATEWAY_KEY_ENV = "SHIKO_DROID_GATEWAY_KEY";
 const SHIKO_MARKER = "shiko-managed-droid-gateway";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -150,6 +155,30 @@ async function writeDroidGatewaySettings(
     { mode: 0o600 },
   );
   return settingsFile;
+}
+
+async function prepareSessionResources(options: HarnessSessionOptions, env: Record<string, string>) {
+  const endpoint = options.modelEndpoint;
+  const profile = env.HOME;
+  const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+  const cleanups: (() => Promise<void>)[] = [];
+  const cleanup = composeTuiCleanups([async () => {
+    try { await composeTuiCleanups(cleanups)?.(); } finally { release?.(); }
+  }])!;
+  try {
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id?.trim();
+      if (!model) throw failedPrecondition("Select a Factory Droid gateway model.");
+      const settings = await writeDroidGatewaySettings(profile, endpoint, model);
+      cleanups.push(() => rm(settings, { force: true }));
+      env[GATEWAY_KEY_ENV] = endpoint.apiKey;
+    }
+    if (options.skills?.length) cleanups.push(await mountHarnessSkills(join(profile, ".factory", "skills"), options.skills));
+    return release || cleanups.length ? cleanup : undefined;
+  } catch (error) {
+    await cleanup().catch(() => undefined);
+    throw error;
+  }
 }
 
 export class DroidCliAdapter implements HarnessAdapter {
@@ -270,40 +299,28 @@ export class DroidCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: launchArgs } = await this.prepareLaunch(options);
+    const args = launchArgs.slice(3);
+    if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const mcp = await prepareTuiMcpProfile(prepareOptions, join(env.HOME, ".factory", "mcp.json"));
+    try {
+      const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+      const cleanup = await prepareSessionResources(options, prepared.env);
+      return { ...prepared, cleanup: composeTuiCleanups([...(mcp ? [mcp] : []), ...(cleanup ? [cleanup] : [])]) };
+    } catch (error) {
+      await mcp?.().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const endpoint = options.modelEndpoint;
-    const profileHome = plan.env.HOME;
-    const release = endpoint ? await reserveGatewayProfile(profileHome) : undefined;
-    let settingsFile: string | undefined;
-    const cleanups: Array<() => Promise<void>> = [];
-    const cleanup = async () => {
-      await Promise.allSettled(cleanups.splice(0).map((fn) => fn()));
-      try {
-        if (settingsFile && basename(profileHome) === SHIKO_PROFILE) {
-          await rm(settingsFile, { force: true }).catch(() => undefined);
-        }
-      } finally {
-        release?.();
-      }
-    };
-    const connection = await (async () => {
-      if (endpoint) {
-        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-        if (!model) throw failedPrecondition("Select a Factory Droid gateway model.");
-        settingsFile = await writeDroidGatewaySettings(profileHome, endpoint, model);
-        plan.env[GATEWAY_KEY_ENV] = endpoint.apiKey;
-      }
-      cleanups.push(await mountHarnessSkills(join(profileHome, ".factory", "skills"), options.skills));
-      return connectAcpStdio(plan, {
-        label: this.displayName,
-        timeoutMs: options.timeoutMs ?? 20_000,
-        onStop: cleanup,
-      });
-    })().catch(async (error) => {
-      await cleanup();
-      throw error;
-    });
+    const cleanup = await prepareSessionResources(options, plan.env);
+    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
+      .catch(async error => { await cleanup?.().catch(() => undefined); throw error; });
     try {
       const { [GATEWAY_KEY_ENV]: _gatewayKey, ...mcpEnv } = plan.env;
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
@@ -367,7 +384,7 @@ export const droidCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Factory Droid CLI (droid) via ACP stdio with BYOK customModels gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createDroidCliAdapter(), context);

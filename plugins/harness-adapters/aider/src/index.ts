@@ -25,6 +25,7 @@ import {
   type HarnessSendOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type HarnessSessionStatus,
   type HarnessTurnEvent,
   type HarnessTurnResult,
@@ -38,6 +39,7 @@ import {
   gatewayBaseUrl,
   pageHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const AIDER_TARGET_ID = "aider-cli" as const;
@@ -47,6 +49,8 @@ const BINARIES = ["aider"];
 const CLI_VERSION_RANGE = ">=0.70.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -428,6 +432,19 @@ export class AiderAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: launchArgs } = await this.prepareLaunch(options);
+    const args = launchArgs.filter(arg => arg !== "--yes-always" && arg !== "--no-pretty");
+    const sessionsDir = join(env.HOME, ".aider", "shiko-sessions");
+    const nativeSessionId = options.nativeSessionId?.trim().replace(/[^A-Za-z0-9._-]/g, "_") ?? `aider-${randomUUID()}`;
+    args.push("--chat-history-file", join(sessionsDir, nativeSessionId + ".md"));
+    if (options.nativeSessionId) args.push("--restore-chat-history");
+    if (options.permissionMode === "read-only") args.push("--chat-mode", "ask");
+    if (options.permissionMode === "full-access") args.push("--yes-always");
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, nativeSessionId, ensureDirs: [sessionsDir] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const sessionsDir = join(plan.env.HOME, ".aider", "shiko-sessions");
@@ -454,7 +471,7 @@ export const aiderAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Aider open-source CLI (aider) with OpenAI/Anthropic gateway and chat-history session support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAiderAdapter(), context);

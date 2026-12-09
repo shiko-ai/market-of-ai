@@ -12,6 +12,7 @@ export const profile: DesktopAppProfile = {
   targetId: "windsurf-desktop",
   displayName: "Windsurf",
   releaseTier: "beta",
+  openDesktopDirectory: true,
   appPaths: ["/Applications/Windsurf.app", "~/Applications/Windsurf.app"],
   bundleIds: ["com.exafunction.windsurf"],
   processNames: ["Windsurf"],

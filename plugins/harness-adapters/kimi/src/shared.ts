@@ -74,11 +74,23 @@ export function nativeKimiDir(entryPath?: string, home = homedir()): string {
   return join(home, ".kimi");
 }
 
+export function kimiIdentityProfile(environment?: HarnessEnvironmentSpec): string | undefined {
+  const profile = environment?.dataDir ?? environment?.configDir ??
+    environment?.env?.KIMI_CODE_HOME ?? environment?.env?.KIMI_SHARE_DIR;
+  if (profile) return resolve(profile);
+  const home = environment?.homeDir ?? environment?.env?.HOME;
+  if (home && resolve(home) !== homedir()) return resolve(home, ".kimi-code");
+}
+
+export function kimiGatewayProfile(profile: string): string {
+  return join(profile, "shiko-gateway");
+}
+
 export function kimiEnv(entryPath: string, environment?: HarnessEnvironmentSpec): Record<string, string> {
   const target = resolveKimiEntryPath(entryPath);
   const daimon = isKimiDaimonEntry(target);
   const nodeBin = daimon ? resolveDaimonNodeBin(target) : undefined;
-  const shareDir = environment?.dataDir ?? environment?.configDir;
+  const shareDir = daimon ? environment?.dataDir ?? environment?.configDir : kimiIdentityProfile(environment);
   const daimonDir = daimon ? shareDir ?? environment?.env?.KIMI_SHARE_DIR ?? nativeKimiDir(target) : undefined;
   return buildIsolatedEnv(process.env, {
     ...environment?.env,

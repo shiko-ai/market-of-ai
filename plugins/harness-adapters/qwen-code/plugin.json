@@ -32,7 +32,9 @@
         "adapter.history.list",
         "adapter.session.fileSize",
         "adapter.models.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -86,7 +88,9 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

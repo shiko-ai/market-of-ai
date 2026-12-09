@@ -131,7 +131,7 @@ test("ZCode maps host MCP servers to the app-server protocol shape", () => {
   ]);
 });
 
-test("ZCode gateway config removes native credentials before launch and after close", async (t) => {
+test("ZCode gateway config isolates its lease and restores the original provider and model", async (t) => {
   const root = await temporary(t), cli = join(root, "cli"), file = join(cli, "config.json");
   await mkdir(cli, { recursive: true });
   const previous = { plugins: { demo: true }, model: { main: "native/model" },
@@ -150,9 +150,11 @@ test("ZCode gateway config removes native credentials before launch and after cl
   });
   assert.equal(generated.provider.native, undefined);
   assert.deepEqual(generated.plugins, { demo: true });
+  await writeFile(file, JSON.stringify({ ...generated, plugins: { demo: false } }));
   await assert.rejects(prepareZcodeGatewayConfig(root, { ...endpoint, apiKey: "other-lease" }, "model-a"), { code: "BUSY" });
   await gateway.restore();
-  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { plugins: { demo: true } });
+  await gateway.restore();
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { ...previous, plugins: { demo: false } });
 });
 
 test("ZCode seeds the headless CLI config from the desktop provider registry", async (t) => {
