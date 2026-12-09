@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.droid-cli",
   "name": "Factory Droid CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Factory Droid CLI (droid) via ACP stdio with BYOK customModels gateway support.",
   "kind": "harness-adapter",
   "capabilities": [

@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.kiro-desktop",
   "name": "Kiro Desktop Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for AWS Kiro desktop IDE (launch, recovery, MCP, native skills & AX dispatch).",
   "kind": "harness-adapter",
   "capabilities": [

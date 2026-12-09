@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.aider",
   "name": "Aider Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Aider open-source CLI (aider) with OpenAI/Anthropic gateway and chat-history session support.",
   "kind": "harness-adapter",
   "capabilities": [

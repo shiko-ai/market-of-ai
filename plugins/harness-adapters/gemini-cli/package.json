@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/adapter-gemini-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AI的密径 · AI Passage — Google Gemini CLI (@google/gemini-cli) ACP harness adapter plugin.",
   "type": "module",
   "main": "dist/index.js",

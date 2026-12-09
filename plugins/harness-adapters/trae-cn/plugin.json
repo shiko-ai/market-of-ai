@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.trae-cn",
   "name": "Trae CN Adapter",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Harness adapter plugin for ByteDance Trae CN via ACP stdio (traecli acp serve).",
   "kind": "harness-adapter",
   "capabilities": [
