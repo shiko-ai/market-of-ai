@@ -187,6 +187,8 @@ test("Qwen discovers a long first record and resolves current, custom and prior 
 
 test("Qwen projects gateway flags, authorizes MCP once, and replays with the effective resume mode", async (t) => {
   const cwd = await temporary(t), entryPath = await fakeCli(cwd), adapter = createQwenCodeAdapter(), base = { entryPath, cwd };
+  await assert.rejects(adapter.openSession({ ...base, action: "new", permissionMode: "read-only" }),
+    { code: "FAILED_PRECONDITION", message: /does not advertise/ });
   const model = "example-org/shiko-test-model", extra = join(cwd, "extra"), baseUrl = "http://127.0.0.1:4000/g/fixture/v1", apiKey = "fixture";
   await mkdir(extra);
   const { args, env } = await adapter.prepareLaunch({ ...base, action: "new", model, systemPrompt: "identity", extraDirs: [extra],
@@ -225,5 +227,10 @@ test("Qwen projects gateway flags, authorizes MCP once, and replays with the eff
     assert.deepEqual([(await resumed.history?.())?.messages.length, JSON.parse((await resumed.send("hi")).text ?? "")], [2, ["plan"]]);
     await resumed.close();
     assert.equal(await resumed.fileSize?.(), null);
+  }
+  for (const [permissionMode, nativeMode] of [["read-only", "plan"], ["edits", "auto"], ["full-access", "yolo"]] as const) {
+    const resumed = await adapter.openSession({ ...base, environment, action: "resume", nativeSessionId: "saved", permissionMode });
+    try { assert.deepEqual(JSON.parse((await resumed.send("hi")).text ?? ""), [nativeMode]); }
+    finally { await resumed.close(); }
   }
 });

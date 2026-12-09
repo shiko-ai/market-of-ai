@@ -6,6 +6,7 @@ import {
   invalidArgument,
   isSecretRef,
   notSupported,
+  type HarnessEnvironmentSpec,
   type HarnessMcpServer,
   type HarnessSessionOptions,
   type HarnessSkillMaterial,
@@ -139,6 +140,10 @@ function tomlInline(value: unknown): string {
 }
 export function codexMcpOverride(mcp: CodexMcpPayload | null) {
   return "mcp_servers=" + tomlInline(mcp?.config.mcp_servers ?? {});
+}
+
+export function hasOuterWriteBoundary(env?: HarnessEnvironmentSpec["env"]): boolean {
+  return Boolean(env?.SHIKO_SANDBOX_EXEC && env.SHIKO_SANDBOX_WRITE_BOUNDARY === "1");
 }
 
 export function buildCodexEnv(options: HarnessSessionOptions, extraEnv: Record<string, string> = {}): Record<string, string> {

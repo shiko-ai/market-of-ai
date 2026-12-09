@@ -44,6 +44,7 @@ const QWEN_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities
   skills: true,
   skillInjection: "native-directory",
   modelOverride: true,
+  permissionModes: ["read-only", "edits", "full-access"],
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   isolatedProfile: true,
   identityLogin: true,
@@ -350,7 +351,11 @@ export class QwenCodeAdapter implements HarnessAdapter {
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const configuredMcpServers = buildConfiguredMcpServerNames(options.mcpServers);
-    const mode = await readEffectiveQwenApprovalMode(plan);
+    const restricted = Boolean(options.assessmentWorkspace || options.omitTools);
+    const permissionMode = restricted ? undefined : options.permissionMode;
+    const mode = permissionMode && permissionMode !== "inherit"
+      ? { "read-only": "plan", edits: "auto", "full-access": "yolo" }[permissionMode]
+      : await readEffectiveQwenApprovalMode(plan);
     const cleanup = await mountHarnessSkills(join(plan.env.QWEN_HOME ?? join(plan.env.HOME, ".qwen"), "skills"), options.skills);
     const connection = await connectAcpStdio(plan, {
       onStop: cleanup,
@@ -369,6 +374,7 @@ export class QwenCodeAdapter implements HarnessAdapter {
       model: resolveTargetModel(options),
       reasoningEffort: options.reasoningEffort,
       mode,
+      requireMode: Boolean(permissionMode && permissionMode !== "inherit"),
       usingGateway: Boolean(options.modelEndpoint),
       approvePermissionOnce: (params) => isConfiguredQwenMcpPermission(params, configuredMcpServers),
       locateFile: nativeId => findQwenTranscriptFile({ ...options.environment, env: plan.env }, plan.cwd, nativeId),
