@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { adapterInfoForPlatform } from "../plugins/harness-adapters/agent-desktop-core/node_modules/@vortex-of-ai/ai-law-contracts/dist/index.js";
-import { serveHarnessAdapter } from "../plugins/harness-adapters/agent-desktop-core/node_modules/@vortex-of-ai/ai-tide-core/dist/adapter.js";
+import { adapterInfoForPlatform } from "../agent-desktop-core/node_modules/@vortex-of-ai/ai-law-contracts/dist/index.js";
+import { serveHarnessAdapter } from "../agent-desktop-core/node_modules/@vortex-of-ai/ai-tide-core/dist/adapter.js";
 
-const adapters = new URL("../plugins/harness-adapters/", import.meta.url);
+const adapters = new URL("../", import.meta.url);
 const methods = ["adapter.tui.prepare", "adapter.tui.cleanup"];
 const chase = { callerKind: "plugin", callerId: "vortex.chase" };
 const sessionId = "12345678-abcd-4321-abcd-123456789abc";
+const require = createRequire(new URL("../cli-tui-core/package.json", import.meta.url));
+const { parse: parseToml } = require("smol-toml");
+const { parse: parseYaml } = require("yaml");
 
 async function fixture(t, name) {
   const root = await mkdtemp(join(tmpdir(), "market-tui-"));
@@ -28,8 +32,14 @@ async function fixture(t, name) {
 
   const homeDir = join(root, "home"), configDir = join(root, "profile"), tempDir = join(root, "tmp");
   const entryPath = join(root, "bin", name);
+  if (name === "zcode") {
+    const builtin = join(root, "config", "provider", "zcode-builtin.json");
+    await mkdir(dirname(builtin), { recursive: true });
+    await writeFile(builtin, "{}");
+  }
   const options = { cwd: root, entryPath, action: "new",
-    environment: { homeDir, configDir, tempDir, env: { TMPDIR: tempDir, TMP: tempDir, TEMP: tempDir } } };
+    environment: { homeDir, configDir, tempDir,
+      env: { TMPDIR: tempDir, TMP: tempDir, TEMP: tempDir, ...(name === "goose-cli" && { GOOSE_PATH_ROOT: configDir }) } } };
   const prepare = (values = {}, params = {}, caller = chase) => instance.methods[methods[0]]({ options: { ...options, ...values }, ...params }, caller);
   const cleanup = prepared => instance.methods[methods[1]]({ token: prepared.cleanupToken }, chase);
   return { root, options, manifest, plugin, instance, prepare, cleanup, configDir, tempDir };
@@ -63,6 +73,63 @@ const resumeArguments = {
   "vibe-cli": ["--resume", sessionId],
 };
 
+const flagArgument = (plan, name) => plan.args[plan.args.indexOf(name) + 1];
+const mcpProfiles = {
+  "amp-cli": env => [join(env.XDG_CONFIG_HOME, "amp", "settings.json"), ["amp.mcpServers"]],
+  "antigravity-cli": env => [join(env.HOME, ".gemini", "config", "mcp_config.json")],
+  "cline-cli": env => [env.CLINE_MCP_SETTINGS_PATH],
+  "cursor-cli": env => [join(env.HOME, ".cursor", "mcp.json")],
+  "droid-cli": env => [join(env.HOME, ".factory", "mcp.json")],
+  "gemini-cli": env => [join(env.GEMINI_CLI_HOME, ".gemini", "settings.json")],
+  "goose-cli": env => [join(env.GOOSE_PATH_ROOT, "config", "config.yaml"), ["extensions"], parseYaml],
+  "grok-cli": env => [join(env.GROK_HOME, "config.toml"), ["mcp_servers"], parseToml],
+  kimi: env => [join(env.KIMI_CODE_HOME, "mcp.json")],
+  "kiro-cli": env => [join(env.KIRO_HOME, "settings", "mcp.json")],
+  "openhands-cli": env => [join(env.OPENHANDS_PERSISTENCE_DIR, "mcp.json")],
+  "qwen-code": env => [join(env.QWEN_HOME, "settings.json")],
+  "vibe-cli": env => [join(env.VIBE_HOME, "config.toml"), ["mcp_servers"], parseToml],
+  zcode: env => [join(env.ZCODE_STORAGE_DIR, "cli", "config.json"), ["mcp", "servers"]],
+};
+const mcpFlags = new Set(["auggie-cli", "claude-code", "codebuddy", "codebuddy-cn", "qoder", "qoder-cn"]);
+const noIsolatedMcp = new Set(["minimax-code", "pi-cli", "trae-cn"]);
+const stdioToken = "fixture-stdio-token", remoteToken = "fixture-remote-token", mcpUrl = "https://tools.test/mcp";
+const mcpServers = [
+  { name: "fixture-stdio", transport: "stdio", command: "fixture-mcp", args: ["fixture-child"], cwd: "tools", env: { TOKEN: stdioToken } },
+  { name: "fixture-remote", transport: "streamable-http", url: mcpUrl, headers: { Authorization: "Bearer " + remoteToken } },
+];
+
+async function checkMcpPlan(name, prepared, cwd) {
+  assert.equal(prepared.args.some(arg => arg.includes(stdioToken) || arg.includes(remoteToken)), false);
+  if (name === "codex") {
+    assert.ok(prepared.args.includes('mcp_servers.fixture-stdio.command="fixture-mcp"'));
+    assert.ok(prepared.args.includes('mcp_servers.fixture-remote.url="https://tools.test/mcp"'));
+    assert.equal(prepared.env.TOKEN, stdioToken);
+    assert.equal(prepared.env.VORTEX_CODEX_MCP_0, remoteToken);
+    return;
+  }
+  let file, servers;
+  if (name === "opencode") {
+    servers = JSON.parse(prepared.env.OPENCODE_CONFIG_CONTENT).mcp;
+  } else {
+    const [configFile, keys = ["mcpServers"], parse = JSON.parse] = mcpFlags.has(name)
+      ? [flagArgument(prepared, "--mcp-config")]
+      : name === "copilot-cli"
+        ? [prepared.args.find(arg => arg.startsWith("--additional-mcp-config=@"))?.split("@")[1]]
+        : mcpProfiles[name](prepared.env);
+    file = configFile;
+    assert.equal((await lstat(file)).mode & 0o777, 0o600);
+    servers = keys.reduce((config, key) => config[key], parse(await readFile(file, "utf8")));
+  }
+  const named = Array.isArray(servers) ? Object.fromEntries(servers.map(server => [server.name, server])) : servers;
+  const local = named["fixture-stdio"], remote = named["fixture-remote"];
+  assert.equal((local.env ?? local.envs ?? local.environment).TOKEN, stdioToken);
+  assert.ok([local.command, local.cmd, ...(local.args ?? [])].flat().includes("fixture-mcp"));
+  assert.equal(remote.url ?? remote.httpUrl ?? remote.uri ?? remote.serverUrl, mcpUrl);
+  assert.equal(remote.headers.Authorization, "Bearer " + remoteToken);
+  if (name === "kimi") assert.equal(local.cwd, join(cwd, "tools"));
+  return file;
+}
+
 const dirs = await readdir(adapters, { withFileTypes: true });
 for (const { name } of dirs.filter(entry => entry.isDirectory())) {
   const manifestUrl = new URL(name + "/plugin.json", adapters);
@@ -82,11 +149,6 @@ for (const { name } of dirs.filter(entry => entry.isDirectory())) {
       assert.equal(typeof f.instance.methods[method] === "function", supported, method);
     }
     if (!supported) return;
-    if (name === "zcode") {
-      const config = join(f.root, "config", "provider", "zcode-builtin.json");
-      await mkdir(dirname(config), { recursive: true });
-      await writeFile(config, "{}");
-    }
     const fresh = await f.prepare();
     assert.equal(fresh.command ?? f.options.entryPath, f.options.entryPath);
     assert.equal(fresh.cwd ?? f.options.cwd, f.options.cwd);
@@ -108,6 +170,26 @@ for (const { name } of dirs.filter(entry => entry.isDirectory())) {
       if (resumed.cleanupToken) await f.cleanup(resumed);
     }
   });
+  if (manifest.adapterInfo.capabilities.openTui && manifest.adapterInfo.capabilities.mcp) {
+    test(name + " mounts the requested MCP servers or explicitly rejects isolated TUI MCP", async t => {
+      const f = await fixture(t, name);
+      if (noIsolatedMcp.has(name)) {
+        await assert.rejects(f.prepare({ mcpServers }), { code: "NOT_SUPPORTED", details: { code: "TUI_MCP_UNSUPPORTED" } });
+        return;
+      }
+      const unresolved = { ...mcpServers[0], env: { TOKEN: { $secretRef: "unresolved", issuerPluginId: "fixture" } } };
+      await assert.rejects(f.prepare({ mcpServers: [unresolved] }), { code: "FAILED_PRECONDITION" });
+      const prepared = await f.prepare({ mcpServers }, { sandboxTempRoot: f.tempDir });
+      const file = await checkMcpPlan(name, prepared, f.root);
+      if (file) assert.ok(prepared.cleanupToken);
+      if (prepared.cleanupToken) {
+        assert.deepEqual(await f.cleanup(prepared), { cleaned: true });
+        assert.deepEqual(await f.cleanup(prepared), { cleaned: false });
+      }
+      if (name === "zcode") assert.equal(JSON.parse(await readFile(file, "utf8")).mcp, undefined);
+      else if (file) await assert.rejects(lstat(file), { code: "ENOENT" });
+    });
+  }
 }
 
 test("Claude Code reuses its transcript ID and removes private TUI materials", async t => {
@@ -230,8 +312,33 @@ test("legacy transport entries are rejected without changing the executable", as
     ["zcode", "zcode.cjs", "FAILED_PRECONDITION"],
   ]) {
     const f = await fixture(t, adapter);
-    await assert.rejects(f.prepare({ entryPath: join(f.root, entry) }), { code });
+    const target = join(f.root, entry);
+    const alias = join(f.root, adapter);
+    await writeFile(target, "");
+    await symlink(target, alias);
+    await assert.rejects(f.prepare({ entryPath: target }), { code });
+    await assert.rejects(f.prepare({ entryPath: alias }), { code });
   }
+});
+
+test("ZCode selects the native TUI model in its launch profile and preserves the previous selection", async t => {
+  const f = await fixture(t, "zcode"), storage = join(f.configDir, ".zcode");
+  const legacy = join(storage, "cli", "config.json"), personal = join(storage, "v2", "provider_config.json");
+  await mkdir(dirname(legacy), { recursive: true });
+  await mkdir(dirname(personal), { recursive: true });
+  const previous = { model: { main: "native/old" }, provider: { native: { models: { old: {}, next: {} } } } };
+  const catalog = { schemaVersion: 1, config: { defaultModelSelection: { providerId: "native", modelId: "old" } } };
+  await writeFile(legacy, JSON.stringify(previous));
+  await writeFile(personal, JSON.stringify(catalog));
+  const plan = await f.prepare({ model: "native/next" });
+  const launchModelFile = plan.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE;
+  assert.deepEqual(JSON.parse(await readFile(launchModelFile, "utf8")).config.defaultModelSelection,
+    { providerId: "native", modelId: "next" });
+  assert.equal(JSON.parse(await readFile(legacy, "utf8")).model.main, "native/next");
+  await f.cleanup(plan);
+  await assert.rejects(lstat(launchModelFile), { code: "ENOENT" });
+  assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), previous);
+  assert.deepEqual(JSON.parse(await readFile(personal, "utf8")), catalog);
 });
 
 test("TUI gateway profiles carry the selected model and release launch-owned credentials", async t => {

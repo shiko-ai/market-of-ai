@@ -333,6 +333,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -380,6 +383,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -405,6 +411,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -463,11 +472,36 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  plugins/harness-adapters/cli-tui-core:
+    dependencies:
+      '@vortex-of-ai/ai-law-contracts':
+        specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
+        version: link:../../../../vortex-of-ai/packages/ai-law-contracts
+      '@vortex-of-ai/ai-tide-core':
+        specifier: link:../../../../vortex-of-ai/packages/ai-tide-core
+        version: link:../../../../vortex-of-ai/packages/ai-tide-core
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
+      yaml:
+        specifier: 2.8.3
+        version: 2.8.3
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   plugins/harness-adapters/cline-cli:
     dependencies:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -493,6 +527,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -518,6 +555,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -568,6 +608,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -593,6 +636,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -643,6 +689,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -696,6 +745,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -718,6 +770,9 @@ importers:
 
   plugins/harness-adapters/goose-cli:
     dependencies:
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -743,6 +798,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -768,6 +826,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -793,6 +854,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -890,6 +954,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -940,6 +1007,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -965,6 +1035,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -990,6 +1063,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -1115,6 +1191,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -1215,6 +1294,9 @@ importers:
       '@shiko-ai/cli-auth-core':
         specifier: workspace:*
         version: link:../cli-auth-core
+      '@shiko-ai/cli-tui-core':
+        specifier: workspace:*
+        version: link:../cli-tui-core
       '@vortex-of-ai/ai-law-contracts':
         specifier: link:../../../../vortex-of-ai/packages/ai-law-contracts
         version: link:../../../../vortex-of-ai/packages/ai-law-contracts
@@ -1968,6 +2050,10 @@ packages:
     resolution: {integrity: sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ==}
     engines: {node: '>= 0.4'}
 
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
+
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
 
@@ -2026,6 +2112,11 @@ packages:
   yallist@5.0.0:
     resolution: {integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==}
     engines: {node: '>=18'}
+
+  yaml@2.8.3:
+    resolution: {integrity: sha512-AvbaCLOO2Otw/lW5bmh9d/WEdcDFdQp2Z2ZUH3pX9U2ihyUY0nvLv7J6TrWowklRGPYbB/IuIMfYgxaCPg5Bpg==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
 
 snapshots:
 
@@ -2690,6 +2781,8 @@ snapshots:
       side-channel-map: 1.0.1
       side-channel-weakmap: 1.0.2
 
+  smol-toml@1.9.1: {}
+
   sonic-boom@4.2.1:
     dependencies:
       atomic-sleep: 1.0.0
@@ -2733,3 +2826,5 @@ snapshots:
   ws@8.23.1: {}
 
   yallist@5.0.0: {}
+
+  yaml@2.8.3: {}

@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -263,7 +264,16 @@ export class AntigravityCliAdapter implements HarnessAdapter {
     if (effort) args.push("--effort", effort);
     if (options.permissionMode === "read-only") args.push("--mode", "plan");
     if (options.permissionMode === "edits") args.push("--mode", "accept-edits");
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".agents", "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.HOME, ".gemini", "config", "mcp_config.json"),
+      "mcpServers", undefined, servers =>
+        Object.fromEntries(Object.entries(servers).map(([name, server]) => {
+          if (server.type === "sse") throw tuiMcpUnsupported();
+          if (server.type === "http") return [name, { serverUrl: server.url, headers: server.headers }];
+          const { type, ...stdio } = server;
+          return [name, stdio];
+        })));
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".agents", "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

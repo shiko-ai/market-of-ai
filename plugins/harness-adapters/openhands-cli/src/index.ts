@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -243,7 +244,10 @@ export class OpenHandsCliAdapter implements HarnessAdapter {
     if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
     if (!options.modelEndpoint && options.model?.trim()) args.push("--override-with-envs");
     if (options.permissionMode === "full-access") args.push("--always-approve");
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env[PROFILE_ENV], "mcp.json"),
+      "mcpServers", options.environment?.env?.[PROFILE_ENV]);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

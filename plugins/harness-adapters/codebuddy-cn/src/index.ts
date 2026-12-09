@@ -1,3 +1,4 @@
+import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -269,9 +270,17 @@ export class CodebuddyAdapter implements HarnessAdapter {
     const mode = { inherit: undefined, "read-only": "plan", edits: "acceptEdits", "full-access": "bypassPermissions" }[permission];
     if (mode) args.push("--permission-mode", mode);
     if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
+    const prepare = async (profile: string, cleanup?: () => Promise<void>) => {
+      const mcp = await prepareTuiMcpFile(prepareOptions);
+      if (mcp) args.push("--mcp-config", mcp.file);
+      return prepareStandardCliTuiLaunch({
+        prepareOptions, env, args, skillMountDir: join(profile, "skills"),
+        cleanups: [...(mcp ? [mcp.cleanup] : []), ...(cleanup ? [cleanup] : [])],
+      });
+    };
     const baseDir = env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir();
     if (!endpoint) {
-      return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(baseDir, "skills") });
+      return prepare(baseDir);
     }
 
     const modelId = resolveTargetModel(options)?.model;
@@ -300,10 +309,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
       written = true;
       env.CODEBUDDY_CONFIG_DIR = profile;
       env.SHIKO_CODEBUDDY_GATEWAY_KEY = endpoint.apiKey;
-      const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(profile, "skills") });
-      return { ...prepared, cleanup: composeTuiCleanups([async () => {
-        try { await prepared.cleanup?.(); } finally { await cleanup(); }
-      }]) };
+      return await prepare(profile, cleanup);
     } catch (error) {
       await cleanup().catch(() => undefined);
       throw error;

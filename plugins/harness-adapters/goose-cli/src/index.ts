@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -299,7 +300,23 @@ export class GooseCliAdapter implements HarnessAdapter {
     const permission = options.permissionMode ?? "inherit";
     const mode = { inherit: undefined, "read-only": "chat", edits: "smart_approve", "full-access": "auto" }[permission];
     if (mode) env.GOOSE_MODE = mode;
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GOOSE_CONFIG_DIR, "skills") });
+    const settingsDir = env.GOOSE_PATH_ROOT
+      ? join(env.GOOSE_PATH_ROOT, "config")
+      : process.platform === "win32" ? (env.APPDATA && join(env.APPDATA, "Block", "goose", "config"))
+      : join(env.XDG_CONFIG_HOME, "goose");
+    if (!settingsDir && options.mcpServers?.length) throw tuiMcpUnsupported();
+    const cleanup = settingsDir ? await prepareTuiMcpProfile(prepareOptions, join(settingsDir, "config.yaml"), "extensions",
+      options.environment?.env?.GOOSE_PATH_ROOT ?? options.environment?.env?.XDG_CONFIG_HOME,
+      servers => Object.fromEntries(Object.entries(servers).map(([name, server]) => {
+        if (server.type === "stdio") {
+          const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+          return [name, { name, enabled: true, type: "stdio", cmd: command, args, envs: env }];
+        }
+        if (server.type === "sse") throw tuiMcpUnsupported();
+        return [name, { name, enabled: true, type: "streamable_http", uri: server.url, headers: server.headers }];
+      })), "yaml") : undefined;
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GOOSE_CONFIG_DIR, "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

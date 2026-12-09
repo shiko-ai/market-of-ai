@@ -121,7 +121,7 @@ const MACOS_DESKTOP_CODEX_PATHS = [
   join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
 ];
 
-async function hasCodexDesktopApp(home: string, entryPath: string): Promise<boolean> {
+async function findCodexDesktopApp(home: string, entryPath: string): Promise<string | undefined> {
   const selected = /^(.*?\.app)(?:[\\/]|$)/i.exec(resolve(entryPath))?.[1];
   const paths = ["/Applications", join(home, "Applications")]
     .flatMap((dir) => [join(dir, "Codex.app"), join(dir, "ChatGPT.app")]);
@@ -130,9 +130,8 @@ async function hasCodexDesktopApp(home: string, entryPath: string): Promise<bool
     if (!(await stat(appPath).catch(() => undefined))?.isDirectory()) continue;
     const plistPath = join(appPath, "Contents", "Info.plist");
     const res = await runProcess("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", plistPath], { timeoutMs: 3_000 });
-    if (res.code === 0 && res.stdout.trim() === CODEX_BUNDLE_ID) return true;
+    if (res.code === 0 && res.stdout.trim() === CODEX_BUNDLE_ID) return appPath;
   }
-  return false;
 }
 
 function isSupportedCodexVersion(version: string): boolean {
@@ -151,6 +150,7 @@ export interface CodexAdapterOptions {
   runtimeDir?: string;
   quitDesktopApp?: () => Promise<boolean>;
   hasDesktopApp?: (home: string) => Promise<boolean>;
+  runDesktopProcess?: typeof runProcess;
 }
 
 export class CodexAdapter implements HarnessAdapter {
@@ -273,20 +273,27 @@ export class CodexAdapter implements HarnessAdapter {
     if (!this.capabilities.openDesktop) throw notSupported("Opening Codex Desktop requires macOS.");
     const { cwd, installation, environment } = options;
     const home = environment?.env?.HOME ?? homedir();
-    await this.requireDesktopApp(home, installation.entryPath);
+    const app = await this.requireDesktopApp(home, installation.entryPath);
     const env = buildIsolatedEnv(process.env, {
       HOME: home,
       CODEX_HOME: environment?.configDir ?? environment?.env?.CODEX_HOME,
     });
-    const args = options.openDirectory === false ? ["app"] : ["app", cwd];
-    const result = await runProcess(resolveCodexEntryPath(installation.entryPath), args, { cwd, env });
+    const run = this.options.runDesktopProcess ?? runProcess;
+    const result = options.openDirectory === false
+      ? await run("/usr/bin/open", app ? ["-a", app] : ["-b", CODEX_BUNDLE_ID], { env })
+      : await run(resolveCodexEntryPath(installation.entryPath), ["app", cwd], { cwd, env });
     if (result.code !== 0 || result.error || result.timedOut) throw failedPrecondition("Could not open Codex Desktop.");
     return { opened: true };
   }
 
   private async requireDesktopApp(home: string, entryPath: string) {
-    if (!await (this.options.hasDesktopApp?.(home) ?? hasCodexDesktopApp(home, entryPath)))
-      throw failedPrecondition("Codex Desktop app is not installed.", { code: "DESKTOP_APP_NOT_INSTALLED" });
+    if (this.options.hasDesktopApp) {
+      if (await this.options.hasDesktopApp(home)) return;
+    } else {
+      const app = await findCodexDesktopApp(home, entryPath);
+      if (app) return app;
+    }
+    throw failedPrecondition("Codex Desktop app is not installed.", { code: "DESKTOP_APP_NOT_INSTALLED" });
   }
 
   async recover({ action, installation, cwd, environment }: HarnessRecoverOptions): Promise<HarnessRecoverResult> {

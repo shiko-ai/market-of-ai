@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { readUsage } from "./usage.js";
 import { homedir, tmpdir } from "node:os";
@@ -334,7 +335,20 @@ export class GrokAdapter implements HarnessAdapter {
     const args = model ? ["--model", model] : [];
     if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
     const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
-    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env, !prepareOptions.sandboxTempRoot) };
+    const cleanup = await prepareSessionResources(options, prepared.env, !prepareOptions.sandboxTempRoot);
+    try {
+      const mcp = await prepareTuiMcpProfile(prepareOptions, join(prepared.env[PROFILE_ENV], "config.toml"), "mcp_servers",
+        options.environment?.env?.[PROFILE_ENV], servers => Object.fromEntries(Object.entries(servers).map(([name, { type, ...server }]) => [
+          name, { ...server, ...(type === "sse" && { transport: "sse" }) },
+        ])), "toml");
+      if (!mcp && !cleanup) return prepared;
+      return { ...prepared, cleanup: composeTuiCleanups([async () => {
+        try { await mcp?.(); } finally { await cleanup?.(); }
+      }]) };
+    } catch (error) {
+      await cleanup?.().catch(() => undefined);
+      throw error;
+    }
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

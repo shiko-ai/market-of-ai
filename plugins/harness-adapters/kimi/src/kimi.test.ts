@@ -3,10 +3,11 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { runProcess } from "@vortex-of-ai/ai-tide-core";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
 import { readDaimonWire } from "./daimon-wire.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
-import { kimiGatewayConfig, prepareKimiGatewayHome } from "./gateway.js";
+import { kimiGatewayConfig } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 
 test("Kimi lists model aliases and effort from the selected CLI profile", async t => {
@@ -252,32 +253,60 @@ test("Kimi gateway config selects the requested alias and maps the upstream mode
   assert.match(generated.config, /\[models\."shiko-gateway\/model-b"\]\nprovider = "shiko-gateway"\nmodel = "upstream-b"/);
 });
 
-test("Kimi gateway sessions contain only the selected lease and clean up their temporary home", async (t) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "kimi-gateway-home-")));
+test("Kimi gateway ACP and TUI share history while removing credentials at close", async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "kimi-gateway-history-")));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const homeVariable = process.platform === "win32" ? "USERPROFILE" : "HOME";
-  const previousHome = process.env[homeVariable];
-  process.env[homeVariable] = join(root, "native");
-  t.after(() => {
-    if (previousHome === undefined) delete process.env[homeVariable];
-    else process.env[homeVariable] = previousHome;
-  });
-  const nativeHome = join(root, "native", ".kimi-code");
-  await mkdir(join(nativeHome, "oauth"), { recursive: true });
-  await writeFile(join(nativeHome, "config.toml"), '[providers.native]\napi_key = "personal-key"\n');
-  await writeFile(join(nativeHome, "oauth", "kimi-code"), "personal-token", { mode: 0o600 });
-  const gateway = await prepareKimiGatewayHome({
-    protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "sk-test",
-    defaultModelId: "model-a", models: [{ id: "model-a" }],
-  }, "model-a", { tempDir: join(root, "tmp") });
-  const config = await readFile(join(gateway.home, ".kimi-code", "config.toml"), "utf8");
-  assert.match(config, /base_url = "https:\/\/gateway.example\/v1"/);
-  assert.match(config, /api_key = "sk-test"/);
-  assert.doesNotMatch(config, /personal-key|\[providers\.native\]/);
-  await assert.rejects(lstat(join(gateway.home, ".kimi-code", "oauth")), { code: "ENOENT" });
-  assert.equal(await readFile(join(nativeHome, "oauth", "kimi-code"), "utf8"), "personal-token");
-  await gateway.cleanup();
-  await assert.rejects(lstat(gateway.home), { code: "ENOENT" });
+  const entryPath = join(root, "kimi"), dataDir = join(root, "profile"), nativeSessionId = "session_gateway";
+  const nativeConfig = join(dataDir, "config.toml"), original = '[providers.native]\napi_key = "personal-key"\n';
+  await mkdir(dataDir);
+  await writeFile(nativeConfig, original);
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'const fs = require("node:fs"), { join } = require("node:path"), { createInterface } = require("node:readline")',
+    'const profile = process.env.KIMI_CODE_HOME',
+    'if (profile !== process.env.KIMI_SHARE_DIR || process.env.KIMI_API_KEY) process.exit(4)',
+    'const [mode, id] = process.argv.slice(2)',
+    'const config = fs.readFileSync(join(profile, "config.toml"), "utf8")',
+    'if (!config.includes("gateway.example/v1") || !config.includes("sk-test") || config.includes("personal-key")) process.exit(5)',
+    `const sessionId = ${JSON.stringify(nativeSessionId)}`,
+    'const directory = join(profile, "sessions", "wd_fixture", sessionId), state = join(directory, "state.json")',
+    'if (mode === "-S") {',
+    '  if (id !== sessionId || !fs.existsSync(state)) process.exit(6)',
+    '  console.log(fs.readFileSync(state, "utf8"));',
+    '} else if (mode === "acp") {',
+    '  createInterface({ input: process.stdin }).on("line", line => {',
+    '    const { id, method, params } = JSON.parse(line);',
+    '    if (id === undefined) return;',
+    '    if (method === "session/new") {',
+    '      fs.mkdirSync(directory, { recursive: true });',
+    '      fs.writeFileSync(state, JSON.stringify({workDir: params.cwd, title: "ACP transcript"}));',
+    '    }',
+    '    console.log(JSON.stringify({ jsonrpc: "2.0", id, result: method === "initialize" ? { protocolVersion: 1 } : { sessionId } }));',
+    '  });',
+    '} else process.exit(7);',
+  ].join("\n"), { mode: 0o755 });
+  const adapter = createKimiAdapter();
+  const environment = { homeDir: root, dataDir, tempDir: root, env: { KIMI_API_KEY: "personal-key" } };
+  const modelEndpoint = { protocol: "openai-chat" as const, baseUrl: "https://gateway.example/v1", apiKey: "sk-test" };
+  const options = { entryPath, cwd: root, action: "new" as const, model: "model-a", modelEndpoint, environment };
+  const session = await adapter.openSession(options);
+  t.after(() => session.close());
+  const gatewayConfig = join(dataDir, "shiko-gateway", "config.toml");
+  assert.equal((await lstat(gatewayConfig)).mode & 0o777, 0o600);
+  await session.close();
+  await assert.rejects(lstat(gatewayConfig), { code: "ENOENT" });
+  assert.deepEqual((await adapter.listNativeSessions({ entryPath, environment })).map(row => row.nativeSessionId), [nativeSessionId]);
+  const resume = { ...options, action: "resume" as const, nativeSessionId };
+  const plan = await adapter.prepareTuiLaunch({ options: resume });
+  try {
+    const result = await runProcess(entryPath, plan.args, { cwd: root, env: plan.env });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { workDir: root, title: "ACP transcript" });
+  } finally { await plan.cleanup?.(); }
+  await assert.rejects(lstat(gatewayConfig), { code: "ENOENT" });
+  assert.equal(await readFile(nativeConfig, "utf8"), original);
+  await assert.rejects(adapter.prepareTuiLaunch({ options: { ...resume, nativeSessionId: "session_missing" } }),
+    { code: "FAILED_PRECONDITION", details: { code: "KIMI_GATEWAY_HISTORY_UNAVAILABLE" } });
 });
 
 test("Kimi Daimon restores only untouched session MCP entries and keeps other config fields", async (t) => {

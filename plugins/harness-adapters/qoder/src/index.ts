@@ -1,3 +1,4 @@
+import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { configureQoderGateway, type QoderWizardDriver } from "@vortex-of-ai/ai-tide-core/adapter";
 import type { HarnessConfigureGatewayOptions, HarnessConfigureGatewayResult } from "@vortex-of-ai/ai-law-contracts";
@@ -203,7 +204,9 @@ export class QoderAdapter implements HarnessAdapter {
     const mode = { inherit: undefined, "read-only": "plan", edits: "accept_edits", "full-access": "bypass_permissions" }[permission];
     if (mode) args.push("--permission-mode", mode);
     for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[CONFIG_DIR_ENV], "skills") });
+    const mcp = await prepareTuiMcpFile(prepareOptions);
+    if (mcp) args.push("--mcp-config", mcp.file);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[CONFIG_DIR_ENV], "skills"), cleanups: mcp ? [mcp.cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

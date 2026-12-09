@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -262,7 +263,10 @@ export class CursorCliAdapter implements HarnessAdapter {
     if (options.model?.trim()) args.push("--model", options.model.trim());
     if (options.permissionMode === "read-only") args.push("--mode", "plan");
     if (options.permissionMode === "full-access") args.push("--yolo");
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".cursor", "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.HOME, ".cursor", "mcp.json"),
+      "mcpServers");
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".cursor", "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

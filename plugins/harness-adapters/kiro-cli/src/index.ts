@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -224,7 +225,10 @@ export class KiroCliAdapter implements HarnessAdapter {
     if (options.nativeSessionId) args.push("--resume-id", options.nativeSessionId);
     if (options.model?.trim()) args.push("--model", options.model.trim());
     if (options.reasoningEffort && options.reasoningEffort !== "default") args.push("--effort", options.reasoningEffort);
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env[PROFILE_ENV], "settings", "mcp.json"),
+      "mcpServers", options.environment?.env?.[PROFILE_ENV]);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

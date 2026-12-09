@@ -9,6 +9,7 @@ import {
   isVortexError,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
   type GatewayProtocol,
   type HarnessAdapter,
   type HarnessCapabilities,
@@ -306,6 +307,8 @@ export class TraeAdapter implements HarnessAdapter {
 
   async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
     const { options } = prepareOptions;
+    if (options.mcpServers?.length) throw notSupported("This CLI cannot load the supplied MCP configuration in an isolated terminal session.",
+      { code: "TUI_MCP_UNSUPPORTED" });
     const { plan: { env, args } } = await this.prepareLaunchInternal(options, true);
     if (options.nativeSessionId) args.push("--resume=" + options.nativeSessionId);
     const permission = options.permissionMode ?? "inherit";

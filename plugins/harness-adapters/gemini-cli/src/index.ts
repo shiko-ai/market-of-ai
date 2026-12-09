@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile, geminiMcpServers } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -275,7 +276,10 @@ export class GeminiCliAdapter implements HarnessAdapter {
     const permission = options.permissionMode ?? "inherit";
     const mode = { inherit: undefined, "read-only": "plan", edits: "auto_edit", "full-access": "yolo" }[permission];
     if (mode) args.push("--approval-mode", mode);
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GEMINI_CLI_HOME, ".gemini", "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.GEMINI_CLI_HOME, ".gemini", "settings.json"),
+      "mcpServers", options.environment?.env?.GEMINI_CLI_HOME, geminiMcpServers);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GEMINI_CLI_HOME, ".gemini", "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

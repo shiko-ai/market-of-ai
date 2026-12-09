@@ -6,6 +6,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
   failedPrecondition,
   unavailable,
   type GatewayProtocol,
@@ -375,6 +376,8 @@ export class PiCliAdapter implements HarnessAdapter {
 
   async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
     const { options } = prepareOptions;
+    if (options.mcpServers?.length) throw notSupported("This CLI cannot load the supplied MCP configuration in an isolated terminal session.",
+      { code: "TUI_MCP_UNSUPPORTED" });
     const { env, args: [, , ...args] } = await this.prepareLaunch(options);
     const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
     return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env) };

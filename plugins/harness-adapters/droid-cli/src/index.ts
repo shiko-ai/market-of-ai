@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { lstat, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -303,8 +304,15 @@ export class DroidCliAdapter implements HarnessAdapter {
     const { env, args: launchArgs } = await this.prepareLaunch(options);
     const args = launchArgs.slice(3);
     if (options.nativeSessionId) args.push("--resume", options.nativeSessionId);
-    const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
-    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env) };
+    const mcp = await prepareTuiMcpProfile(prepareOptions, join(env.HOME, ".factory", "mcp.json"));
+    try {
+      const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+      const cleanup = await prepareSessionResources(options, prepared.env);
+      return { ...prepared, cleanup: composeTuiCleanups([...(mcp ? [mcp] : []), ...(cleanup ? [cleanup] : [])]) };
+    } catch (error) {
+      await mcp?.().catch(() => undefined);
+      throw error;
+    }
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

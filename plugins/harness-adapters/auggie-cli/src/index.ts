@@ -1,3 +1,4 @@
+import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -214,7 +215,9 @@ export class AuggieCliAdapter implements HarnessAdapter {
 
   async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
     const { env, args: [, ...args] } = await this.prepareLaunch(prepareOptions.options);
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".augment", "skills") });
+    const mcp = await prepareTuiMcpFile(prepareOptions);
+    if (mcp) args.push("--mcp-config", mcp.file);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.HOME, ".augment", "skills"), cleanups: mcp ? [mcp.cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
-import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
+import { JsonRpcPeer, LineTransport, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { CodexAdapter } from "./index.js";
 import { appServer, temporary } from "./test/fixture.js";
 
@@ -274,7 +274,13 @@ read((msg) => {
 test("Codex selects an executable bundled CLI and opens a custom app", async t => {
   const root = await temporary(t), app = join(root, "Custom Volume", "Codex.app"), marker = join(root, "gui-ran");
   const launches = join(root, "desktop-launches.jsonl");
-  const codex = new CodexAdapter(), [nested, bundled] = codex.capabilities.appBundleEntries!.map(entry => join(app, entry));
+  const open: unknown[] = [];
+  const codex = new CodexAdapter({ runDesktopProcess: (command, args, opts) => {
+    if (command !== "/usr/bin/open") return runProcess(command, args, opts);
+    open.push({ command, args, cwd: opts?.cwd });
+    return runProcess(process.execPath, ["-e", ""], opts);
+  } });
+  const [nested, bundled] = codex.capabilities.appBundleEntries!.map(entry => join(app, entry));
   const gui = join(app, "Contents", "MacOS", "codex");
   for (const path of [nested, gui]) await mkdir(dirname(path), { recursive: true });
   await writeFile(gui, `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(marker)}, "called\\n");\n`, { mode: 0o755 });
@@ -292,5 +298,6 @@ else console.log("codex-cli 0.175.0");\n`, { mode: 0o755 });
   const options = { cwd: root, installation: { ...probe, entryPath: app }, environment: { configDir: root, env: { HOME: root } } };
   assert.deepEqual(await codex.openDesktop(options), { opened: true });
   assert.deepEqual(await codex.openDesktop({ ...options, openDirectory: false }), { opened: true });
-  assert.deepEqual((await readFile(launches, "utf8")).trim().split("\n").map(line => JSON.parse(line)), [["app", root], ["app"]]);
+  assert.deepEqual((await readFile(launches, "utf8")).trim().split("\n").map(line => JSON.parse(line)), [["app", root]]);
+  assert.deepEqual(open, [{ command: "/usr/bin/open", args: ["-a", app], cwd: undefined }]);
 });

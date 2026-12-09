@@ -1,5 +1,6 @@
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -340,13 +341,35 @@ export class VibeCliAdapter implements HarnessAdapter {
 
   async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
     const { options } = prepareOptions;
-    if (basename(options.entryPath).toLowerCase().startsWith("vibe-acp"))
+    const entry = await realpath(options.entryPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return options.entryPath;
+      throw error;
+    });
+    if ([options.entryPath, entry].some(path => basename(path).toLowerCase().startsWith("vibe-acp")))
       throw failedPrecondition("Select the interactive vibe executable instead of vibe-acp.");
     const env = vibeEnv(options.environment, Boolean(options.modelEndpoint));
     const args = options.nativeSessionId ? ["--resume", options.nativeSessionId] : [];
     if (!options.modelEndpoint && options.model?.trim()) env.VIBE_ACTIVE_MODEL = options.model.trim();
     const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
-    return { ...prepared, cleanup: await prepareSessionResources(options, prepared.env) };
+    const cleanup = await prepareSessionResources(options, prepared.env);
+    try {
+      const mcp = await prepareTuiMcpProfile(prepareOptions, join(prepared.env[PROFILE_ENV], "config.toml"), "mcp_servers",
+        options.environment?.env?.[PROFILE_ENV], servers => Object.entries(servers).map(([name, server]) => {
+          if (server.type === "sse") throw tuiMcpUnsupported();
+          if (server.type === "stdio") {
+            const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+            return { name, transport: "stdio", command, args, env };
+          }
+          return { name, transport: "http", url: server.url, headers: server.headers };
+        }), "toml");
+      if (!mcp && !cleanup) return prepared;
+      return { ...prepared, cleanup: composeTuiCleanups([async () => {
+        try { await mcp?.(); } finally { await cleanup?.(); }
+      }]) };
+    } catch (error) {
+      await cleanup?.().catch(() => undefined);
+      throw error;
+    }
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

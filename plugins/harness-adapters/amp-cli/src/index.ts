@@ -1,3 +1,4 @@
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -506,7 +507,15 @@ export class AmpCliAdapter implements HarnessAdapter {
     const { options } = prepareOptions;
     const env = ampEnv(options.environment);
     const args = options.nativeSessionId ? ["threads", "continue", options.nativeSessionId] : [];
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.XDG_CONFIG_HOME, "amp", "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.XDG_CONFIG_HOME, "amp", "settings.json"),
+      "amp.mcpServers", options.environment?.env?.XDG_CONFIG_HOME,
+      servers => Object.fromEntries(Object.entries(servers).map(([name, server]) => {
+        if (server.type !== "stdio") return [name, { url: server.url, headers: server.headers }];
+        const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+        return [name, { command, args, env }];
+      })));
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.XDG_CONFIG_HOME, "amp", "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

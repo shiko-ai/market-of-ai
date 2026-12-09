@@ -1,3 +1,4 @@
+import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -269,7 +270,13 @@ export class CopilotCliAdapter implements HarnessAdapter {
     if (options.nativeSessionId) args.push("--resume=" + options.nativeSessionId);
     if (options.permissionMode === "full-access") args.push("--allow-all-tools");
     for (const dir of options.extraDirs ?? []) args.push("--add-dir", resolve(options.cwd, dir));
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills") });
+    const mcp = await prepareTuiMcpFile(prepareOptions, servers => ({
+      mcpServers: Object.fromEntries(Object.entries(servers).map(([name, server]) => [
+        name, { ...server, type: server.type === "stdio" ? "local" : server.type, tools: ["*"] },
+      ])),
+    }));
+    if (mcp) args.push("--additional-mcp-config=@" + mcp.file);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"), cleanups: mcp ? [mcp.cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {

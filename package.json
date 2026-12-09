@@ -16,7 +16,7 @@
     "test:catalog": "node --test scripts/*.test.mjs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test && node --test scripts/harness-tui.test.mjs",
+    "test": "pnpm -r --if-present test && node --test plugins/harness-adapters/test/harness-tui.test.mjs",
     "check:boundaries": "pnpm -r --if-present check:boundaries",
     "verify": "pnpm run build && node ./plugins/channels/_shared/node_modules/@vortex-of-ai/ai-tide-core/scripts/check-repo-health.mjs && pnpm run typecheck && pnpm run check:boundaries && pnpm test && pnpm run validate"
   }

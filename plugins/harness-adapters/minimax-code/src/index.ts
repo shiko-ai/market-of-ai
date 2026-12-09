@@ -8,6 +8,7 @@ import {
   HARNESS_ADAPTER_CAPABILITY,
   PLUGIN_MANIFEST_VERSION,
   PLUGIN_PROTOCOL_MAJOR,
+  notSupported,
   failedPrecondition,
   isVortexError,
   unavailable,
@@ -311,6 +312,8 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
 
   async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
     const { options } = prepareOptions;
+    if (options.mcpServers?.length) throw notSupported("This CLI cannot load the supplied MCP configuration in an isolated terminal session.",
+      { code: "TUI_MCP_UNSUPPORTED" });
     const env = profileEnv(options.environment, Boolean(options.modelEndpoint));
     const args = !options.modelEndpoint && options.model?.trim() ? ["--model", options.model.trim()] : [];
     if (options.nativeSessionId) args.push("--session", options.nativeSessionId);

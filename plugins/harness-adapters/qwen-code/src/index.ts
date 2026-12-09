@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile, geminiMcpServers } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { readUsage } from "./usage.js";
 import { homedir } from "node:os";
@@ -360,7 +361,10 @@ export class QwenCodeAdapter implements HarnessAdapter {
     const permission = options.permissionMode ?? "inherit";
     const mode = { inherit: undefined, "read-only": "plan", edits: "auto-edit", "full-access": "yolo" }[permission];
     if (mode) args.push("--approval-mode", mode);
-    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.QWEN_HOME ?? join(env.HOME, ".qwen"), "skills") });
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, join(env.QWEN_HOME ?? join(env.HOME, ".qwen"), "settings.json"),
+      "mcpServers", options.environment?.env?.QWEN_HOME, geminiMcpServers);
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.QWEN_HOME ?? join(env.HOME, ".qwen"), "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
   }
 
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
