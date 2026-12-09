@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  statuses: write
 
 concurrency:
   group: publish-market-release
@@ -67,19 +68,70 @@ jobs:
         if: inputs.dry_run != true
         run: node scripts/market-release.mjs --verify-only --repo-slug "$GITHUB_REPOSITORY"
 
-      - name: Commit updated release-assets.json & release-receipts.json
+      - name: Stage updated release-assets.json & release-receipts.json
+        id: stage
         if: inputs.dry_run != true
         run: |
           set -euo pipefail
           git config user.name "agora-bot"
           git config user.email "agora-bot@users.noreply.github.com"
+          source=$(git rev-parse HEAD)
           git add release-assets.json release-receipts.json
           if git diff --cached --quiet; then
             echo "No changes to release-assets.json or release-receipts.json."
-          else
-            git commit -m "chore(market): publish verified release-assets.json [skip ci]"
-            git push origin HEAD:refs/heads/main
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          git commit -m "chore(market): publish verified release-assets.json [skip ci]"
+          release_sha=$(git rev-parse HEAD)
+          staging_ref="refs/heads/agora-release-staging/${source:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"
+          git push origin "${release_sha}:${staging_ref}"
+          {
+            echo "changed=true"
+            echo "source_sha=${source}"
+            echo "release_sha=${release_sha}"
+            echo "staging_ref=${staging_ref}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Certify generated release-assets commit SHA with market/pr-validate
+        if: inputs.dry_run != true && steps.stage.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        env:
+          SOURCE_SHA: ${{ steps.stage.outputs.source_sha }}
+          RELEASE_SHA: ${{ steps.stage.outputs.release_sha }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const sourceSha = process.env.SOURCE_SHA;
+            const releaseSha = process.env.RELEASE_SHA;
+            const {data: mainRef} = await github.rest.git.getRef({owner, repo, ref: 'heads/main'});
+            if (mainRef.object.sha !== sourceSha) {
+              throw Error(`main advanced from ${sourceSha} to ${mainRef.object.sha} during release-assets generation`);
+            }
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: releaseSha,
+              context: 'market/pr-validate',
+              state: 'success',
+              target_url: process.env.GITHUB_SERVER_URL + '/' + owner + '/' + repo + '/actions/runs/' + context.runId,
+              description: `Verified release-assets.json generation from ${sourceSha.slice(0, 12)}`,
+            });
+
+      - name: Fast-forward main to verified release-assets commit
+        if: inputs.dry_run != true && steps.stage.outputs.changed == 'true'
+        env:
+          RELEASE_SHA: ${{ steps.stage.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          git push origin "${RELEASE_SHA}:refs/heads/main"
+
+      - name: Clean up temporary release staging ref
+        if: always() && steps.stage.outputs.staging_ref != ''
+        env:
+          STAGING_REF: ${{ steps.stage.outputs.staging_ref }}
+        run: |
+          git push origin ":${STAGING_REF}" || true
 
       - name: Advance catalog-live pointer to verified release commit
         if: inputs.dry_run != true && (github.event_name == 'workflow_run' || inputs.advance_catalog_live == true)
