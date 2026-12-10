@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { HarnessInstallation } from "@vortex-of-ai/ai-law-contracts";
 import { ClaudeCodeAdapter } from "./index.js";
@@ -19,17 +19,28 @@ async function temporary(t: TestContext) {
   return root;
 }
 
-test("Claude discovery keeps a stable entry before distinct versioned installations", { skip: process.platform === "win32" }, async t => {
-  const root = await temporary(t), latest = join(root, "2.1.30"), older = join(root, "2.1.20"), bin = join(root, "bin");
-  await Promise.all([latest, older, bin].map(path => mkdir(path)));
+test("Claude discovery prefers a stable npm-global entry to versioned installations", { skip: process.platform === "win32" }, async t => {
+  const root = await realpath(await temporary(t));
+  const latest = join(root, "2.1.30"), older = join(root, "2.1.20"), bin = join(root, ".npm-global", "bin");
+  await Promise.all([latest, older, bin].map(path => mkdir(path, { recursive: true })));
   await Promise.all([latest, older].map(path => writeFile(join(path, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })));
   const stable = join(bin, "claude");
   await symlink(join(latest, "claude"), stable);
+  const require = createRequire(import.meta.url);
+  const fs = require("node:fs/promises") as typeof import("node:fs/promises");
+  const stat = fs.stat;
+  const fixtureStat = t.mock.method(fs, "stat", (path: string) => stat(path.startsWith(root + sep) ? path : join(root, "missing")));
+  const fixtureHome = t.mock.method(require("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
   const previous = process.env.PATH;
-  t.after(() => { if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous; });
-  process.env.PATH = [latest, older, bin].join(":");
-  const found = (await discoverClaudeExecutables()).filter(path => path.startsWith(root + "/"));
-  assert.deepEqual(found, [stable, join(older, "claude")]);
+  t.after(() => {
+    fixtureStat.mock.restore();
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
+  });
+  process.env.PATH = [latest, older].join(delimiter);
+  assert.deepEqual(await discoverClaudeExecutables(), [stable, join(older, "claude")]);
 });
 
 test("Claude managed accounts keep MCP files in private system temp and keep CLI temp per identity", async t => {

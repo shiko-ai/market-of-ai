@@ -47,7 +47,6 @@ else process.exit(4);
   const options = { entryPath, cwd: root, environment: { dataDir: root }, nativeSessionId: "ses_demo", limit: 1 };
   const adapter = new OpenCodeAdapter(), environment = { ...options.environment, env: { PATH: "" } };
   const { targetId, displayName, kind } = adapter, installation = { targetId, displayName, kind, entryPath, available: true, version: "1.19.5" };
-  assert.deepEqual(await adapter.loginStatus({ environment }), { state: "unknown" });
   assert.deepEqual(await adapter.loginStatus({ installation, environment }), { state: "logged-in" });
   const recent = await adapter.readHistory(options), part = recent.messages[0].parts[0];
   assert.deepEqual([recent.oldestId, part.type, part.type === "tool" && part.callId], ["assistant", "tool", "call"]);

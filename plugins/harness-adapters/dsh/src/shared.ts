@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HarnessEnvironmentSpec, IdentityPermissionMode } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const DSH_TARGET_ID = "dsh-cli" as const;
 export const MODEL_KEY_ENV = "VORTEX_DSH_MODEL_KEY";
@@ -17,14 +18,7 @@ export function asString(value: unknown): string | null {
 }
 
 export function dshExtraDirs(): string[] {
-  if (process.platform === "win32") return [];
-  const home = homedir();
-  return [
-    join(home, ".local", "bin"),
-    join(home, ".bun", "bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ];
+  return commonCliExtraDirs();
 }
 
 export function nativeDshHome(): string {

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const KIMI_TARGET_ID = "kimi-cli" as const;
 
@@ -37,15 +38,7 @@ export function asString(value: unknown): string | null {
 }
 
 export function kimiExtraDirs(): string[] {
-  if (process.platform === "win32") return [];
-  const home = homedir();
-  return [
-    join(home, ".local", "bin"),
-    join(home, ".kimi-code", "bin"),
-    join(home, ".bun", "bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ];
+  return process.platform === "win32" ? [] : [join(homedir(), ".kimi-code", "bin"), ...commonCliExtraDirs()];
 }
 
 export function isKimiDaimonEntry(entryPath: string): boolean {

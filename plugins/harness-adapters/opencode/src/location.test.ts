@@ -1,14 +1,43 @@
 import * as assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { HARNESS_STEER_REASONS, type HarnessInstallation } from "@vortex-of-ai/ai-law-contracts";
+import { findPathExecutables } from "@vortex-of-ai/ai-tide-core";
 import { OpenCodeAdapter } from "./index.js";
 import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
+import { openCodeExtraDirs, openCodeLoginStatus } from "./location.js";
 
 const installation: HarnessInstallation = { targetId: "opencode-cli", displayName: "OpenCode", kind: "cli", entryPath: join(homedir(), "tools", "opencode"), available: true, version: "1.19.5" };
+
+test("OpenCode finds native and npm-global executables outside PATH", { skip: process.platform === "win32" }, async t => {
+  const temporary = await mkdtemp(join(tmpdir(), "opencode-discovery-"));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+  const root = await realpath(temporary), require = createRequire(import.meta.url);
+  const fs = require("node:fs/promises") as typeof import("node:fs/promises");
+  const stat = fs.stat;
+  const fixtureStat = t.mock.method(fs, "stat", (path: string) => stat(path.startsWith(root + sep) ? path : join(root, "missing")));
+  const fixtureHome = t.mock.method(require("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
+  const previous = process.env.PATH;
+  t.after(() => {
+    fixtureStat.mock.restore();
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
+  });
+  process.env.PATH = join(root, "path");
+  assert.deepEqual(await openCodeLoginStatus({ environment: {} }), { state: "unknown" });
+  const entries = [join(root, ".opencode", "bin", "opencode"), join(root, ".npm-global", "bin", "opencode")];
+  for (const entry of entries) {
+    await mkdir(dirname(entry), { recursive: true });
+    await writeFile(entry, "", { mode: 0o755 });
+  }
+  assert.deepEqual(await findPathExecutables(["opencode"], { extraDirs: openCodeExtraDirs() }), entries);
+});
 
 test("OpenCode reconciles detached credentials through a symlink parent and preserves account ownership", async t => {
   const root = await mkdtemp(join(tmpdir(), "shiko-opencode-account-"));

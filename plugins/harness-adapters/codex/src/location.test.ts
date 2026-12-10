@@ -1,18 +1,42 @@
 import * as assert from "node:assert/strict";
 import { lstat, mkdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { CodexAdapter } from "./index.js";
+import { discoverCodexExecutables } from "./location.js";
 import { appServer, temporary } from "./test/fixture.js";
 
 const installation: HarnessInstallation = {
   targetId: "codex-cli", displayName: "Codex", kind: "cli", entryPath: join(homedir(), "tools", "codex"),
   available: true, version: "0.171.0",
 };
+
+test("Codex finds npm-global executables outside PATH without probing the host", { skip: process.platform === "win32" }, async t => {
+  const root = await realpath(await temporary(t));
+  const entry = join(root, ".npm-global", "bin", "codex");
+  await mkdir(dirname(entry), { recursive: true });
+  await writeFile(entry, "", { mode: 0o755 });
+  const require = createRequire(import.meta.url);
+  const fs = require("node:fs/promises") as typeof import("node:fs/promises");
+  const stat = fs.stat;
+  const fixtureStat = t.mock.method(fs, "stat", (path: string) => stat(path.startsWith(root + sep) ? path : join(root, "missing")));
+  const fixtureHome = t.mock.method(require("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
+  const previous = process.env.PATH;
+  t.after(() => {
+    fixtureStat.mock.restore();
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
+  });
+  process.env.PATH = join(root, "path");
+  assert.deepEqual(await discoverCodexExecutables(), [entry]);
+});
 
 test("Codex isolates member paths, preserves login sources and rebinds managed login links", async (t) => {
   const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "member");

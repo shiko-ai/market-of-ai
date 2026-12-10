@@ -13,7 +13,7 @@ import {
 import {
   buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess,
 } from "@vortex-of-ai/ai-tide-core";
-import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
+import { commonCliExtraDirs, linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const CLAUDE_TARGET_ID = "claude-code-cli" as const;
 
@@ -30,9 +30,11 @@ function compareSemverDesc(a: string, b: string): number {
 /** Find standalone `claude` CLI plus binaries bundled inside Claude Desktop on macOS. */
 export async function discoverClaudeExecutables(): Promise<string[]> {
   const home = homedir();
+  const extraDirs = commonCliExtraDirs();
   const candidates: string[] = [
     ...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => resolve(dir, "claude")),
-    ...(await findPathExecutables(["claude"])),
+    ...extraDirs.map(dir => resolve(dir, "claude")),
+    ...(await findPathExecutables(["claude"], { extraDirs })),
     join(home, ".local", "bin", "claude"),
     join(home, ".claude", "local", "claude"),
   ];
@@ -147,7 +149,7 @@ export async function claudeLoginStatus({
   }
   const env = buildIsolatedEnv(process.env, environment.env);
   if (environment.configDir) env.CLAUDE_CONFIG_DIR = environment.configDir;
-  const entry = installation?.entryPath || (await findPathExecutables(["claude"], { env }))[0];
+  const entry = installation?.entryPath || (await findPathExecutables(["claude"], { env, extraDirs: commonCliExtraDirs() }))[0];
   if (!entry) return { state: "unknown" };
 
   const result = await runProcess(entry, ["auth", "status", "--json"], { env, timeoutMs: 6_000 });

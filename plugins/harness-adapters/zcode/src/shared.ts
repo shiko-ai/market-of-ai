@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { HarnessEnvironmentSpec } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const ZCODE_TARGET_ID = "zcode-cli" as const;
 
@@ -37,14 +38,7 @@ export function asString(value: unknown): string | null {
 }
 
 export function zcodeExtraDirs(): string[] {
-  if (process.platform === "win32") return [];
-  const home = homedir();
-  return [
-    join(home, ".local", "bin"),
-    join(home, ".bun", "bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ];
+  return commonCliExtraDirs();
 }
 
 export function isZcodeScript(entryPath: string): boolean {

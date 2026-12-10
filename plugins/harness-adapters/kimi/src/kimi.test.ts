@@ -1,14 +1,38 @@
 import assert from "node:assert/strict";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import test from "node:test";
-import { runProcess } from "@vortex-of-ai/ai-tide-core";
+import { findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
 import { readDaimonWire } from "./daimon-wire.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { kimiGatewayConfig } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
+import { kimiExtraDirs } from "./shared.js";
+
+test("Kimi finds both its native and npm-global executables outside PATH", { skip: process.platform === "win32" }, async t => {
+  const temporary = await mkdtemp(join(tmpdir(), "kimi-discovery-"));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+  const root = await realpath(temporary);
+  const entries = [join(root, ".kimi-code", "bin", "kimi"), join(root, ".npm-global", "bin", "kimi-code")];
+  for (const entry of entries) {
+    await mkdir(dirname(entry), { recursive: true });
+    await writeFile(entry, "", { mode: 0o755 });
+  }
+  const fixtureHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
+  const previous = process.env.PATH;
+  t.after(() => {
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
+  });
+  process.env.PATH = join(root, "path");
+  const extraDirs = kimiExtraDirs().filter(dir => dir.startsWith(root + sep));
+  assert.deepEqual(await findPathExecutables(["kimi", "kimi-code"], { extraDirs }), entries);
+});
 
 test("Kimi lists model aliases and effort from the selected CLI profile", async t => {
   const root = await mkdtemp(join(tmpdir(), "kimi-models-test-"));
