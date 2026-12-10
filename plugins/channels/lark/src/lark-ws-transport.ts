@@ -47,7 +47,7 @@ export const larkWsTransport: LarkTransport = {
           chatType: message.chat_type,
           senderOpenId,
           senderType: sender.sender_type,
-          messageType: message.message_type,
+          messageType: message.message_type, content: message.content,
           text: message.message_type === "text" ? textFromContent(message.content) : undefined,
         });
       },

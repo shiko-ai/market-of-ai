@@ -32,6 +32,16 @@
       ]
     }
   ],
+  "egressHosts": [
+    "open.feishu.cn",
+    "open.larksuite.com",
+    "*.feishu.cn",
+    "*.larksuite.com",
+    "*.larkoffice.com",
+    "*.feishucdn.com",
+    "*.larksuitecdn.com",
+    "*.byteimg.com"
+  ],
   "entry": {
     "module": "./dist/index.js"
   }

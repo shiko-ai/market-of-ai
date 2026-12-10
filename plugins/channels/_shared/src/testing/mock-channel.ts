@@ -28,7 +28,7 @@ export async function until(check: () => unknown | Promise<unknown>, timeout = 3
 }
 
 type MockRequest = { method?: string; url: URL; headers: IncomingHttpHeaders; body: Buffer; json: WireObject };
-type MockReply = { status?: number; body?: WireObject; headers?: Record<string, string> };
+type MockReply = { status?: number; body?: WireObject | Buffer; headers?: Record<string, string> };
 type MockHandlers = {
   http?(request: MockRequest): MockReply | Promise<MockReply>;
   upgrade?(url: URL): MockReply | undefined;
@@ -53,7 +53,7 @@ export async function mockChannel(t: TestContext, handlers: MockHandlers) {
       requests.push(request);
       const reply = await handlers.http?.(request) ?? { status: 404 };
       response.writeHead(reply.status ?? 200, { "content-type": "application/json", ...reply.headers });
-      response.end(reply.body && JSON.stringify(reply.body));
+      response.end(Buffer.isBuffer(reply.body) ? reply.body : reply.body && JSON.stringify(reply.body));
     } catch (error) {
       errors.push(error);
       response.writeHead(500, { connection: "close" }).end();

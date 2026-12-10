@@ -1,5 +1,5 @@
 import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
-import { channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
+import { channelAttachmentsSchema, channelBindingSchemas, channelPairingInputSchema, type AccountConfig } from "@shiko-ai/channel-shared";
 import { z } from "@vortex-of-ai/ai-tide-core";
 
 export const SPEC_VERSION_RE = /^1(?:\.\d+){0,2}$/;
@@ -79,10 +79,10 @@ export const apiBaseUrlSchema = z.string().transform((value, ctx) => {
 export const bindingSchemas = channelBindingSchemas(wechatUserIdSchema, "WeChat chat IDs must be unique.");
 export const channelDeliverInputSchema = z.object({
   externalChatId: wechatUserIdSchema,
-  text: z.string().trim().min(1, "Message text is required.").max(64_000),
+  text: z.string().trim().max(64_000), attachments: channelAttachmentsSchema.optional(),
   // Silently ignored by iLink sendmessage if unsupported (146re收口 1).
   replyToExternalId: z.string().optional(),
-});
+}).refine(input => Boolean(input.text || input.attachments?.length), "A text message or attachment is required.");
 export const allowedSenderSchema = z.object({
   userId: wechatUserIdSchema,
   displayName: z.string().trim().max(160).optional(),

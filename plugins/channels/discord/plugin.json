@@ -35,7 +35,9 @@
   "egressHosts": [
     "discord.com",
     "gateway.discord.gg",
-    "gateway-*.discord.gg"
+    "gateway-*.discord.gg",
+    "cdn.discordapp.com",
+    "media.discordapp.net"
   ],
   "entry": {
     "module": "./dist/index.js"

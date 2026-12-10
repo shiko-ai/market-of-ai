@@ -195,8 +195,7 @@ export class LarkService {
       const auth = await prepare();
       const replyTo = input.replyToExternalId;
       const replyToExternalId = replyTo && this.seenMessages.get(replyTo) === input.externalChatId ? replyTo : undefined;
-      const externalMessageIds = await this.api.sendText({ ...auth, signal }, { ...input, replyToExternalId }, async () => { await prepare(); });
-      return { delivered: true, externalMessageIds };
+      return this.api.sendDelivery({ ...auth, signal }, { ...input, replyToExternalId }, async () => { await prepare(); });
     });
   }
 
@@ -372,17 +371,24 @@ export class LarkService {
         await this.saveSender(senderOpenId, chatId);
         this.changed(true);
       }
-      return { sender, binding: this.bindings.find(chatId) };
+      return { sender, binding: this.bindings.find(chatId), secretaryId: this.account.metadata.secretaryId };
     });
     if (!route || signal.aborted) return;
     this.remember(message);
     if (!route.binding) return;
-    if (!text) return this.notify(message, "当前版本仅支持纯文本消息。", signal);
     if (!this.hasBridge()) return this.notify(message, "主应用渠道桥接尚未就绪，消息暂未送达。", signal);
     try {
+      const media = message.messageType !== "text"
+        ? await this.api.messageMedia({ ...this.requireCredentials(signal), signal }, message) : undefined;
+      const caption = text ?? media?.text?.trim();
+      if (!caption && !media?.attachments.length && !media?.notices.length) {
+        return this.notify(message, "此飞书/Lark 消息类型暂不支持转发，请在原渠道查看。", signal);
+      }
+      if (signal.aborted || !this.findSender(senderOpenId) || !this.bindings.matchesTarget(chatId, route.binding.target, route.secretaryId)) return;
       await this.callBridge("channelBridge.inbound", {
           accountId: this.account.accountId, externalChatId: chatId, externalMessageId: messageId, senderId: senderOpenId, senderName: route.sender.displayName,
-        text, target: route.binding.target,
+        text: [caption, ...(media?.notices ?? [])].filter(Boolean).join('\n'),
+        ...(media?.attachments.length && { attachments: media.attachments }), target: route.binding.target,
       });
     } catch (error) {
       const code = isVortexError(error) ? error.code : "INTERNAL";

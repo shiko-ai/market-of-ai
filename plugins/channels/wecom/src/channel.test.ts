@@ -1,3 +1,4 @@
+import { createCipheriv } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { frame, mockChannel, until } from "@shiko-ai/channel-shared/testing";
@@ -59,7 +60,7 @@ test("WeCom acks subscription, backs off the HTTP upgrade, reconnects and sends 
   message("channel", { compat_info: { source: "channel" } });
   await until(() => f.inbound.length === 2 && heartbeats > 0);
   assert.deepEqual(f.inbound.map(row => [row.externalChatId, row.externalMessageId, row.text]),
-    [[dm, "m1", "direct"], [group, "m2", "group @bot"]]);
+    [[dm, "m1", "direct"], [group, "m2", "group @bot\n[附件 attachment 缺少可下载内容，请在原渠道查看]"]]);
 
   const long = "汉".repeat(6826) + "😀tail";
   assert.equal((await f.call<{ externalMessageIds: string[] }>("channel.deliver",
@@ -104,4 +105,63 @@ test("WeCom subscription failure is redacted and leaves no reconnect or pending 
   await f.privateState([botId, secret], failure);
   assert.equal(f.upgrades.length, 1);
   await f.free();
+});
+
+test("WeCom decrypts both padding widths, preserves voice text, and uploads acknowledged chunks with explicit fallback", async t => {
+  const key = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
+  const image = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(24)]);
+  const file = Buffer.from("%PDF-16-char----");
+  assert.equal(file.length, 16);
+  const encrypt = (data: Buffer, pad: number, corrupt = false) => {
+    const padding = Buffer.alloc(pad, pad);
+    if (corrupt) padding[0] = 0;
+    const cipher = createCipheriv("aes-256-cbc", key, key.subarray(0, 16)).setAutoPadding(false);
+    return Buffer.concat([cipher.update(Buffer.concat([data, padding])), cipher.final()]);
+  };
+  const inBytes: Record<string, Buffer> = { "/image": encrypt(image, 32), "/file": encrypt(file, 16), "/bad": encrypt(file, 16, true) };
+  const frames: { cmd: string; body: Record<string, unknown> }[] = [];
+  let rejectUploads = false;
+  const f = await mockChannel(t, {
+    http: request => ({ body: inBytes[request.url.pathname] }),
+    connect: socket => socket.on("message", raw => {
+      const { cmd, headers, body } = JSON.parse(raw.toString());
+      if (cmd !== "aibot_subscribe" && cmd !== "ping") frames.push({ cmd, body });
+      if (cmd === "aibot_upload_media_init" && rejectUploads) frame(socket, { headers, errcode: 40001 });
+      else frame(socket, { headers, errcode: 0,
+        body: cmd === "aibot_upload_media_init" ? { upload_id: "upload" }
+          : cmd === "aibot_upload_media_finish" ? { media_id: "saved" } : undefined });
+    }),
+  });
+  await f.activate(createWecomPlugin({ gatewayUrl: f.gatewayUrl }), { botId, secret });
+  await f.call("channel.auth.action", { action: "test" });
+  await f.bind(dm);
+  const inbound = (id: string, message: object) => frame(f.current(), {
+    cmd: "aibot_msg_callback", headers: { req_id: "req-" + id },
+    body: { msgid: id, aibotid: botId, chattype: "single", from: { userid: "employee01" }, ...message },
+  });
+  inbound("mixed", { msgtype: "mixed", mixed: { msg_item: [
+    { msgtype: "text", text: { content: "with image" } }, { msgtype: "image", image: { url: f.apiBaseUrl + "/image", aeskey: key.toString("base64") } },
+  ] } });
+  inbound("file", { msgtype: "file", file: { url: f.apiBaseUrl + "/file", aeskey: " " + key.toString("base64").replace(/=+$/, "") + " ", filename: "x.pdf" } });
+  inbound("voice", { msgtype: "voice", voice: { content: "transcription", url: f.apiBaseUrl + "/bad", aeskey: key.toString("base64") } });
+  await until(() => f.inbound.length === 3);
+  const byId = new Map(f.inbound.map(row => [row.externalMessageId, row]));
+  assert.equal(byId.get("mixed")?.attachments?.[0].dataBase64, image.toString("base64"));
+  assert.equal(byId.get("file")?.attachments?.[0].dataBase64, file.toString("base64"));
+  assert.equal(byId.get("voice")?.attachments?.[0].transcript, "transcription");
+  assert.equal(byId.get("voice")?.attachments?.[0].dataBase64, undefined);
+  assert.match(byId.get("voice")!.text, /无法下载/);
+  const big = Buffer.concat([file, Buffer.alloc(512 * 1024)]);
+  const attachments = [byId.get("mixed")!.attachments![0], { kind: "file", mimeType: "application/pdf", filename: "large.pdf", dataBase64: big.toString("base64") }];
+  const result = await f.call<{ externalMessageIds: string[] }>("channel.deliver", { externalChatId: dm, text: "", replyToExternalId: "mixed", attachments });
+  assert.equal(result.externalMessageIds.length, 2);
+  assert.deepEqual(frames.filter(row => row.cmd.endsWith("_init")).map(row => [row.body.type, row.body.total_chunks]), [["image", 1], ["file", 2]]);
+  const chunks = frames.filter(row => row.cmd.endsWith("_chunk")).slice(1);
+  assert.deepEqual(chunks.map(row => row.body.chunk_index), [0, 1]);
+  assert.ok(Buffer.concat(chunks.map(row => Buffer.from(String(row.body.base64_data), "base64"))).equals(big));
+  assert.deepEqual(frames.filter(row => /(?:respond_msg|send_msg)$/.test(row.cmd)).map(row => row.body.msgtype), ["image", "file"]);
+  rejectUploads = true;
+  const rejected = await f.call<{ warnings: string[] }>("channel.deliver", { externalChatId: dm, text: "", attachments: attachments.slice(1) });
+  assert.match(rejected.warnings[0], /large\.pdf/);
+  assert.equal(frames.at(-1)?.body.msgtype, "markdown");
 });

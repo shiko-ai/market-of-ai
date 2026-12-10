@@ -8,19 +8,41 @@ const bot = "UBOT", dm = "DDIRECT", channel = "CCHANNEL", root = "1700000000.000
 
 test("Slack Socket Mode acks envelopes, renews tickets and posts split replies to the original Thread", async t => {
   const acks: string[] = [];
-  let pings = 0, tickets = 0, sends = 0, limitedAt = 0;
+  let pings = 0, tickets = 0, sends = 0, limitedAt = 0, missingScope = false;
+  const media = [Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('OggS audio'), Buffer.from('%PDF- file')];
   const f: Awaited<ReturnType<typeof mockChannel>> = await mockChannel(t, {
     http: request => {
       if (request.url.pathname === "/api/apps.connections.open") {
         assert.equal(request.headers.authorization, "Bearer " + appToken);
         return { body: { ok: true, url: f.gatewayUrl + "?ticket=slack-ws-ticket-" + ++tickets } };
       }
+      const path = request.url.pathname;
+      if (path.startsWith("/upload/")) {
+        assert.equal(request.headers.authorization, undefined);
+        assert.ok(media[Number(path.slice(8))].equals(request.body));
+        return { body: Buffer.from("OK") };
+      }
       assert.equal(request.headers.authorization, "Bearer " + botToken);
+      if (path.startsWith("/media/")) return { body: media[Number(path.slice(7))] };
+      if (path === "/api/files.getUploadURLExternal") {
+        if (missingScope) return { body: { ok: false, error: "missing_scope" } };
+        assert.match(String(request.headers["content-type"]), /^application\/x-www-form-urlencoded/);
+        const params = new URLSearchParams(request.body.toString());
+        const index = ["photo.png", "voice.ogg", "spec.pdf"].indexOf(params.get("filename")!);
+        assert.equal(params.get("length"), String(media[index].length));
+        return { body: { ok: true, upload_url: f.apiBaseUrl + "/upload/" + index, file_id: "NEW" + index } };
+      }
+      if (path === "/api/files.completeUploadExternal") {
+        assert.equal(request.json.thread_ts, root);
+        assert.equal(request.json.channel_id, channel);
+        assert.equal(request.json.initial_comment, "Media caption");
+        return { body: { ok: true, files: request.json.files } };
+      }
       if (request.url.pathname === "/api/auth.test") return { body: { ok: true, user_id: bot, team_id: "TOWNER" } };
       if (request.url.pathname === "/api/files.info") {
         assert.equal(request.method, "GET");
         assert.equal(request.url.searchParams.get("file"), "FFILE");
-        return { body: { ok: true, file: { title: "spec.txt", permalink: "https://example.slack.com/files/UHUMAN/FFILE" } } };
+        return { body: { ok: true, file: { name: "spec.pdf", url_private_download: f.apiBaseUrl + "/media/2" } } };
       }
       if (request.url.pathname === "/api/conversations.open") {
         assert.equal(request.json.users, "UHUMAN");
@@ -48,14 +70,16 @@ test("Slack Socket Mode acks envelopes, renews tickets and posts split replies t
     type: "events_api", envelope_id, payload: { type: "event_callback", team_id, event: { user: "UHUMAN", ...content } },
   });
   event("direct", { type: "message", channel: dm, ts: root, text: "hello" });
-  event("thread", { type: "app_mention", channel, thread_ts: root, ts: "1700000000.000200", text: "<@UBOT> thread", files: [{ id: "FFILE" }] });
+  event("thread", { type: "app_mention", channel, thread_ts: root, ts: "1700000000.000200", text: "<@UBOT> thread", files: [{ name: 'photo.png', url_private_download: f.apiBaseUrl + '/media/0' },
+    { name: 'voice.ogg', url_private_download: f.apiBaseUrl + '/media/1' }, { id: 'FFILE' }] });
   event("bot", { type: "message", channel: dm, user: bot, ts: "1700000000.000300", text: "ignore" });
   event("ordinary", { type: "message", channel, ts: "1700000000.000400", text: "ignore" });
   event("foreign", { type: "app_mention", channel, ts: "1700000000.000500", text: "ignore" }, "TOTHER");
   await until(() => f.inbound.length === 2 && acks.length === 5 && pings > 0);
   assert.deepEqual(acks, ["direct", "thread", "bot", "ordinary", "foreign"]);
   assert.equal(f.inbound[0].text, "hello");
-  assert.equal(f.inbound[1].text, "thread\nspec.txt https://example.slack.com/files/UHUMAN/FFILE");
+  assert.equal(f.inbound[1].text, "thread");
+  assert.deepEqual(f.inbound[1].attachments?.map(file => file.dataBase64), media.map(bytes => bytes.toString("base64")));
   const replyToExternalId = f.inbound[1].externalMessageId;
 
   frame(f.current(), { type: "disconnect", reason: "refresh_requested" });
@@ -73,6 +97,15 @@ test("Slack Socket Mode acks envelopes, renews tickets and posts split replies t
   await assert.rejects(f.call("channel.deliver", { externalChatId: dm, replyToExternalId, text: "wrong chat" }), { code: "INVALID_ARGUMENT" });
   await f.call("channel.sendTest", { externalChatId: "UHUMAN", text: "open a DM" });
   assert.equal(f.requests.at(-1)?.json.channel, dm);
+  const attachments = f.inbound[1].attachments;
+  assert.deepEqual(await f.call("channel.deliver", { externalChatId: channel, replyToExternalId, text: "Media caption", attachments }),
+    { delivered: true, externalMessageIds: ["NEW0", "NEW1", "NEW2"] });
+  missingScope = true;
+  const fallback = await f.call<{ warnings: string[] }>("channel.deliver", {
+    externalChatId: channel, replyToExternalId, text: "", attachments: attachments?.slice(0, 1),
+  });
+  assert.match(fallback.warnings[0], /files:write/);
+  assert.match(String(f.requests.at(-1)?.json.text), /photo\.png.*files:write/);
   const revoked = () => f.requests.filter(row => row.json.text === "revoke during backoff").length;
   const rejected = assert.rejects(f.call("channel.deliver", { externalChatId: channel, text: "revoke during backoff" }),
     { code: "FAILED_PRECONDITION" });
@@ -107,4 +140,40 @@ test("Slack rejects a Socket Mode endpoint outside the allowlist and holds app c
   assert.equal(f.upgrades.length, 0);
   await f.privateState([appToken, botToken], failure);
   await f.free();
+});
+
+test("Slack preserves arrival order during a slow download without blocking a different chat", async t => {
+  let releaseDownload!: () => void;
+  const pendingDownload = new Promise<void>(resolve => { releaseDownload = resolve; });
+  t.after(releaseDownload);
+  const png = Buffer.from("89504e470d0a1a0a", "hex");
+  const f: Awaited<ReturnType<typeof mockChannel>> = await mockChannel(t, {
+    http: async request => {
+      if (request.url.pathname === "/api/auth.test") return { body: { ok: true, user_id: bot, team_id: "TOWNER" } };
+      if (request.url.pathname === "/api/apps.connections.open") return { body: { ok: true, url: f.gatewayUrl + "?ticket=fixture" } };
+      await pendingDownload;
+      return { body: png };
+    },
+    connect: socket => frame(socket, { type: "hello" }),
+  });
+  await f.activate(createSlackPlugin({ apiBaseUrl: f.apiBaseUrl, gatewayUrl: f.gatewayUrl }), { appToken, botToken });
+  await f.call("channel.auth.action", { action: "test" });
+  await f.bind(dm);
+  const secondChat = "DOTHER";
+  await f.bind(secondChat);
+  const event = (id: number, channel: string, data: object) => frame(f.current(), {
+    type: "events_api", envelope_id: "env-" + id, payload: { type: "event_callback", team_id: "TOWNER",
+      event: { type: "message", channel, ts: "1700000000.00000" + id, user: "UHUMAN", ...data } },
+  });
+  event(1, dm, { files: [{ name: "slow.png", url_private_download: f.apiBaseUrl + "/slow" }] });
+  await until(() => f.requests.some(request => request.url.pathname === "/slow"));
+  event(2, dm, { text: "later text" });
+  event(3, secondChat, { text: "other chat" });
+  await until(() => f.inbound.some(row => row.externalChatId === secondChat));
+  assert.equal(f.inbound.some(row => row.externalChatId === dm), false);
+  releaseDownload();
+  await until(() => f.inbound.filter(row => row.externalChatId === dm).length === 2);
+  const [image, text] = f.inbound.filter(row => row.externalChatId === dm);
+  assert.equal(image.attachments?.[0].dataBase64, png.toString("base64"));
+  assert.equal(text.text, "later text");
 });

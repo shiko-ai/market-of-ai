@@ -17,6 +17,8 @@ const messageEventSchema = z.object({
     id: z.string().regex(LINE_MESSAGE_ID_RE),
     text: z.string().optional(),
     quoteToken: z.string().optional(),
+    fileName: z.string().optional(), fileSize: z.number().nonnegative().optional(), duration: z.number().nonnegative().optional(),
+    contentProvider: z.object({ type: z.string() }).optional(),
   }),
 });
 export type LineMessage = z.infer<typeof messageEventSchema>;

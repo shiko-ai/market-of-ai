@@ -32,6 +32,9 @@
       ]
     }
   ],
+  "egressHosts": [
+    "api.telegram.org"
+  ],
   "entry": {
     "module": "./dist/index.js"
   }

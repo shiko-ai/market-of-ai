@@ -1,6 +1,10 @@
-import type { ChannelFetch } from "@shiko-ai/channel-shared";
+import {
+  collectInboundMedia, decodeAttachmentData, downloadChannelMedia, encodeMultipartFormData, rasterAttachment, sanitizeFilename,
+  type ChannelFetch, type ChannelMediaSource,
+} from "@shiko-ai/channel-shared";
 import { setTimeout as delay } from "node:timers/promises";
-import { invalidArgument, isVortexError, VortexError } from "@vortex-of-ai/ai-law-contracts";
+import { DEFAULT_CHANNEL_ATTACHMENT_MAX_BYTES, invalidArgument, isVortexError, unavailable, VortexError, type ChannelDeliverInput } from "@vortex-of-ai/ai-law-contracts";
+import { TELEGRAM_API_HOST } from "./contract.js";
 
 const MESSAGE_LIMIT = 4000;
 
@@ -14,11 +18,18 @@ export interface TelegramSender extends TelegramBot {
   last_name?: string;
 }
 
+type TelegramFile = { file_id: string; file_size?: number; file_name?: string; mime_type?: string; duration?: number; width?: number; height?: number };
+
 export interface TelegramMessage {
   message_id: number;
   chat: { id: number; type: string };
   from?: TelegramSender;
   text?: string;
+  caption?: string;
+  photo?: TelegramFile[];
+  audio?: TelegramFile;
+  voice?: TelegramFile;
+  document?: TelegramFile;
 }
 
 export interface TelegramUpdate {
@@ -50,7 +61,7 @@ function* splitMessage(text: string): Generator<string> {
 }
 
 export class TelegramApi {
-  constructor(private readonly apiBaseUrl = "https://api.telegram.org",
+  constructor(private readonly apiBaseUrl = "https://" + TELEGRAM_API_HOST,
     private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
 
   getMe(token: string, signal?: AbortSignal): Promise<TelegramBot> {
@@ -111,12 +122,89 @@ export class TelegramApi {
     return externalMessageIds;
   }
 
+  async messageMedia(token: string, message: TelegramMessage, signal: AbortSignal) {
+    const photos = Array.isArray(message.photo) ? message.photo : [];
+    const photo = photos.reduce<TelegramFile | undefined>((best, file) => {
+      if (!file?.file_id || (file.file_size ?? 0) > DEFAULT_CHANNEL_ATTACHMENT_MAX_BYTES) return best;
+      return !best || (file.width ?? 0) * (file.height ?? 0) >= (best.width ?? 0) * (best.height ?? 0) ? file : best;
+    }, undefined);
+    const sources: ChannelMediaSource[] = [];
+    for (const [kind, file] of [["image", photo ?? photos.at(-1)], ["audio", message.voice ?? message.audio], ["file", message.document]] as const) {
+      if (!file) continue;
+      sources.push({ kind, filename: file.file_name, mimeType: file.mime_type, bytes: file.file_size, width: file.width, height: file.height,
+        durationSec: file.duration, load: maxBytes => this.downloadFile(token, file.file_id, maxBytes, signal) });
+    }
+    return collectInboundMedia(sources, signal);
+  }
+
+  private async downloadFile(token: string, id: string, maxBytes: number, signal: AbortSignal) {
+    const { file_path: path, file_size: size } = await this.request<{ file_path?: string; file_size?: number }>(token, "getFile", { file_id: id }, signal);
+    if (!path || !path.split("/").every(part => /^[\w.-]{1,256}$/.test(part) && part !== "." && part !== "..")) {
+      throw invalidArgument("Telegram 返回了无效的文件路径。");
+    }
+    if ((size ?? 0) > maxBytes) throw invalidArgument("Telegram 附件超过大小限额。");
+    const base = new URL(this.apiBaseUrl), tokenPath = encodeURIComponent(token).replaceAll("%3A", ":");
+    try {
+      return await downloadChannelMedia(this.requestFetch, new URL(`/file/bot${tokenPath}/${path}`, base), {
+        hosts: [TELEGRAM_API_HOST], localOrigin: base.origin, signal, maxBytes,
+      });
+    } catch (error) {
+      throw unavailable(redactToken(error instanceof Error ? error.message : "Telegram 附件下载失败。", token));
+    }
+  }
+
+  async sendDelivery(token: string, input: ChannelDeliverInput, signal: AbortSignal, beforeSend: () => void) {
+    const { externalChatId: chatId, text, replyToExternalId: replyToMessageId, attachments } = input;
+    const externalMessageIds: string[] = [];
+    const replyId = replyToMessageId === undefined ? undefined : Number(replyToMessageId);
+    if (replyId !== undefined && !Number.isSafeInteger(replyId)) throw invalidArgument("Telegram reply message ID is out of range.");
+    const sendText = () => this.sendMessage(token, { chatId, text, replyToMessageId, signal, beforeSend });
+    if (!attachments?.length) return sendText();
+    try {
+      const caption = text.length <= 1024 ? text : "";
+      if (!caption && text) externalMessageIds.push(...await sendText());
+      for (const [index, attachment] of attachments.entries()) {
+        const data = decodeAttachmentData(attachment), filename = sanitizeFilename(attachment.filename, attachment.mimeType);
+        const media = rasterAttachment(attachment, data) ? "photo" : "document";
+        const send = async (field: "photo" | "document") => {
+          const multipart = encodeMultipartFormData([
+            { name: "chat_id", data: chatId }, { name: field, filename, data, mimeType: attachment.mimeType },
+            ...(index === 0 && caption ? [{ name: "caption", data: caption }] : []),
+            ...(replyId === undefined ? [] : [{ name: "reply_parameters", data: JSON.stringify({ message_id: replyId }) }]),
+          ]);
+          const call = () => {
+            beforeSend();
+            return this.request<{ message_id: number }>(token, field === "photo" ? "sendPhoto" : "sendDocument", {}, signal, 30_000, multipart);
+          };
+          return call().catch(async error => {
+            const wait = isVortexError(error) ? error.details?.retryAfterMs : undefined;
+            if (typeof wait !== "number") throw error;
+            await delay(wait, undefined, { signal });
+            return call();
+          });
+        };
+        const sent = await send(media).catch(error => {
+          if (media !== "photo" || !isVortexError(error) || error.details?.httpStatus !== 400) throw error;
+          return send("document");
+        });
+        if (!Number.isSafeInteger(sent.message_id)) throw unavailable("Telegram 未返回有效的附件发送回执。");
+        externalMessageIds.push(String(sent.message_id));
+      }
+      return externalMessageIds;
+    } catch (error) {
+      if (!externalMessageIds.length) throw error;
+      const cause = isVortexError(error) ? error : unavailable("Telegram 附件未完整送达。");
+      throw new VortexError(cause.code, redactToken(cause.message, token), { ...cause.details, deliveredExternalMessageIds: externalMessageIds });
+    }
+  }
+
   private async request<T>(
     token: string,
     method: string,
     body: Record<string, unknown>,
     signal?: AbortSignal,
     timeoutMs = 15_000,
+    multipart?: ReturnType<typeof encodeMultipartFormData>,
   ): Promise<T> {
     const deadline = AbortSignal.timeout(timeoutMs);
     let response: Response;
@@ -124,8 +212,8 @@ export class TelegramApi {
       const tokenPath = encodeURIComponent(token).replaceAll("%3A", ":");
       response = await this.requestFetch(`${this.apiBaseUrl.replace(/\/$/, "")}/bot${tokenPath}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        headers: { "content-type": multipart?.contentType ?? "application/json" },
+        body: multipart?.body ?? JSON.stringify(body),
         redirect: "error",
         signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       });

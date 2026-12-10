@@ -1,44 +1,21 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { failedPrecondition, invalidArgument, unavailable, type ChannelDeliverInput } from "@vortex-of-ai/ai-law-contracts";
+import { randomBytes } from "node:crypto";
+import { failedPrecondition, invalidArgument, unavailable, VortexError, isVortexError, MAX_CHANNEL_MESSAGE_MEDIA_BYTES, type ChannelDeliverInput } from "@vortex-of-ai/ai-law-contracts";
 import {
-  ChannelSocket, channelEndpoint, jsonBody, list, object, requestJson, retryLimited, string,
+  ChannelSocket, channelEndpoint, collectInboundMedia, decodeAttachmentData, downloadChannelMedia,
+  encodeMultipartFormData, jsonBody, list, object, requestJson, retryLimited, sanitizeFilename, string,
   type SocketChannelIO, type SocketDelivery, type SocketTiming, type WireObject,
 } from "@shiko-ai/channel-shared/socket";
-import { PLUGIN_MANIFEST } from "./contract.js";
+import { DISCORD_MEDIA_HOSTS, DISCORD_GATEWAY_HOSTS, PLUGIN_MANIFEST } from "./contract.js";
 
 export const snowflake = /^[0-9]{1,20}$/;
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const allowedHosts = PLUGIN_MANIFEST.egressHosts;
-const cdn = ["cdn.discordapp.com", "media.discordapp.net"];
 const mention = (userId: string) => new RegExp("<@!?" + userId + ">", "g");
 const fatalCloseCodes = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 const intents = (1 << 0) | (1 << 9) | (1 << 12);
 const userAgent = { "user-agent": "DiscordBot (https://github.com/shiko-ai/market-of-ai, " + PLUGIN_MANIFEST.version + ")" };
 
 type Credentials = { botToken?: string; allowedGuilds?: string; allowedChannels?: string; allowedUsers?: string };
-type Attachment = { filename: string; dataBase64: string; contentType?: string };
-export interface DiscordDelivery extends ChannelDeliverInput { attachments?: Attachment[]; approvalId?: string }
+export interface DiscordDelivery extends ChannelDeliverInput { approvalId?: string }
 type Options = SocketTiming & { apiBaseUrl?: string; gatewayUrl?: string };
-
-function multipart(payload: WireObject, attachments: Attachment[]) {
-  const boundary = "shiko-" + randomUUID();
-  const files = attachments.map(({ dataBase64 }) => Buffer.from(dataBase64, "base64"));
-  if (files.some(file => file.length > MAX_ATTACHMENT_BYTES)) throw invalidArgument("Discord 单个附件不能超过 10 MiB。");
-  const sections: Buffer[] = [
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payload)}\r\n`),
-  ];
-  attachments.forEach(({ filename, contentType }, index) => {
-    sections.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="files[${index}]"; filename="${filename}"\r\nContent-Type: ${contentType ?? "application/octet-stream"}\r\n\r\n`),
-      files[index], Buffer.from("\r\n"));
-  });
-  sections.push(Buffer.from(`--${boundary}--\r\n`));
-  const bytes = sections.reduce((total, part) => total + part.length, 0);
-  if (bytes > 25 * 1024 * 1024) throw invalidArgument("Discord 消息请求不能超过 25 MiB。");
-  return {
-    method: "POST", headers: { "content-type": "multipart/form-data; boundary=" + boundary },
-    body: Buffer.concat(sections, bytes),
-  };
-}
 
 export function discordTransport(io: SocketChannelIO, credentials: Credentials, options: Options) {
   const headers = { ...userAgent, authorization: "Bot " + credentials.botToken };
@@ -66,7 +43,7 @@ export function discordTransport(io: SocketChannelIO, credentials: Credentials, 
       && allowedChannel(guildId, chatId, threadParents.get(chatId));
   }
 
-  function receiveMessage(message: WireObject) {
+  async function receiveMessage(message: WireObject, signal: AbortSignal) {
     const author = object(message.author), guildId = string(message.guild_id), chatId = string(message.channel_id);
     const senderId = string(author.id), messageId = string(message.id);
     if (!channelAllowed(guildId, chatId, senderId) || !snowflake.test(messageId) ||
@@ -75,18 +52,21 @@ export function discordTransport(io: SocketChannelIO, credentials: Credentials, 
     const replied = object(message.referenced_message);
     if (guildId && !list(message.mentions).some(user => object(user).id === botId) && object(replied.author).id !== botId) return;
     const text = content.replace(mention(botId), "").trim();
-    const files = list(message.attachments).flatMap(value => {
-      const attachment = object(value);
-      try {
-        const url = channelEndpoint(string(attachment.url), "https:", cdn);
-        return [(string(attachment.filename) || "附件") + " " + url.href];
-      } catch { return []; }
-    });
+    const files = list(message.attachments);
     const quoted = string(replied.content).trim();
-    const body = [text, ...files, ...(quoted && !/^\/(approve|deny|pair)\b/.test(text) ? ["> " + quoted.replaceAll("\n", "\n> ")] : [])]
+    const body = [text, ...(quoted && !/^\/(approve|deny|pair)\b/.test(text) ? ["> " + quoted.replaceAll("\n", "\n> ")] : [])]
       .filter(Boolean).join("\n");
-    void io.receive({ chatId, messageId, senderId, senderName: string(author.global_name) || string(author.username),
-      privateChat: !guildId, text: body });
+    await io.receive({ chatId, messageId, senderId, senderName: string(author.global_name) || string(author.username),
+      privateChat: !guildId, text: body }, files.length ? () => collectInboundMedia(files.map(value => {
+      const file = object(value);
+      return { filename: string(file.filename), mimeType: string(file.content_type) || undefined,
+        kind: typeof file.duration_secs === "number" ? "audio" : "file",
+        bytes: typeof file.size === "number" ? file.size : undefined,
+        durationSec: typeof file.duration_secs === "number" ? file.duration_secs : undefined,
+        width: typeof file.width === "number" ? file.width : undefined, height: typeof file.height === "number" ? file.height : undefined,
+        load: maxBytes => downloadChannelMedia(io.fetch, string(file.url),
+          { hosts: DISCORD_MEDIA_HOSTS, localOrigin: options.apiBaseUrl && api.origin, signal, maxBytes }) };
+    }), signal) : undefined);
   }
 
   async function interaction(message: WireObject, signal: AbortSignal) {
@@ -111,7 +91,7 @@ export function discordTransport(io: SocketChannelIO, credentials: Credentials, 
     async endpoint(signal) {
       const raw = sessionId && resumeUrl ? resumeUrl
         : string((await request("/gateway/bot", signal)).url);
-      const url = channelEndpoint(raw, "wss:", allowedHosts, fixtureGateway);
+      const url = channelEndpoint(raw, "wss:", DISCORD_GATEWAY_HOSTS, fixtureGateway);
       url.searchParams.set("v", "10");
       url.searchParams.set("encoding", "json");
       return url;
@@ -148,14 +128,14 @@ export function discordTransport(io: SocketChannelIO, credentials: Credentials, 
                 resumeUrl = string(data.resume_gateway_url);
                 if (!snowflake.test(botId) || !sessionId) return session.reconnect();
                 // Validate the resume URL before retaining a session that depends on it.
-                channelEndpoint(resumeUrl, "wss:", allowedHosts, fixtureGateway);
+                channelEndpoint(resumeUrl, "wss:", DISCORD_GATEWAY_HOSTS, fixtureGateway);
                 authenticated = true;
                 session.ready();
               } else if (frame.t === "RESUMED" && hasHello && sessionId) {
                 authenticated = true;
                 session.ready();
               } else if (authenticated) {
-                if (frame.t === "MESSAGE_CREATE") receiveMessage(data);
+                if (frame.t === "MESSAGE_CREATE") void receiveMessage(data, session.signal).catch(() => {});
                 if (frame.t === "INTERACTION_CREATE") void interaction(data, session.signal).catch(() => {});
                 const threads = frame.t === "GUILD_CREATE" || frame.t === "THREAD_LIST_SYNC" ? list(data.threads)
                   : frame.t === "THREAD_CREATE" || frame.t === "THREAD_UPDATE" ? [data] : [];
@@ -187,22 +167,43 @@ export function discordTransport(io: SocketChannelIO, credentials: Credentials, 
       }
     }
     if (replyToExternalId && !snowflake.test(replyToExternalId)) throw invalidArgument("Discord 引用消息 ID 无效。");
-    const attachments = first && "attachments" in input ? input.attachments ?? [] : [];
+    const attachments = first ? (input.attachments ?? []).map(attachment => ({ data: decodeAttachmentData(attachment),
+      filename: sanitizeFilename(attachment.filename, attachment.mimeType), mimeType: attachment.mimeType })) : [];
     const approvalId = first && "approvalId" in input ? input.approvalId : undefined;
     const payload = {
       ...(text ? { content: text } : {}),
       allowed_mentions: { parse: [], replied_user: false }, nonce: randomBytes(12).toString("hex"), enforce_nonce: true,
       ...(first && replyToExternalId ? { message_reference: { message_id: replyToExternalId, fail_if_not_exists: false } } : {}),
-      ...(attachments.length ? { attachments: attachments.map(({ filename }, id) => ({ id, filename })) } : {}),
       ...(approvalId ? { components: [{ type: 1, components: [
         { type: 2, style: 3, label: "批准", custom_id: "shiko:approve:" + approvalId },
         { type: 2, style: 4, label: "拒绝", custom_id: "shiko:deny:" + approvalId },
       ] }] } : {}),
     };
-    const response = await request("/channels/" + externalChatId + "/messages", signal,
-      attachments.length ? multipart(payload, attachments) : jsonBody(payload), beforeSend);
-    const messageId = string(response.id);
-    if (!snowflake.test(messageId)) throw unavailable("Discord 未返回有效的消息回执。");
-    return messageId;
+    const endpoint = "/channels/" + externalChatId + "/messages";
+    const post = async (body: Parameters<typeof requestJson>[3]) => {
+      const messageId = string((await request(endpoint, signal, body, beforeSend)).id);
+      if (!snowflake.test(messageId)) throw unavailable("Discord 未返回有效的消息回执。");
+      return messageId;
+    };
+    if (!attachments.length) return post(jsonBody(payload));
+    const multipart = (message: WireObject, files: typeof attachments) => {
+      const { contentType, body } = encodeMultipartFormData([
+        { name: "payload_json", mimeType: "application/json", data: JSON.stringify({
+          ...message, attachments: files.map(({ filename }, id) => ({ id, filename })),
+        }) },
+        ...files.map((file, id) => ({ ...file, name: `files[${id}]` })),
+      ]);
+      return { method: "POST", headers: { "content-type": contentType }, body };
+    };
+    const full = multipart(payload, attachments);
+    if (full.body.byteLength <= MAX_CHANNEL_MESSAGE_MEDIA_BYTES) return post(full);
+    const messageId = await post(multipart(payload, attachments.slice(0, -1)));
+    try {
+      const next = await post(multipart({ allowed_mentions: payload.allowed_mentions, nonce: randomBytes(12).toString("hex"), enforce_nonce: true }, attachments.slice(-1)));
+      return { messageId, externalMessageIds: [messageId, next] };
+    } catch (error) {
+      throw new VortexError(isVortexError(error) ? error.code : "UNAVAILABLE", "Discord 附件未完整发送。",
+        { ...(isVortexError(error) && error.details), deliveredExternalMessageIds: [messageId] });
+    }
   } };
 }
