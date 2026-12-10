@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.grok-cli",
   "name": "Grok Build (CLI) Adapter",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Harness adapter plugin for xAI Grok Build via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -32,7 +32,9 @@
         "adapter.history.list",
         "adapter.models.list",
         "adapter.quota.readOffline",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -83,7 +85,9 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

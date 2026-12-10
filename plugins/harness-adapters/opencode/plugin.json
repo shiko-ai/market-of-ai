@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.opencode",
   "name": "OpenCode CLI Adapter",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Harness adapter plugin for OpenCode CLI via v1 HTTP and v2 ACP.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -33,7 +33,9 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.usage.read",
-        "adapter.models.list"
+        "adapter.models.list",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -83,7 +85,9 @@
         "openai-responses",
         "anthropic-messages"
       ],
-      "workspaceSandboxLaunch": true
+      "workspaceSandboxLaunch": true,
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

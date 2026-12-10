@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.gemini-cli",
   "name": "Gemini CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Google open-source Gemini CLI (@google/gemini-cli) via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -30,7 +30,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -67,7 +69,9 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

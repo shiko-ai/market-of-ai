@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.claude-code",
   "name": "Claude (Desktop / CLI) Adapter",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "Harness adapter plugin for Claude Desktop / Claude Code CLI via stream-json.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -32,7 +32,9 @@
         "adapter.history.list",
         "adapter.usage.read",
         "adapter.quota.readOffline",
-        "adapter.session.fileSize"
+        "adapter.session.fileSize",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -86,7 +88,9 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

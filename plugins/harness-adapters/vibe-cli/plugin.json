@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.vibe-cli",
   "name": "Mistral Vibe CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Mistral Vibe CLI (vibe / vibe-acp) via ACP stdio with OpenAI/Anthropic gateway support.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -29,7 +29,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -69,7 +71,9 @@
       "supportedModelProtocols": [
         "openai-chat",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-whatsapp",
   "name": "WhatsApp 渠道 · WhatsApp Channel",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "kind": "capability",
   "description": "External WhatsApp multi-device channel plugin with Vault-wrapped encrypted auth state, private pairing allowlist, and async secretary routing.",
   "platforms": [
@@ -31,6 +31,12 @@
         "channel.account.bindSecretary"
       ]
     }
+  ],
+  "egressHosts": [
+    "web.whatsapp.com",
+    "mmg.whatsapp.net",
+    "*.whatsapp.net",
+    "*.fbcdn.net"
   ],
   "entry": {
     "module": "./dist/index.js"

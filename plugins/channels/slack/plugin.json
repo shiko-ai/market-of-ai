@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-slack",
   "name": "Slack 渠道",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kind": "capability",
   "description": "Slack Socket Mode and Web API channel with private pairing and scoped app and bot credentials.",
   "platforms": [
@@ -35,7 +35,13 @@
   "egressHosts": [
     "slack.com",
     "wss.slack.com",
-    "wss-*.slack.com"
+    "wss-*.slack.com",
+    "files.slack.com",
+    "files-pri.slack.com",
+    "*.slack.com",
+    "*.slack-edge.com",
+    "uploads.slack.com",
+    "files-origin.slack.com"
   ],
   "entry": {
     "module": "./dist/index.js"

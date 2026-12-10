@@ -4,7 +4,7 @@ import { PLUGIN_MANIFEST } from "./contract.js";
 import { slackTransport } from "./transport.js";
 
 const chatId = z.string().regex(/^[CDGUW][A-Z0-9]{2,}$/);
-const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim()), "请输入 Slack 消息。");
+const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim() || input.attachments?.length), "请输入 Slack 消息。");
 
 export function createSlackPlugin(options: SocketTiming & { apiBaseUrl?: string; gatewayUrl?: string } = {}) {
   return createSocketChannel({

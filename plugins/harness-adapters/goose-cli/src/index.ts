@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -20,6 +21,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type NativeMcpAsset,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
@@ -36,6 +38,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 
 export const GOOSE_CLI_TARGET_ID = "goose-cli" as const;
@@ -45,6 +48,8 @@ const BINARIES = ["goose"];
 const CLI_VERSION_RANGE = ">=1.0.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -287,6 +292,33 @@ export class GooseCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args: ["acp"], cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env } = await this.prepareLaunch(options);
+    const args = ["session"];
+    if (options.nativeSessionId) args.push("--resume", "--session-id", options.nativeSessionId);
+    const permission = options.permissionMode ?? "inherit";
+    const mode = { inherit: undefined, "read-only": "chat", edits: "smart_approve", "full-access": "auto" }[permission];
+    if (mode) env.GOOSE_MODE = mode;
+    const settingsDir = env.GOOSE_PATH_ROOT
+      ? join(env.GOOSE_PATH_ROOT, "config")
+      : process.platform === "win32" ? (env.APPDATA && join(env.APPDATA, "Block", "goose", "config"))
+      : join(env.XDG_CONFIG_HOME, "goose");
+    if (!settingsDir && options.mcpServers?.length) throw tuiMcpUnsupported();
+    const cleanup = settingsDir ? await prepareTuiMcpProfile(prepareOptions, join(settingsDir, "config.yaml"), "extensions",
+      options.environment?.env?.GOOSE_PATH_ROOT ?? options.environment?.env?.XDG_CONFIG_HOME,
+      servers => Object.fromEntries(Object.entries(servers).map(([name, server]) => {
+        if (server.type === "stdio") {
+          const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+          return [name, { name, enabled: true, type: "stdio", cmd: command, args, envs: env }];
+        }
+        if (server.type === "sse") throw tuiMcpUnsupported();
+        return [name, { name, enabled: true, type: "streamable_http", uri: server.url, headers: server.headers }];
+      })), "yaml") : undefined;
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env.GOOSE_CONFIG_DIR, "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env.GOOSE_CONFIG_DIR, "skills"), options.skills);
@@ -361,7 +393,7 @@ export const gooseCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Block open-source Goose CLI (goose) via ACP stdio with OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGooseCliAdapter(), context);

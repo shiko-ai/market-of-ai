@@ -19,6 +19,7 @@ const userId = "U" + "a".repeat(32), groupId = "C" + "b".repeat(32), stranger = 
 const main: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_ID };
 const ui: RpcCallContext = { callerKind: "ui", callerId: PLUGIN_ID };
 const fetchWebhook = globalThis.fetch;
+const files = { image: Buffer.from("89504e470d0a1a0a", "hex"), audio: Buffer.from("OggS audio"), file: Buffer.from("%PDF- file") };
 const message = (id: string, text: string, group = false, sender = userId) => ({
   type: "message", webhookEventId: "event-" + id, replyToken: id,
   source: group ? { type: "group", userId: sender, groupId } : { type: "user", userId: sender },
@@ -36,13 +37,28 @@ async function until(check: () => unknown | Promise<unknown>): Promise<void> {
 
 async function fixture(t: TestContext, webhookPort = 0) {
   const home = await mkdtemp(join(tmpdir(), "shiko-line-"));
-  const inbound: unknown[] = [], replies: string[] = [];
+  const inbound: unknown[] = [], replies: string[] = [], media: import("@vortex-of-ai/ai-law-contracts").ChannelBridgeInboundInput[] = [];
+  const downloads: string[] = [], pushes: { type: string; text?: string; originalContentUrl?: string; previewImageUrl?: string }[] = [];
   const vault = new Map<unknown, unknown>();
   const remote: {
     endpoint?: string; active?: boolean;
     probe?: { success: boolean; statusCode?: number; reason?: string };
   } = {};
   t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    if (url.pathname.endsWith("/content")) {
+      assert.equal(url.hostname, "api-data.line.me");
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer " + accessToken);
+      const id = url.pathname.split("/").at(-2)!;
+      downloads.push(id);
+      if (id === "audio" && downloads.filter(key => key === id).length === 1) return Response.json({ state: "processing" }, { status: 202 });
+      return new Response(files[id as keyof typeof files]);
+    }
+    if (url.pathname.endsWith("/push")) {
+      const { messages } = JSON.parse(String(init.body));
+      const start = pushes.length;
+      pushes.push(...messages);
+      return Response.json({ sentMessages: messages.map((_: unknown, index: number) => ({ id: "out-" + (start + index) })) });
+    }
     if (url.pathname.endsWith("/reply")) replies.push(JSON.parse(String(init.body)).replyToken);
     if (url.pathname.endsWith("/info")) return Response.json({ message: `${accessToken} ${channelSecret} ${accessToken}` }, { status: 401 });
     if (url.pathname.endsWith("/webhook/endpoint")) {
@@ -69,6 +85,7 @@ async function fixture(t: TestContext, webhookPort = 0) {
       assert.equal(options?.pluginId, MAIN_APP_PLUGIN_ID);
       assert.equal(method, "channelBridge.inbound");
       inbound.push(params.externalMessageId);
+      media.push(params as unknown as typeof media[number]);
       if (params.externalMessageId === "exists") throw alreadyExists("Already accepted");
       return { accepted: true, duplicate: params.externalMessageId === "duplicate" } as T;
     },
@@ -94,7 +111,7 @@ async function fixture(t: TestContext, webhookPort = 0) {
   };
   await call("channel.accounts.create", { accountId: "default" });
   await call("channel.config.save", { enabled: true, secrets: { accessToken, channelSecret } });
-  return { call, snapshot, field, webhook, listening, inbound, replies, home, remote };
+  return { call, snapshot, field, webhook, listening, inbound, replies, home, remote, media, downloads, pushes };
 }
 
 test("S-8 and S-9 with a real occupied Webhook port", async (t) => {
@@ -205,4 +222,36 @@ test("push degrades an expired quote, preserves UTF-16 pairs and returns partial
   await assert.rejects(new LineApi().pushText({ accessToken, signal: new AbortController().signal }, userId, first + rest, "expired"),
     { details: { status: 503, deliveredExternalMessageIds: ["delivered"] } });
   assert.deepEqual(requests.map(({ text, quoteToken }) => [text, quoteToken]), [[first, "expired"], [first, undefined], [rest, undefined]]);
+});
+
+test("LINE routes signed private image, voice and file content and names the local-upload boundary", async t => {
+  const f = await fixture(t);
+  await until(f.listening);
+  await f.call("channel.pairing.manage", { action: "addSender", senderId: userId });
+  await f.webhook([
+    { ...message("foreign-media", "", false, stranger), message: { id: "foreign-media", type: "image" } },
+    ...Object.keys(files).map(type => ({
+      ...message(type, ""), message: { type, id: type, fileName: type === "file" ? "receipt.pdf" : undefined,
+        duration: type === "audio" ? 2050 : undefined, contentProvider: { type: "line" } },
+    })),
+  ]);
+  await until(() => f.media.length === 3);
+  assert.deepEqual(f.downloads, ["image", "audio", "audio", "file"]);
+  const items = f.media.map(row => row.attachments![0]);
+  assert.deepEqual(items.map(item => item.dataBase64), Object.values(files).map(data => data.toString("base64")));
+  assert.equal(items[1].durationSec, 2.05);
+  assert.equal(items[2].filename, "receipt.pdf");
+  const result = await f.call<{ warnings: string[]; externalMessageIds: string[] }>("channel.deliver", {
+    externalChatId: userId, text: "", attachments: [
+      items[2], { kind: "image", mimeType: "image/png", url: "https://assets.example.com/photo.png" },
+      { kind: "image", mimeType: "image/png", filename: "local.png", url: "https://localhost/picture.png" },
+      { kind: "audio", mimeType: "audio/mpeg", url: "https://assets.example.com/audio.mp3", durationSec: 2.05 },
+    ],
+  });
+  assert.equal(result.externalMessageIds.length, 3);
+  assert.equal(result.warnings.length, 2);
+  assert.match(f.pushes[0].text ?? "", /receipt\.pdf[\s\S]*local\.png/);
+  assert.deepEqual(f.pushes[1], { type: "image", originalContentUrl: "https://assets.example.com/photo.png",
+    previewImageUrl: "https://assets.example.com/photo.png" });
+  assert.deepEqual(f.pushes[2], { type: "audio", originalContentUrl: "https://assets.example.com/audio.mp3", duration: 2050 });
 });

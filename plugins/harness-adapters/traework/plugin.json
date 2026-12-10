@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.traework",
   "name": "TRAE Desktop Adapter",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Harness adapter plugin for ByteDance TRAE desktop (launch, recovery, MCP & native assets).",
   "kind": "harness-adapter",
   "capabilities": [

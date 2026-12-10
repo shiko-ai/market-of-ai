@@ -12,6 +12,7 @@ export const profile: DesktopAppProfile = {
   targetId: "cursor-desktop",
   displayName: "Cursor",
   releaseTier: "beta",
+  openDesktopDirectory: true,
   appPaths: ["/Applications/Cursor.app", "~/Applications/Cursor.app"],
   bundleIds: ["com.todesktop.230313mzl4w4u92"],
   processNames: ["Cursor"],

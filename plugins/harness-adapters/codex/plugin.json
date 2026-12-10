@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.codex",
   "name": "Codex CLI Adapter",
-  "version": "0.2.32",
+  "version": "0.2.33",
   "description": "Harness adapter plugin for OpenAI Codex CLI via `codex app-server`.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -38,7 +38,9 @@
         "adapter.models.list",
         "adapter.session.quota.read",
         "adapter.quota.readOffline",
-        "adapter.session.fileSize"
+        "adapter.session.fileSize",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -113,7 +115,10 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true,
+      "openDesktopDirectory": true
     },
     "subscriptionProfile": {
       "issuer": "https://auth.openai.com",

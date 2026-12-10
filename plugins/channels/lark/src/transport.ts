@@ -10,6 +10,7 @@ export interface LarkInboundMessage {
   senderType: string;
   messageType: string;
   text?: string;
+  content?: string;
 }
 
 export interface LarkConnectionOptions {

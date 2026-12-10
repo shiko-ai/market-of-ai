@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.amp-cli",
   "name": "Amp CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Sourcegraph Amp CLI (amp) via native --execute --stream-json and threads continue.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -26,7 +26,9 @@
         "adapter.session.interrupt",
         "adapter.session.history",
         "adapter.session.close",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -63,7 +65,9 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

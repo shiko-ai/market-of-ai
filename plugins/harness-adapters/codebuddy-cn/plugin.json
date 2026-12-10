@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.codebuddy-cn",
   "name": "CodeBuddy Code CN Adapter",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Harness adapter plugin for Tencent CodeBuddy Code CN CLI via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -32,7 +32,9 @@
         "adapter.models.list",
         "adapter.nativeAssets.discover",
         "adapter.usage.read",
-        "adapter.gateway.configure"
+        "adapter.gateway.configure",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -87,7 +89,9 @@
         "read-only",
         "edits",
         "full-access"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

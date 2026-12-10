@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { CHANNEL_MANAGER_METHODS, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
+import { CHANNEL_MANAGER_METHODS, type ChannelAttachment, type ChannelBridgeInboundInput, type ChannelConfigGetResponse, CHANNEL_PROVIDER_METHODS, alreadyExists, failedPrecondition, type RpcCallContext } from "@vortex-of-ai/ai-law-contracts";
 import { MAIN_APP_PLUGIN_ID, PLUGIN_ID } from "./contract.js";
 import { createTelegramPlugin } from "./index.js";
 import type { TelegramUpdate } from "./telegram-api.js";
@@ -12,22 +12,40 @@ import type { PairingSessionState } from "./types.js";
 
 const TOKEN = "123456:fixture-bot-token";
 const MAIN: RpcCallContext = { callerKind: "plugin", callerId: MAIN_APP_PLUGIN_ID };
+const mediaBytes = { photo: Buffer.from("89504e470d0a1a0a", "hex"), voice: Buffer.from("OggS audio"), document: Buffer.from("%PDF- bytes") };
 const update = (id: number, sender: number, text: string, group?: number): TelegramUpdate => ({
   update_id: id, message: { message_id: id, from: { id: sender, first_name: "Tester" }, chat: { id: group ?? sender, type: group ? "group" : "private" }, text },
 });
 
 async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
   const home = await mkdtemp(join(tmpdir(), "shiko-telegram-")), dataDir = await mkdtemp(join(home, "private-"));
-  const state: { rejectBot?: boolean } = {}, vault = new Map<string, string>();
+  const state: { rejectBot?: boolean; onMedia?: (filename: string) => Promise<void> } = {}, vault = new Map<string, string>();
   const polls: Array<{ offset?: number; send(...updates: TelegramUpdate[]): void }> = [];
   const sent: Array<{ chat_id: string; text: string; reply_parameters?: { message_id: number } }> = [];
-  const inbound: string[] = [], warnings: string[] = [];
+  const inbound: string[] = [], warnings: string[] = [], mediaRows: ChannelBridgeInboundInput[] = [], lookups: string[] = [];
+  const mediaSends: { method: string; form: FormData }[] = [];
   const ok = (result: unknown) => Response.json({ ok: true, result });
-  t.mock.method(globalThis, "fetch", async (url: string, { body, signal }: { body: string; signal: AbortSignal }) => {
+  t.mock.method(globalThis, "fetch", async (value: string | URL, init: RequestInit) => {
+    const url = String(value), body = init.body, signal = init.signal!;
+    if (url.includes("/file/bot")) {
+      const filename = new URL(url).pathname.split("/").at(-1)!;
+      assert.ok(url.includes(TOKEN));
+      await state.onMedia?.(filename);
+      return new Response(mediaBytes[filename as keyof typeof mediaBytes]);
+    }
+    const method = url.split("/").at(-1)!;
+    if (method === "sendPhoto" || method === "sendDocument") {
+      mediaSends.push({ method, form: await new Response(body, { headers: init.headers }).formData() });
+      return ok({ message_id: 99 + mediaSends.length });
+    }
     if (url.endsWith("/getMe")) return state.rejectBot
       ? Response.json({ ok: false, description: `Rejected /bot${TOKEN}/getMe` }, { status: 401 })
       : ok({ id: 123456, first_name: "Fixture" });
-    const params = JSON.parse(body);
+    const params = JSON.parse(String(body));
+    if (method === "getFile") {
+      lookups.push(params.file_id);
+      return ok({ file_path: params.file_id === "bad" ? "../private" : "files/" + params.file_id });
+    }
     if (url.endsWith("/sendMessage")) return ok({ message_id: sent.push(params) });
     assert.ok(url.endsWith("/getUpdates"), "Expected a Telegram poll");
     return new Promise<Response>((resolve, reject) => {
@@ -53,6 +71,7 @@ async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
         assert.deepEqual([capability, options?.pluginId, method], ["channel.bridge", MAIN_APP_PLUGIN_ID, "channelBridge.inbound"]);
         const id = String(params.externalMessageId);
         inbound.push(id);
+        if (params.attachments || params.text) mediaRows.push(params as unknown as ChannelBridgeInboundInput);
         if (failures[id]) throw failures[id];
         return { accepted: true } as T;
       },
@@ -73,7 +92,7 @@ async function fixture(t: TestContext, failures: Record<string, Error> = {}) {
   await mkdir(accountDir, { recursive: true });
   await call("channel.config.save", { enabled: false, secrets: { botToken: TOKEN } });
   const enable = async () => { await call("channel.config.save", { enabled: true }); return nextPoll(); };
-  return { call, enable, nextPoll, state, sent, inbound, warnings, offsetFile: join(accountDir, "telegram-offset.json"),
+  return { call, enable, nextPoll, state, sent, inbound, warnings, lookups, mediaRows, mediaSends, offsetFile: join(accountDir, "telegram-offset.json"),
     snapshot: () => call<ChannelConfigGetResponse>("channel.config.get") };
 }
 
@@ -131,4 +150,53 @@ test("authenticated sends preserve replies and offsets survive duplicate and rej
   assert.deepEqual(JSON.parse(await readFile(f.offsetFile, "utf8")), { botId: "123456", lastUpdateId: 24 });
   assert.deepEqual(f.sent.map(({ text }) => text), ["当前绑定的目标不可用，请在 Shiko 中检查路由绑定。"]);
   assert.ok(f.warnings.length === 1 && !f.warnings[0].includes(TOKEN));
+});
+
+test("Telegram routes the best eligible photo, voice and document and sends media with text or caption", async t => {
+  const f = await fixture(t);
+  await f.call("channel.pairing.manage", { action: "addSender", senderId: "85" });
+  f.state.onMedia = async filename => {
+    if (filename !== "photo") return;
+    const [binding] = (await f.snapshot()).bindings;
+    await f.call("channel.bindings.upsert", { binding: { ...binding, label: "Renamed during download" } });
+  };
+  const wrapping = (id: number, sender: number, fields: Partial<NonNullable<TelegramUpdate["message"]>>): TelegramUpdate => {
+    const event = update(id, sender, "");
+    return { ...event, message: { ...event.message!, text: undefined, ...fields } };
+  };
+  (await f.enable()).send(
+    wrapping(40, 86, { document: { file_id: "unbound" } }),
+    wrapping(41, 85, { caption: "here", photo: [{ file_id: "small", width: 1, height: 1 },
+      { file_id: "photo", width: 30, height: 30 }, { file_id: "huge", width: 300, height: 300, file_size: 11 * 1024 ** 2 }] }),
+    wrapping(42, 85, { voice: { file_id: "voice", duration: 3 } }),
+    wrapping(43, 85, { document: { file_id: "document", file_name: "file.pdf", mime_type: "application/pdf" } }),
+    wrapping(44, 85, { document: { file_id: "bad", file_name: "bad.bin" } }),
+  );
+  const next = await f.nextPoll();
+  assert.deepEqual(f.lookups, ["photo", "voice", "document", "bad"]);
+  assert.equal((await f.snapshot()).bindings[0].label, "Renamed during download");
+  const [photo, voice, document, bad] = f.mediaRows;
+  assert.equal(photo.text, "here");
+  assert.equal(voice.attachments?.[0].durationSec, 3);
+  assert.deepEqual([photo, voice, document].map(row => row.attachments?.[0].dataBase64), Object.values(mediaBytes).map(data => data.toString("base64")));
+  assert.match(bad.text, /bad\.bin.*无法下载/);
+  const send = (text: string, attachments: ChannelAttachment[]) =>
+    f.call("channel.deliver", { externalChatId: "85", text, attachments, replyToExternalId: "41" });
+  await send("caption", [photo.attachments![0], voice.attachments![0]]);
+  await send("w".repeat(1025), document.attachments!);
+  assert.deepEqual(f.mediaSends.map(({ method }) => method), ["sendPhoto", "sendDocument", "sendDocument"]);
+  assert.equal(f.mediaSends[0].form.get("caption"), "caption");
+  assert.equal(f.mediaSends[1].form.get("caption"), null);
+  assert.equal(f.mediaSends[0].form.get("reply_parameters"), '{"message_id":41}');
+  const file = f.mediaSends[2].form.get("document");
+  assert.ok(file && typeof file !== "string");
+  assert.equal(file.name, "file.pdf");
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), mediaBytes.document);
+  assert.equal(f.sent.at(-1)?.text.length, 1025);
+
+  f.state.onMedia = async () => { await f.call("channel.account.bindSecretary", { secretaryId: "new-secretary" }); };
+  next.send(wrapping(45, 85, { document: { file_id: "document" } }));
+  await f.nextPoll();
+  assert.equal((await f.snapshot()).secretaryId, "new-secretary");
+  assert.ok(!f.inbound.includes("45"));
 });

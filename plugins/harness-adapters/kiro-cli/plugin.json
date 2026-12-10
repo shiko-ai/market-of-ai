@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.kiro-cli",
   "name": "Kiro CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for AWS Kiro CLI (kiro-cli / q) via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -29,7 +29,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -66,7 +68,9 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": false,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.minimax-code",
   "name": "MiniMax Code Adapter",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Harness adapter plugin for MiniMax Code CLI via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -31,7 +31,9 @@
         "adapter.history.read",
         "adapter.history.list",
         "adapter.models.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -72,7 +74,9 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

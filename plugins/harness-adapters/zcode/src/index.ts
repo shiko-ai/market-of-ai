@@ -1,3 +1,4 @@
+import { tuiMcpServers, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
@@ -20,21 +21,23 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, composeTuiCleanups, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter, prepareStandardCliTuiLaunch } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ZcodeAuthController } from "./auth.js";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
-import { listZcodeModels, prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
+import { listZcodeModels, prepareZcodeCliConfig, prepareZcodeGatewayConfig, prepareZcodeTuiModelFile, seedZcodeCliConfig } from "./provider.js";
 import { ZcodeSession } from "./session.js";
 import { mapZcodeMessages } from "./transcript.js";
 import { readZcodeUsage } from "./usage.js";
 import {
   asRecord,
   asString,
+  isZcodeScript,
   MACOS_ZCODE_BUNDLE_PATHS,
   resolveZcodeEntryPath,
   ZCODE_APP_ENTRY_REL,
@@ -49,6 +52,8 @@ export { ZCODE_TARGET_ID };
 const CLI_VERSION_RANGE = ">=0.16.0";
 
 const ZCODE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: false,
   releaseTier: "ga",
   detect: true,
   launch: true,
@@ -198,6 +203,54 @@ export class ZcodeAdapter implements HarnessAdapter {
     return { command: launcher ?? command, args: launcher ? [command, ...args] : args, cwd, env: childEnv };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const entry = await realpath(options.entryPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return options.entryPath;
+      throw error;
+    });
+    if ([options.entryPath, entry].some(path => isZcodeScript(path) || path.toLowerCase().endsWith(".app")))
+      throw failedPrecondition("Select the standalone zcode launcher instead of the bundled Agent script.");
+    const { env } = await this.prepareLaunch(options);
+    const storage = env.ZCODE_STORAGE_DIR;
+    const servers = options.mcpServers?.length ? tuiMcpServers(prepareOptions) : undefined;
+    const identityRoots = [options.environment?.homeDir, options.environment?.dataDir, options.environment?.configDir];
+    if (servers && !identityRoots.some(root => root && resolve(root) !== homedir() && isPathWithin(root, storage)))
+      throw tuiMcpUnsupported();
+    const mcp = (config: Record<string, unknown>) => {
+      if (!servers) return {};
+      const existing = asRecord(config.mcp);
+      return { mcp: { ...existing, servers: { ...asRecord(existing?.servers), ...servers } },
+        features: { ...asRecord(config.features), mcp: true } };
+    };
+    const cleanups: (() => Promise<void>)[] = [];
+    try {
+      if (options.modelEndpoint) {
+        const gateway = await prepareZcodeGatewayConfig(storage, options.modelEndpoint, options.model, mcp);
+        cleanups.push(gateway.restore);
+      } else {
+        await seedZcodeCliConfig(storage, [storage, join(homedir(), ".zcode")]);
+        const model = options.model?.trim();
+        if (model) {
+          const selected = await prepareZcodeTuiModelFile(env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE, model,
+            prepareOptions.sandboxTempRoot ?? options.environment?.tempDir);
+          env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE = selected.file;
+          cleanups.push(selected.cleanup);
+        }
+        if (servers || model) {
+          const { restore } = await prepareZcodeCliConfig(storage, config => ({
+            ...mcp(config), ...(model && { model: { ...asRecord(config.model), main: model } }),
+          }));
+          cleanups.push(restore);
+        }
+      }
+      return await prepareStandardCliTuiLaunch({ prepareOptions, env, skillMountDir: join(storage, "skills"), cleanups });
+    } catch (error) {
+      await composeTuiCleanups(cleanups)?.().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const gateway = options.modelEndpoint
@@ -320,7 +373,7 @@ export const zcodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"],
       },
     ],
   },

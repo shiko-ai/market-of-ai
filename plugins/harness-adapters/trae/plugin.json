@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.trae",
   "name": "Trae CLI Adapter",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Harness adapter plugin for ByteDance Trae CLI via ACP stdio (traecli acp serve).",
   "kind": "harness-adapter",
   "capabilities": [
@@ -65,7 +65,8 @@
       "identityLogin": true,
       "subscriptionOAuth": false,
       "steer": true,
-      "supportedModelProtocols": []
+      "supportedModelProtocols": [],
+      "openTui": false
     },
     "cliVersionRange": ">=0.218.0",
     "loginSharing": "link"

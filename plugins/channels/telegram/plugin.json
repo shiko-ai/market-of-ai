@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-telegram",
   "name": "Telegram 渠道 · Telegram Channel",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "kind": "capability",
   "description": "External Telegram Bot channel plugin with Vault credentials, private pairing allowlist, and async secretary routing.",
   "platforms": [
@@ -31,6 +31,9 @@
         "channel.account.bindSecretary"
       ]
     }
+  ],
+  "egressHosts": [
+    "api.telegram.org"
   ],
   "entry": {
     "module": "./dist/index.js"

@@ -1,5 +1,6 @@
+import { mcpStdioWithWorkdir, prepareTuiMcpProfile, tuiMcpUnsupported } from "@shiko-ai/cli-tui-core";
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -22,6 +23,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type NativeMcpAsset,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
@@ -39,6 +41,7 @@ import {
   readAcpHistory,
   reserveGatewayProfile,
   serveHarnessAdapter,
+  composeTuiCleanups, prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { inspectVibeAuthDir, VibeAuthController } from "./auth.js";
 
@@ -50,10 +53,12 @@ const PROFILE_ENV = "VIBE_HOME";
 const SHIKO_PROFILE = "shiko-profile";
 const GATEWAY_KEY_ENV = "SHIKO_VIBE_GATEWAY_KEY";
 const SHIKO_TOML_HEADER = "# Managed by Shiko for Mistral Vibe gateway sessions";
-const BINARIES = ["vibe-acp", "vibe"];
+const BINARIES = ["vibe", "vibe-acp"];
 const CLI_VERSION_RANGE = ">=0.1.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -194,6 +199,30 @@ async function writeVibeGatewayConfig(
   return configPath;
 }
 
+async function prepareSessionResources(options: HarnessSessionOptions, env: Record<string, string>) {
+  const endpoint = options.modelEndpoint;
+  const profile = env[PROFILE_ENV];
+  const release = endpoint ? await reserveGatewayProfile(profile) : undefined;
+  const cleanups: (() => Promise<void>)[] = [];
+  const cleanup = composeTuiCleanups([async () => {
+    try { await composeTuiCleanups(cleanups)?.(); } finally { release?.(); }
+  }])!;
+  try {
+    if (endpoint) {
+      const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id?.trim();
+      if (!model) throw failedPrecondition("Select a Mistral Vibe gateway model.");
+      const config = await writeVibeGatewayConfig(profile, endpoint, model);
+      cleanups.push(() => rm(config, { force: true }));
+      env[GATEWAY_KEY_ENV] = endpoint.apiKey;
+    }
+    if (options.skills?.length) cleanups.push(await mountHarnessSkills(join(profile, "skills"), options.skills));
+    return release || cleanups.length ? cleanup : undefined;
+  } catch (error) {
+    await cleanup().catch(() => undefined);
+    throw error;
+  }
+}
+
 export class VibeCliAdapter implements HarnessAdapter {
   readonly cliVersionRange = CLI_VERSION_RANGE;
   readonly targetId = VIBE_CLI_TARGET_ID;
@@ -310,40 +339,44 @@ export class VibeCliAdapter implements HarnessAdapter {
     return { command, args: [], cwd: resolve(options.cwd), env };
   }
 
-  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
-    const plan = await this.prepareLaunch(options);
-    const endpoint = options.modelEndpoint;
-    const profileDir = plan.env[PROFILE_ENV];
-    const release = endpoint ? await reserveGatewayProfile(profileDir) : undefined;
-    let configFile: string | undefined;
-    const cleanups: Array<() => Promise<void>> = [];
-    const cleanup = async () => {
-      await Promise.allSettled(cleanups.splice(0).map((fn) => fn()));
-      try {
-        if (configFile && basename(profileDir) === SHIKO_PROFILE) {
-          await rm(configFile, { force: true }).catch(() => undefined);
-        }
-      } finally {
-        release?.();
-      }
-    };
-    const connection = await (async () => {
-      if (endpoint) {
-        const model = options.model?.trim() || endpoint.defaultModelId?.trim() || endpoint.models?.[0]?.id;
-        if (!model) throw failedPrecondition("Select a Mistral Vibe gateway model.");
-        configFile = await writeVibeGatewayConfig(profileDir, endpoint, model);
-        plan.env[GATEWAY_KEY_ENV] = endpoint.apiKey;
-      }
-      cleanups.push(await mountHarnessSkills(join(profileDir, "skills"), options.skills));
-      return connectAcpStdio(plan, {
-        label: this.displayName,
-        timeoutMs: options.timeoutMs ?? 20_000,
-        onStop: cleanup,
-      });
-    })().catch(async (error) => {
-      await cleanup();
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const entry = await realpath(options.entryPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return options.entryPath;
       throw error;
     });
+    if ([options.entryPath, entry].some(path => basename(path).toLowerCase().startsWith("vibe-acp")))
+      throw failedPrecondition("Select the interactive vibe executable instead of vibe-acp.");
+    const env = vibeEnv(options.environment, Boolean(options.modelEndpoint));
+    const args = options.nativeSessionId ? ["--resume", options.nativeSessionId] : [];
+    if (!options.modelEndpoint && options.model?.trim()) env.VIBE_ACTIVE_MODEL = options.model.trim();
+    const prepared = await prepareStandardCliTuiLaunch({ prepareOptions, env, args });
+    const cleanup = await prepareSessionResources(options, prepared.env);
+    try {
+      const mcp = await prepareTuiMcpProfile(prepareOptions, join(prepared.env[PROFILE_ENV], "config.toml"), "mcp_servers",
+        options.environment?.env?.[PROFILE_ENV], servers => Object.entries(servers).map(([name, server]) => {
+          if (server.type === "sse") throw tuiMcpUnsupported();
+          if (server.type === "stdio") {
+            const { command, args, env } = mcpStdioWithWorkdir(server, options.cwd);
+            return { name, transport: "stdio", command, args, env };
+          }
+          return { name, transport: "http", url: server.url, headers: server.headers };
+        }), "toml");
+      if (!mcp && !cleanup) return prepared;
+      return { ...prepared, cleanup: composeTuiCleanups([async () => {
+        try { await mcp?.(); } finally { await cleanup?.(); }
+      }]) };
+    } catch (error) {
+      await cleanup?.().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
+    const plan = await this.prepareLaunch(options);
+    const cleanup = await prepareSessionResources(options, plan.env);
+    const connection = await connectAcpStdio(plan, { label: this.displayName, timeoutMs: options.timeoutMs ?? 20_000, onStop: cleanup })
+      .catch(async error => { await cleanup?.().catch(() => undefined); throw error; });
     try {
       const { [GATEWAY_KEY_ENV]: _gatewayKey, ...mcpEnv } = plan.env;
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
@@ -358,8 +391,8 @@ export class VibeCliAdapter implements HarnessAdapter {
         mcpExtraDirs: commonCliExtraDirs(),
         systemPrompt: options.systemPrompt,
         extraDirs: options.extraDirs,
-        model: options.model?.trim() && !endpoint ? { model: options.model.trim() } : undefined,
-        usingGateway: Boolean(endpoint),
+        model: options.model?.trim() && !options.modelEndpoint ? { model: options.model.trim() } : undefined,
+        usingGateway: Boolean(options.modelEndpoint),
         approvePermissionOnce: (params) => isConfiguredAcpMcpPermission(params, configured),
       });
     } catch (error) {
@@ -407,7 +440,7 @@ export const vibeCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Mistral Vibe CLI (vibe / vibe-acp) via ACP stdio with OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createVibeCliAdapter(), context);

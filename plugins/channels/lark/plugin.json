@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-lark",
   "name": "Lark 渠道 · Lark Channel",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "kind": "capability",
   "description": "External Lark/Feishu Bot channel plugin with official WebSocket long connection, Vault App Secret, private pairing allowlist, and async secretary routing.",
   "platforms": [
@@ -31,6 +31,16 @@
         "channel.account.bindSecretary"
       ]
     }
+  ],
+  "egressHosts": [
+    "open.feishu.cn",
+    "open.larksuite.com",
+    "*.feishu.cn",
+    "*.larksuite.com",
+    "*.larkoffice.com",
+    "*.feishucdn.com",
+    "*.larksuitecdn.com",
+    "*.byteimg.com"
   ],
   "entry": {
     "module": "./dist/index.js"

@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-wechat",
   "name": "WeChat 渠道 · WeChat Channel",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "kind": "capability",
   "description": "External WeChat personal iLink Bot long-polling channel plugin with Vault credentials, encrypted context state, private pairing allowlist, and async secretary routing.",
   "platforms": [
@@ -31,6 +31,11 @@
         "channel.account.bindSecretary"
       ]
     }
+  ],
+  "egressHosts": [
+    "novac2c.cdn.weixin.qq.com",
+    "*.cdn.weixin.qq.com",
+    "ilinkai.weixin.qq.com"
   ],
   "entry": {
     "module": "./dist/index.js"

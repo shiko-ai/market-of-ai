@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-dingtalk",
   "name": "钉钉 · DingTalk 渠道",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kind": "capability",
   "description": "DingTalk Stream channel with session replies and enterprise robot OpenAPI delivery.",
   "platforms": [
@@ -35,7 +35,11 @@
   "egressHosts": [
     "api.dingtalk.com",
     "wss-open-connection.dingtalk.com",
-    "oapi.dingtalk.com"
+    "oapi.dingtalk.com",
+    "*.dingtalk.com",
+    "*.dingtalkapps.com",
+    "*.aliyuncs.com",
+    "*.alicdn.com"
   ],
   "entry": {
     "module": "./dist/index.js"

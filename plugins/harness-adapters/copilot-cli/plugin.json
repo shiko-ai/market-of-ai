@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.copilot-cli",
   "name": "GitHub Copilot CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for GitHub Copilot CLI (@github/copilot) via ACP stdio with BYOK gateway support.",
   "kind": "harness-adapter",
   "capabilities": [
@@ -29,7 +29,9 @@
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",
-        "adapter.nativeAssets.discover"
+        "adapter.nativeAssets.discover",
+        "adapter.tui.prepare",
+        "adapter.tui.cleanup"
       ]
     }
   ],
@@ -75,7 +77,9 @@
         "openai-chat",
         "openai-responses",
         "anthropic-messages"
-      ]
+      ],
+      "openTui": true,
+      "tuiResume": true
     }
   }
 }

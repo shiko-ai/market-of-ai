@@ -1,3 +1,4 @@
+import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,7 @@ import {
   type HarnessReadHistoryOptions,
   type HarnessSession,
   type HarnessSessionOptions,
+  type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -33,6 +35,7 @@ import {
   openAcpSession,
   readAcpHistory,
   serveHarnessAdapter,
+  prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ClineAuthController, inspectClineAuthDir } from "./auth.js";
 
@@ -45,6 +48,8 @@ const BINARIES = ["cline"];
 const CLI_VERSION_RANGE = ">=1.0.0";
 
 const CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "beta",
   detect: true,
   launch: true,
@@ -243,6 +248,25 @@ export class ClineCliAdapter implements HarnessAdapter {
     return { command: resolve(options.entryPath), args, cwd: resolve(options.cwd), env };
   }
 
+  async prepareTuiLaunch(prepareOptions: HarnessTuiPrepareOptions) {
+    const { options } = prepareOptions;
+    const { env, args: [, ...args] } = await this.prepareLaunch(options);
+    if (options.nativeSessionId) args.push("--id", options.nativeSessionId);
+    if (options.modelEndpoint) args.push("--provider", options.modelEndpoint.protocol === "anthropic-messages" ? "anthropic" : "openai");
+    if (options.systemPrompt?.trim()) args.push("--system", options.systemPrompt.trim());
+    if (options.permissionMode === "full-access") args.push("--yolo");
+    const dataDir = env.CLINE_DATA_DIR || join(env[PROFILE_ENV], "data");
+    const mcpFile = env.CLINE_MCP_SETTINGS_PATH || join(dataDir, "settings", "cline_mcp_settings.json");
+    const cleanup = await prepareTuiMcpProfile(prepareOptions, mcpFile,
+      "mcpServers", options.environment?.env?.CLINE_DATA_DIR ?? options.environment?.env?.[PROFILE_ENV],
+      servers => Object.fromEntries(Object.entries(servers).map(([name, server]) => [
+        name, { ...server, type: server.type === "http" ? "streamableHttp" : server.type },
+      ])));
+    if (cleanup) env.CLINE_MCP_SETTINGS_PATH = mcpFile;
+    return prepareStandardCliTuiLaunch({ prepareOptions, env, args, skillMountDir: join(env[PROFILE_ENV], "skills"),
+      cleanups: cleanup ? [cleanup] : [] });
+  }
+
   async openSession(options: HarnessSessionOptions): Promise<HarnessSession> {
     const plan = await this.prepareLaunch(options);
     const cleanup = await mountHarnessSkills(join(plan.env[PROFILE_ENV], "skills"), options.skills);
@@ -317,7 +341,7 @@ export const clineCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Cline CLI (cline) via ACP stdio with BYOK OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createClineCliAdapter(), context);

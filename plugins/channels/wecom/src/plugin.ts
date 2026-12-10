@@ -4,7 +4,7 @@ import { PLUGIN_MANIFEST } from "./contract.js";
 import { wecomChatId, wecomTransport } from "./transport.js";
 
 const chatId = z.string().regex(wecomChatId);
-const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim()), "请输入企业微信消息。");
+const deliverSchema = socketDeliverySchema(chatId).refine(input => Boolean(input.text.trim() || input.attachments?.length), "请输入企业微信消息。");
 
 export function createWecomPlugin(options: SocketTiming & { gatewayUrl?: string } = {}) {
   return createSocketChannel({

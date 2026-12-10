@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "shiko.channel-discord",
   "name": "Discord 渠道",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kind": "capability",
   "description": "Discord Gateway v10 and REST channel with private pairing and scoped bot credentials.",
   "platforms": [
@@ -35,7 +35,9 @@
   "egressHosts": [
     "discord.com",
     "gateway.discord.gg",
-    "gateway-*.discord.gg"
+    "gateway-*.discord.gg",
+    "cdn.discordapp.com",
+    "media.discordapp.net"
   ],
   "entry": {
     "module": "./dist/index.js"

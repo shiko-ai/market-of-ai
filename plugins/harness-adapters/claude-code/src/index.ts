@@ -1,3 +1,4 @@
+import { prepareTuiLaunch } from "./tui.js";
 import { discoverClaudeNativeAssets } from "./native.js";
 import { ClaudeAuth } from "./auth.js";
 import type { ChildProcess } from "node:child_process";
@@ -38,6 +39,8 @@ import { readClaudeOfflineQuota } from "./quota.js";
 export { CLAUDE_TARGET_ID };
 
 const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapabilities>({
+  openTui: true,
+  tuiResume: true,
   releaseTier: "ga",
   quotaMode: "offline",
   detect: true,
@@ -77,6 +80,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly displayName = "Claude (Desktop / CLI)";
   readonly kind = "cli" as const;
   readonly capabilities = { ...CLAUDE_CAPABILITIES, workspaceSandboxLaunch: true };
+  readonly prepareTuiLaunch = prepareTuiLaunch;
   readonly loginSharing = "link" as const;
   resolveLocation = claudeLocation;
   discoverNativeAssets = discoverClaudeNativeAssets;
@@ -279,7 +283,7 @@ export const claudeCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.usage.read", "adapter.quota.readOffline", "adapter.session.fileSize"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.usage.read", "adapter.quota.readOffline", "adapter.session.fileSize"],
       },
     ],
   },

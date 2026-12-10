@@ -1,5 +1,6 @@
 import type { WhatsAppAuthStore } from "./auth-store.js";
-import type { QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import type { ChannelAttachment, QrMatrixData } from "@vortex-of-ai/ai-law-contracts";
+import type { ChannelMediaSource } from "@shiko-ai/channel-shared";
 
 export interface WhatsAppMessage {
   chatJid: string;
@@ -8,6 +9,7 @@ export interface WhatsAppMessage {
   fromMe: boolean;
   text?: string;
   senderName?: string;
+  media?: ChannelMediaSource[];
 }
 
 export type DisconnectReason = "lost" | "restart" | "loggedOut" | "invalidAuth" | "restricted";
@@ -24,12 +26,12 @@ export interface WhatsAppEvents {
   onMessage(message: WhatsAppMessage): Promise<void>;
 }
 
+export type WhatsAppSendOptions = { signal: AbortSignal; onMessageId(id: string): void };
+
 export interface WhatsAppSession {
   requestPairingCode(phoneDigits: string): Promise<string>;
-  sendText(jid: string, text: string, replyToExternalId?: string, options?: {
-    signal: AbortSignal;
-    onMessageId(id: string): void;
-  }): Promise<string>;
+  sendText(jid: string, text: string, replyToExternalId?: string, options?: WhatsAppSendOptions): Promise<string>;
+  sendMedia(jid: string, attachment: ChannelAttachment, caption?: string, replyToExternalId?: string, options?: WhatsAppSendOptions): Promise<string>;
   logout(): Promise<void>;
   close(): Promise<void>;
 }
