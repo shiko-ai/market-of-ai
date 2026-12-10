@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { JsonRpcPeer, LineTransport, findPathExecutables, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { isVortexError, unavailable } from "@vortex-of-ai/ai-law-contracts";
 
 import {
@@ -68,7 +69,7 @@ async function callConversationService<T = unknown>(
 
 async function resolveAgentApi(): Promise<string> {
   if (process.env.SHIKO_AGENTAPI_PATH) return process.env.SHIKO_AGENTAPI_PATH;
-  const fromPath = (await findPathExecutables(["agentapi"]))[0];
+  const fromPath = (await findPathExecutables(["agentapi"], { extraDirs: commonCliExtraDirs() }))[0];
   if (fromPath) return fromPath;
   return join(homedir(), ".gemini", "antigravity", "bin", "agentapi");
 }

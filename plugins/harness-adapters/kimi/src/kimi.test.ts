@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runProcess } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
 import { readDaimonWire } from "./daimon-wire.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { kimiGatewayConfig } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
+import { kimiExtraDirs } from "./shared.js";
+
+test("Kimi includes its native directory and the common CLI directories", () => {
+  assert.deepEqual(kimiExtraDirs(), process.platform === "win32" ? [] : [join(homedir(), ".kimi-code", "bin"), ...commonCliExtraDirs()]);
+});
 
 test("Kimi lists model aliases and effort from the selected CLI profile", async t => {
   const root = await mkdtemp(join(tmpdir(), "kimi-models-test-"));

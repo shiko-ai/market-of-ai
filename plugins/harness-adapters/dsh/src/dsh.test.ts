@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { appendFile, lstat, mkdir, mkdtemp, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { zstdCompressSync } from "node:zlib";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { createDshAdapter, DSH_TARGET_ID, isSupportedDshVersion, parseDshVersion } from "./index.js";
 import { listDshSessions, readDshHistory } from "./history.js";
 import { buildDshPatchEntries } from "./launch.js";
+import { dshExtraDirs } from "./shared.js";
 import { completedDshTurn } from "./turn-evidence.js";
 import { readDshLogAppend, readDshLogBaseline } from "./turn-log.js";
 import { mapDshSessionEvents } from "./transcript.js";
@@ -19,6 +21,12 @@ async function temporary(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("dsh uses the common CLI directories", () => {
+  const dirs = dshExtraDirs();
+  assert.deepEqual(dirs, commonCliExtraDirs());
+  if (process.platform !== "win32") assert.ok(dirs.includes(join(homedir(), ".npm-global", "bin")));
+});
 
 test("dsh lists configured providers with the selected home settings overriding profile defaults", async t => {
   const root = await temporary(t);
