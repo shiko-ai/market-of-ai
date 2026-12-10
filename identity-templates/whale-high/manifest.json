@@ -4,9 +4,9 @@
   "type": "identity_template",
   "market_group": "people",
   "name": "中肥鱼",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "owner_github": "official",
-  "summary": "DeepSeek v4.1 Flash (High) · 中肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长高频节奏调度、巡检催棒与清障。",
+  "summary": "DeepSeek v4.1 Flash (High) · 中肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长高频节奏调度、巡检催棒与清障。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
   "categories": [
     "协作管理"
   ],

@@ -4,9 +4,9 @@
   "type": "identity_template",
   "market_group": "people",
   "name": "常识裁判肥鱼",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "owner_github": "official",
-  "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。",
+  "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
   "categories": [
     "协作管理",
     "审校"
