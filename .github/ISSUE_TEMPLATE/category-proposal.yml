@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        请先查阅 `taxonomy.json` 中的 `officialCategories`。如现有分类无法覆盖，可在此提交提议，由审核管理员（@Xiao-Lu-Liu、@liuxiaolu-working）评估。
+        请先查阅 `taxonomy.json` 中的 `officialCategories`。如现有分类无法覆盖，可在此提交提议，由审核管理员（@Nakotango、@nakodew、@hikoostudioxl）评估。
 
   - type: input
     id: proposed_category

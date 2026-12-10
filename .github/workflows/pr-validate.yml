@@ -267,7 +267,7 @@ jobs:
           APPROVER_IDS: ${{ needs.snapshot_reviews.outputs.approver_ids }}
           ATTESTATIONS_JSON: ${{ needs.snapshot_reviews.outputs.attestations_json }}
           ATTESTATIONS_DIGEST: ${{ needs.snapshot_reviews.outputs.attestations_digest }}
-          MARKET_ADMINS: ${{ vars.MARKET_ADMINS || 'Xiao-Lu-Liu,liuxiaolu-working' }}
+          MARKET_ADMINS: ${{ vars.MARKET_ADMINS || 'Nakotango,nakodew,hikoostudioxl' }}
           MARKET_APP_BOTS: ${{ vars.MARKET_APP_BOTS || 'shiko-market[bot]' }}
           MARKET_INTAKE_PUBKEYS: ${{ vars.MARKET_INTAKE_PUBKEYS }}
           MARKET_REVOCATIONS_PUBKEY: ${{ vars.MARKET_REVOCATIONS_PUBKEY }}

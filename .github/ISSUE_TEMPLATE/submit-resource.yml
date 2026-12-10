@@ -1,5 +1,5 @@
 name: 申请收录开源资源 / 外部仓库
-description: 提交资源用途、版本和来源，供市场审核管理员（@Xiao-Lu-Liu、@liuxiaolu-working）审核。
+description: 提交资源用途、版本和来源，供市场审核管理员（@Nakotango、@nakodew、@hikoostudioxl）审核。
 title: "[申请收录] "
 body:
   - type: markdown
@@ -85,5 +85,5 @@ body:
           required: true
         - label: 我已核对上游源码和随包素材的授权与所选 SPDX 许可一致。
           required: true
-        - label: 我同意市场审核规则（审核人：@Xiao-Lu-Liu、@liuxiaolu-working）。新增资源须经独立审核管理员批准，修改已有资源须由原 Owner 与独立审核管理员双审。
+        - label: 我同意市场审核规则（审核人：@Nakotango、@nakodew、@hikoostudioxl）。新增资源须经独立审核管理员批准，修改已有资源须由原 Owner 与独立审核管理员双审。
           required: true
