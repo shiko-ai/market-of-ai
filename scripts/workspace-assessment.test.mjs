@@ -10,8 +10,8 @@ import { makeCatalog } from './catalog.mjs';
 import { workspaceAssessment } from './workspace-assessment.mjs';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
-const developer = 'identity-templates/fullstack-engineer';
-const team = 'group-templates/software-delivery-team';
+const developer = 'identity-templates/neko';
+const team = 'group-templates/neko-whale-dragon-flagship';
 const scenario = 'release-acceptance';
 
 function writeTestPackage(repo, id, type, entry, body) {
@@ -33,7 +33,7 @@ test('workspace binds immutable market packages, group roles, fixture and one ru
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const repo = path.join(temp, 'source');
   fs.mkdirSync(repo);
-  for (const name of ['taxonomy.json', 'identity-templates', team, 'labs/' + scenario]) {
+  for (const name of ['taxonomy.json', 'identity-templates', 'skills', team, 'labs/' + scenario]) {
     fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
     fs.cpSync(path.join(source, name), path.join(repo, name), { recursive: true });
   }
@@ -59,14 +59,14 @@ test('workspace binds immutable market packages, group roles, fixture and one ru
   const operate = args => workspaceAssessment(repo, args);
   const a = path.join(temp, 'a');
   await assert.rejects(operate(['init', scenario, a, developer + '@9.0.0']), /版本/);
-  await assert.rejects(operate(['init', scenario, a, 'secretary-templates/executive-chief']), /身份或项目组/);
+  await assert.rejects(operate(['init', scenario, a, 'secretary-templates/neko-secretary']), /身份或项目组/);
   await assert.rejects(operate(['init', '../unknown', a, developer]), /workspace-assessment/);
   fs.writeFileSync(path.join(repo, developer, 'identity.json'), '{"name":"dirty template"}');
   const { output } = await operate(['init', scenario, a, developer + '@1.0.0']);
   const handoff = JSON.parse(fs.readFileSync(output.participant));
   assert.equal(handoff.subject.commit, version);
   assert.equal(handoff.subject.type, 'identity');
-  assert.equal(handoff.template.id, 'fullstack-engineer');
+  assert.equal(handoff.template.id, 'neko');
   assert.equal(handoff.index_commit, indexCommit);
   assert.deepEqual(handoff.deliverables, ['report.json']);
   assert.equal(handoff.judge.id, 'judges/release-acceptance-review');
@@ -84,8 +84,8 @@ test('workspace binds immutable market packages, group roles, fixture and one ru
   const selected = await operate(['init', scenario, b, team]);
   const group = JSON.parse(fs.readFileSync(selected.output.participant));
   assert.equal(group.subject.type, 'team');
-  assert.equal(group.template.members.length, 4);
-  assert.equal(group.identities.length, 4);
+  assert.equal(group.template.members.length, 9);
+  assert.equal(group.identities.length, 7);
   assert.ok(group.identities.every(dep => dep.template.id && dep.commit === version));
   assert.notEqual(group.run_id, handoff.run_id);
   fs.copyFileSync(selected.output.participant, output.participant);

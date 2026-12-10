@@ -37,7 +37,16 @@ function hostedTemplate(t, id, entry) {
   const { upstream, ...original } = readJSON(manifestPath);
   const owner = "fixture-author", ownerId = "900000000000007";
   const manifest = { ...original, owner_github: owner, owner_github_id: ownerId };
-  for (const dependency of manifest.dependencies?.identity_templates ?? []) {
+  if (entry === "identity.json") {
+    const { model: _m, reasoningEffort: _r, avatar: _a, ...publicIdentity } = readJSON(entryPath);
+    fs.writeFileSync(entryPath, JSON.stringify(publicIdentity));
+  } else if (entry === "group.json") {
+    const memberKeys = new Set(["id", "name", "role", "identity", "overrideName", "identityHint", "fallbackIdentities", "fallbackIdentityHints"]);
+    const { patrol: _p, idleWatch: _i, leadDispatchOnly: _l, members = [], ...publicGroup } = readJSON(entryPath);
+    const publicMembers = members.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => memberKeys.has(k))));
+    fs.writeFileSync(entryPath, JSON.stringify({ ...publicGroup, members: publicMembers }));
+  }
+  for (const dependency of Object.values(manifest.dependencies ?? {}).flat()) {
     fs.cpSync(path.join(scripts, "..", dependency), path.join(root, dependency), { recursive: true });
   }
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
@@ -60,7 +69,7 @@ function hostedTemplate(t, id, entry) {
 }
 
 test("hosted identity binds the author's numeric GitHub ID and exact bytes to independent approval", t => {
-  const { entryPath, owner, ownerId, attest, admin, viaApp, proof, validate } = hostedTemplate(t, "identity-templates/architect-lead", "identity.json");
+  const { entryPath, owner, ownerId, attest, admin, viaApp, proof, validate } = hostedTemplate(t, "identity-templates/neko", "identity.json");
   assertOK(validate(...viaApp, ...admin, ...proof));
   assert.match(validate(...viaApp, ...admin).stderr, /有效 author-attestation/);
   assert.equal(validate(...viaApp, ...proof).status, 1);
@@ -81,9 +90,9 @@ test("hosted identity binds the author's numeric GitHub ID and exact bytes to in
 
 test("hosted group, secretary and provider templates require exact signed public payloads", async t => {
   const cases = [
-    { id: "group-templates/software-delivery-team", entry: "group.json", forbid: /只能声明公开角色与锁定身份/,
+    { id: "group-templates/neko-whale-dragon-flagship", entry: "group.json", forbid: /只能声明公开角色与锁定身份/,
       inject: d => { d.members[0].cwd = "/fixture/workspace"; } },
-    { id: "secretary-templates/executive-chief", entry: "secretary.json", forbid: /包含本机配置或未声明字段/,
+    { id: "secretary-templates/neko-secretary", entry: "secretary.json", forbid: /包含本机配置或未声明字段/,
       inject: d => { d.nativeSessionId = "fixture-session"; } },
     { id: "provider-presets/openrouter", entry: "preset.json", forbid: /无凭据、查询或片段/,
       inject: d => { d.defaultUpstreamUrl += "?account=fixture"; } },
@@ -134,12 +143,12 @@ test("legacy template revisions preserve archived entrypoints and unchanged fiel
   const idDir = path.join(root, idItem);
   fs.mkdirSync(path.join(idDir, "entries"), { recursive: true });
   const idManifest = {
-    ...readJSON(path.join(scripts, "../identity-templates/architect-lead/manifest.json")),
+    ...readJSON(path.join(scripts, "../identity-templates/neko/manifest.json")),
     id: idItem, version: "1.0.0", owner_github: owner, owner_github_id: ownerId,
     entrypoints: { identity: "entries/lead.v1.json", readme: "readme.md" },
   };
   const idDoc = {
-    ...readJSON(path.join(scripts, "../identity-templates/architect-lead/identity.json")),
+    ...readJSON(path.join(scripts, "../identity-templates/neko/identity.json")),
     id: idSlug, model: "gpt-legacy-1",
   };
   fs.writeFileSync(path.join(idDir, "manifest.json"), JSON.stringify(idManifest));
@@ -148,8 +157,8 @@ test("legacy template revisions preserve archived entrypoints and unchanged fiel
 
   const grpSlug = "legacy-team", grpItem = `group-templates/${grpSlug}`;
   const grpDir = path.join(root, grpItem);
-  fs.cpSync(path.join(scripts, "../group-templates/software-delivery-team"), grpDir, { recursive: true });
-  for (const dep of readJSON(path.join(grpDir, "manifest.json")).dependencies?.identity_templates ?? []) {
+  fs.cpSync(path.join(scripts, "../group-templates/neko-whale-dragon-flagship"), grpDir, { recursive: true });
+  for (const dep of Object.values(readJSON(path.join(grpDir, "manifest.json")).dependencies ?? {}).flat()) {
     fs.cpSync(path.join(scripts, "..", dep), path.join(root, dep), { recursive: true });
   }
   const grpManifest = {
