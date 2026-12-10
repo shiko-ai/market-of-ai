@@ -109,9 +109,7 @@ export class TelegramService {
     return this.outbound.run(async () => {
       beforeSend();
       const token = await this.readToken();
-      const externalMessageIds = await this.api.sendMessage(token, {
-        chatId, text: input.text, replyToMessageId: input.replyToExternalId, signal, beforeSend,
-      });
+      const externalMessageIds = await this.api.sendDelivery(token, input, signal, beforeSend);
       return { delivered: true, externalMessageIds };
     });
   }
@@ -328,23 +326,27 @@ export class TelegramService {
     }
 
     const senderId = String(sender.id);
-    const target = this.bindings.find(chatId)?.target;
+    const target = this.bindings.find(chatId)?.target, { secretaryId } = this.account.metadata;
     if (signal.aborted || !this.isAllowed(senderId) || !target) return;
-    if (!message.text) {
-      await this.notify(token, chatId, "当前版本仅支持纯文本消息。", signal);
-      return;
-    }
     if (!this.hasBridge()) {
       await this.notify(token, chatId, BRIDGE_NOT_READY, signal);
       return;
     }
+    const { attachments, notices } = await this.api.messageMedia(token, message, signal);
+    const caption = message.text ?? message.caption;
+    if (!caption?.trim() && !attachments.length && !notices.length) {
+      await this.notify(token, chatId, "此 Telegram 消息类型暂不支持转发，请在原渠道查看。", signal);
+      return;
+    }
+    if (signal.aborted || !this.isAllowed(senderId) || !this.bindings.matchesTarget(chatId, target, secretaryId)) return;
     try {
       await this.callBridge("channelBridge.inbound", {
           accountId: this.account.accountId, externalChatId: chatId,
         externalMessageId: String(message.message_id),
         senderId,
         senderName: senderName(sender),
-        text: message.text,
+        text: notices.length ? [caption, ...notices].filter(Boolean).join('\n') : caption ?? "",
+        ...(attachments.length && { attachments }),
         target,
       });
     } catch (error) {

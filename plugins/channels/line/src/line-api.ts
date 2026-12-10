@@ -1,8 +1,9 @@
-import type { ChannelFetch } from "@shiko-ai/channel-shared";
+import { downloadChannelMedia, partialChannelDelivery, type ChannelFetch } from "@shiko-ai/channel-shared";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { failedPrecondition, isVortexError, unavailable, VortexError, type VortexErrorCode } from "@vortex-of-ai/ai-law-contracts";
 import { z, type ZodType } from "@vortex-of-ai/ai-tide-core";
+import { LINE_API_HOST, LINE_DATA_HOST } from "./contract.js";
 
 const WEBHOOK_ENDPOINT = "/v2/bot/channel/webhook/endpoint";
 const MAX_TEXT_UNITS = 5000;
@@ -14,6 +15,8 @@ const webhookTestSchema = z.object({
 const profileSchema = z.object({ displayName: z.string() });
 const sentSchema = z.object({ sentMessages: z.array(z.object({ id: z.string() })).min(1) });
 
+export type LineHostedMedia = { type: "image"; originalContentUrl: string; previewImageUrl: string }
+  | { type: "audio"; originalContentUrl: string; duration: number };
 export type LineBot = z.infer<typeof botSchema>;
 export type LineCredentials = { accessToken?: string; channelSecret?: string };
 export type LineAuthorization = LineCredentials & { accessToken: string; signal: AbortSignal };
@@ -47,8 +50,44 @@ interface RequestOptions {
 }
 
 export class LineApi {
-  constructor(private readonly baseUrl = "https://api.line.me",
-    private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init)) {}
+  constructor(private readonly baseUrl = "https://" + LINE_API_HOST,
+    private readonly requestFetch: ChannelFetch = (url, init) => fetch(url, init),
+    private readonly dataBaseUrl = "https://" + LINE_DATA_HOST) {}
+
+  async downloadMessageContent(auth: LineAuthorization, id: string, maxBytes: number) {
+    const base = new URL(this.dataBaseUrl);
+    const url = new URL("/v2/bot/message/" + encodeURIComponent(id) + "/content", base);
+    const signal = AbortSignal.any([auth.signal, AbortSignal.timeout(15_000)]);
+    const waits = [250, 750, 1500];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await downloadChannelMedia(this.requestFetch, url, {
+          hosts: [LINE_DATA_HOST], localOrigin: base.origin, headers: { authorization: "Bearer " + auth.accessToken }, signal, maxBytes,
+        });
+      } catch (error) {
+        const pause = waits[attempt];
+        if (pause === undefined || !isVortexError(error) || error.details?.status !== 202) throw error;
+        await delay(pause, undefined, { signal });
+      }
+    }
+  }
+
+  async pushMedia(auth: LineAuthorization, to: string, media: LineHostedMedia[], beforeSend: () => Promise<void>) {
+    const ids: string[] = [];
+    try {
+      for (let start = 0; start < media.length; start += 5) {
+        await beforeSend();
+        const messages = media.slice(start, start + 5);
+        const sent = await this.read(sentSchema, "/v2/bot/message/push", auth, {
+          method: "POST", retryKey: randomUUID(), body: { to, messages },
+        });
+        ids.push(...sent.sentMessages.map(({ id }) => redactSecrets(id, auth)));
+      }
+    } catch (error) {
+      throw partialChannelDelivery(error, ids, "LINE 媒体未完整送达。");
+    }
+    return ids;
+  }
 
   async getBotInfo(auth: LineAuthorization): Promise<LineBot> {
     const { userId, basicId, displayName } = await this.read(botSchema, "/v2/bot/info", auth);

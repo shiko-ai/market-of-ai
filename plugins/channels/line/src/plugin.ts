@@ -11,14 +11,14 @@ import {
 
 import { configSchema, DEFAULT_CONFIG } from "./store.js";
 
-export function createLinePlugin({ apiBaseUrl, webhookPort }: { apiBaseUrl?: string; webhookPort?: number } = {}) {
+export function createLinePlugin({ apiBaseUrl, dataBaseUrl, webhookPort }: { apiBaseUrl?: string; dataBaseUrl?: string; webhookPort?: number } = {}) {
   return definePlugin(PLUGIN_MANIFEST, async (context, kit) => {
     const provider = await channelProvider(context, kit, {
       name: "line", displayName: "LINE", config: DEFAULT_CONFIG, schema: configSchema, bindingSchemas,
       credentials: [CHANNEL_ACCESS_TOKEN_SECRET_KEY, CHANNEL_SECRET_SECRET_KEY],
       newConfig: accountId => accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? DEFAULT_CONFIG
         : { ...DEFAULT_CONFIG, webhook: { port: 0, path: "/webhook/" + accountId } },
-      create: account => new LineService(context, kit.events, account, new LineApi(apiBaseUrl, account.fetch), account.accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? webhookPort : undefined),
+      create: account => new LineService(context, kit.events, account, new LineApi(apiBaseUrl, account.fetch, dataBaseUrl), account.accountId === DEFAULT_CHANNEL_ACCOUNT_ID ? webhookPort : undefined),
     });
     return {
       methods: kit.rpc({

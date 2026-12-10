@@ -18,6 +18,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "test": "node --test dist/*.test.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs --allow-dep ws@src/socket.ts --allow-dep ws@src/testing/mock-channel.ts"
   },

@@ -1,4 +1,4 @@
-import { alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, notFound, type ChannelBinding } from "@vortex-of-ai/ai-law-contracts";
+import { alreadyExists, CHANNEL_BINDINGS_CHANGED_EVENT, notFound, type ChannelBinding, type ChannelRouteTarget } from "@vortex-of-ai/ai-law-contracts";
 import type { PluginEventBus } from "@vortex-of-ai/ai-tide-core/plugin";
 import type { AccountConfig, ChannelAccount } from "./accounts.js";
 
@@ -21,6 +21,12 @@ export class ChannelBindingRegistry<C extends AccountConfig> {
 
   find(externalChatId: string) {
     return this.account.config.bindings.find(binding => binding.externalChatId === externalChatId);
+  }
+
+  matchesTarget(externalChatId: string, target: ChannelRouteTarget, secretaryId?: string | null): boolean {
+    const current = this.find(externalChatId)?.target;
+    return this.account.config.enabled && this.account.metadata.secretaryId === secretaryId
+      && current?.kind === target.kind && current.secretaryId === target.secretaryId;
   }
 
   withDefault(externalChatId?: string): ChannelBinding[] {

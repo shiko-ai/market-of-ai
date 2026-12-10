@@ -2,12 +2,13 @@ import { definePlugin, type PluginEventBus } from "@vortex-of-ai/ai-tide-core/pl
 import { SerialQueue, z } from "@vortex-of-ai/ai-tide-core";
 import {
   alreadyExists, CHANNEL_BRIDGE_CAPABILITY, CHANNEL_STATE_CHANGED_EVENT, failedPrecondition, invalidArgument,
-  isVortexError, unavailable, VortexError, type ChannelConnectionState, type ChannelDeliverInput,
+  isVortexError, unavailable, VortexError, type ChannelAttachment, type ChannelConnectionState, type ChannelDeliverInput,
   type ChannelDeliverResponse, type PluginContext, type PluginManifest,
 } from "@vortex-of-ai/ai-law-contracts";
 import type { ChannelAccount } from "./accounts.js";
 import { ChannelBindingRegistry } from "./bindings.js";
 import { channelProvider, type ProviderConfiguration } from "./provider.js";
+import { channelAttachmentsSchema, type collectInboundMedia } from "./media.js";
 import { ChannelPairing } from "./pairing.js";
 import { channelBindingSchemas, channelPairingInputSchema } from "./schemas.js";
 import type { ChannelSocket } from "./socket.js";
@@ -25,13 +26,16 @@ export interface SocketInbound {
   senderName?: string;
   privateChat: boolean;
   text: string;
+  attachments?: ChannelAttachment[];
 }
+
+type LoadMedia = () => ReturnType<typeof collectInboundMedia>;
 
 export interface SocketChannelIO {
   fetch: ChannelAccount<SocketConfig>["fetch"];
   agent: ChannelAccount<SocketConfig>["proxyAgent"];
   state(state: ChannelConnectionState, error?: string): void;
-  receive(message: SocketInbound): Promise<void>;
+  receive(message: SocketInbound, loadMedia?: LoadMedia): Promise<void>;
   isBound(chatId: string): boolean;
 }
 
@@ -55,7 +59,8 @@ interface SocketAdapter<C extends Credentials, D extends ChannelDeliverInput> {
 
 interface Transport<D extends ChannelDeliverInput> {
   socket: ChannelSocket;
-  send(input: SocketDelivery<D>, signal: AbortSignal, beforeSend: () => void): Promise<string>;
+  send(input: SocketDelivery<D>, signal: AbortSignal, beforeSend: () => void):
+    Promise<string | { messageId: string; externalMessageIds?: string[]; warnings?: string[] }>;
 }
 
 function socketSchemas(chatId: z.ZodType<string>) {
@@ -71,7 +76,7 @@ type SocketConfig = z.infer<ReturnType<typeof socketSchemas>["configSchema"]>;
 type SaveCredentials = { enabled?: boolean; secrets?: Record<string, string | null> };
 
 export function socketDeliverySchema(chatId: z.ZodType<string>) {
-  return z.object({ externalChatId: chatId, text: z.string(), replyToExternalId: id.optional() });
+  return z.object({ externalChatId: chatId, text: z.string(), replyToExternalId: id.optional(), attachments: channelAttachmentsSchema.optional() });
 }
 
 export function createSocketChannel<C extends Credentials, D extends ChannelDeliverInput>(adapter: SocketAdapter<C, D>) {
@@ -133,6 +138,7 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
   private readonly pairing = new ChannelPairing();
   private readonly seen = new Map<string, true>();
   private readonly receiving = new Set<string>();
+  private readonly inboundByChat = new Map<string, Promise<void>>();
   private lifetime = new AbortController();
   private active?: Transport<D>;
   private temporary?: Transport<D>;
@@ -207,7 +213,7 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
     return this.adapter.connect({
       fetch: this.account.fetch, agent: request => this.account.proxyAgent(request),
       state: (state, error) => { if (!temporary && !signal.aborted) this.setState(state, error); },
-      receive: message => temporary ? Promise.resolve() : this.receive(message, signal),
+      receive: (message, loadMedia) => temporary ? Promise.resolve() : this.receive(message, signal, loadMedia),
       isBound: chatId => !temporary && !signal.aborted && Boolean(this.bindings.find(chatId)),
     }, keys);
   }
@@ -292,8 +298,13 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
   test() { return this.withTransport(true, async () => ({ ok: true, accountLabel: this.adapter.displayName })); }
 
   deliver(input: D | ChannelDeliverInput, test = false): Promise<ChannelDeliverResponse> {
+    if (!input.text.trim() && !input.attachments?.length && !("approvalId" in input && input.approvalId)) {
+      return Promise.reject(invalidArgument("需要正文或附件。"));
+    }
     return this.withTransport(test, async (transport, signal) => {
-      const externalMessageIds: string[] = [];
+      const externalMessageIds: string[] = [], warnings = new Set<string>();
+      const { attachments, ...rest } = input;
+      let first = true;
       const beforeSend = () => {
         signal.throwIfAborted();
         if (!test && !this.bindings.find(input.externalChatId)) throw failedPrecondition("请先绑定渠道会话。");
@@ -301,15 +312,23 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
       try {
         for (const text of split(input.text, this.adapter.textLimit, this.adapter.utf8Limit ?? false)) {
           beforeSend();
-          const messageId = await transport.send({ ...input, text, first: externalMessageIds.length === 0 }, signal, beforeSend);
-          externalMessageIds.push(messageId);
+          const result = await transport.send({ ...rest, text, first, ...(first && attachments?.length && { attachments }) } as SocketDelivery<D>, signal, beforeSend);
+          first = false;
+          if (typeof result === "string") externalMessageIds.push(result);
+          else {
+            externalMessageIds.push(...(result.externalMessageIds ?? [result.messageId]));
+            for (const warning of result.warnings ?? []) warnings.add(warning);
+          }
         }
       } catch (error) {
         if (!externalMessageIds.length && isVortexError(error)) throw error;
         throw new VortexError(isVortexError(error) ? error.code : "UNAVAILABLE", "渠道消息未能完整送达。",
-          { ...(externalMessageIds.length ? { deliveredExternalMessageIds: externalMessageIds } : {}) });
+          { ...(isVortexError(error) && error.details), deliveredExternalMessageIds: [
+            ...externalMessageIds, ...(isVortexError(error) && Array.isArray(error.details?.deliveredExternalMessageIds)
+              ? error.details.deliveredExternalMessageIds : []),
+          ] });
       }
-      return { delivered: true, externalMessageIds };
+      return { delivered: true, externalMessageIds, ...(warnings.size && { warnings: [...warnings] }) };
     });
   }
 
@@ -345,12 +364,26 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
     });
   }
 
-  private async receive(message: SocketInbound, signal: AbortSignal) {
-    const { chatId, messageId, senderId, senderName, privateChat, text } = message;
-    if (signal.aborted || !text.trim()) return;
+  private async receive(message: SocketInbound, signal: AbortSignal, loadMedia?: LoadMedia) {
+    const { chatId, messageId, text } = message;
+    if (signal.aborted || (!text.trim() && !message.attachments?.length && !loadMedia)) return;
     const key = chatId + "\0" + messageId;
     if (this.seen.has(key) || this.receiving.has(key)) return;
     this.receiving.add(key);
+    const previous = this.inboundByChat.get(chatId) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(() => this.routeInbound(message, signal, key, loadMedia));
+    this.inboundByChat.set(chatId, current);
+    try {
+      await current;
+    } finally {
+      this.receiving.delete(key);
+      if (this.inboundByChat.get(chatId) === current) this.inboundByChat.delete(chatId);
+    }
+  }
+
+  private async routeInbound(message: SocketInbound, signal: AbortSignal, key: string, loadMedia?: LoadMedia) {
+    if (signal.aborted) return;
+    const { chatId, messageId, senderId, senderName, privateChat, text } = message;
     try {
       const command = /^\/pair(?:\s+(\d{6}))?\s*$/.exec(text.trim());
       if (privateChat && (command || this.account.config.allowedSenders.some(row => row.senderId === senderId && !row.privateChatId))) {
@@ -364,12 +397,17 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
         });
       }
       if (command) return;
-      const binding = this.bindings.find(chatId);
-      if (signal.aborted || !binding || !this.context.host.listCapabilityProviders(CHANNEL_BRIDGE_CAPABILITY)
+      if (signal.aborted || !this.bindings.find(chatId) || !this.context.host.listCapabilityProviders(CHANNEL_BRIDGE_CAPABILITY)
         .some(({ pluginId }) => pluginId === mainApp)) return;
+      const media = await loadMedia?.();
+      const binding = this.bindings.find(chatId);
+      if (signal.aborted || !binding) return;
+      const attachments = media?.attachments ?? message.attachments;
+      const body = media?.notices.length ? [text, ...media.notices].filter(Boolean).join("\n") : text;
+      if (!body.trim() && !attachments?.length) return;
       await abortable(this.context.host.callCapability(CHANNEL_BRIDGE_CAPABILITY, "channelBridge.inbound", {
         channelPluginId: this.adapter.manifest.id, accountId: this.account.accountId, externalChatId: chatId,
-        externalMessageId: messageId, senderId, senderName, text, target: binding.target,
+        externalMessageId: messageId, senderId, senderName, text: body, ...(attachments?.length && { attachments }), target: binding.target,
       }, { pluginId: mainApp }), signal);
       if (!signal.aborted) remember(this.seen, key, true);
     } catch (error) {
@@ -377,8 +415,6 @@ class SocketAccountService<C extends Credentials, D extends ChannelDeliverInput>
         if (isVortexError(error) && error.code === "ALREADY_EXISTS") remember(this.seen, key, true);
         else this.context.logger.warn("渠道入站消息暂未送达。");
       }
-    } finally {
-      this.receiving.delete(key);
     }
   }
 }

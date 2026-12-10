@@ -3,6 +3,9 @@ import {
   PLUGIN_MANIFEST_VERSION, PLUGIN_PROTOCOL_MAJOR, type PluginManifest,
 } from "@vortex-of-ai/ai-law-contracts";
 
+export const DISCORD_MEDIA_HOSTS = ["cdn.discordapp.com", "media.discordapp.net"];
+export const DISCORD_GATEWAY_HOSTS = ["gateway.discord.gg", "gateway-*.discord.gg"];
+
 export const PLUGIN_MANIFEST = {
   manifestVersion: PLUGIN_MANIFEST_VERSION,
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
@@ -17,6 +20,6 @@ export const PLUGIN_MANIFEST = {
     version: 1,
     methods: [...CHANNEL_PROVIDER_METHODS, ...CHANNEL_MANAGER_METHODS],
   }],
-  egressHosts: ["discord.com", "gateway.discord.gg", "gateway-*.discord.gg"],
+  egressHosts: ["discord.com", ...DISCORD_GATEWAY_HOSTS, ...DISCORD_MEDIA_HOSTS],
   entry: { module: "./dist/index.js" },
 } satisfies PluginManifest & { egressHosts: string[] };
