@@ -3,11 +3,15 @@ import { isAbsolute, join, resolve } from "node:path";
 import { invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
+import { commonCliExtraDirs, linkLoginFile, syncNativeExtensionLinks } from "@vortex-of-ai/ai-tide-core/adapter";
 import { openCodeConfigDir } from "./native.js";
 import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
 
 export const OPENCODE_TARGET_ID = "opencode-cli" as const;
+
+export function openCodeExtraDirs(): string[] {
+  return process.platform === "win32" ? [] : [join(homedir(), ".opencode", "bin"), ...commonCliExtraDirs()];
+}
 
 export async function openCodeLocation({ installation, harnessDir, identityProfileDir }: HarnessLocationOptions): Promise<HarnessLocation> {
   if (!installation || installation.targetId !== OPENCODE_TARGET_ID) throw invalidArgument("Expected an OpenCode installation.");
@@ -43,7 +47,7 @@ export async function openCodeLoginStatus({ installation, environment }: Harness
     ["stateDir", "XDG_STATE_HOME"], ["cacheDir", "XDG_CACHE_HOME"], ["tempDir", "TMPDIR"]] as const) {
     if (environment[field]) env[variable] = environment[field];
   }
-  const entry = installation?.entryPath || (await findPathExecutables(["opencode"], { env }))[0];
+  const entry = installation?.entryPath || (await findPathExecutables(["opencode"], { env, extraDirs: openCodeExtraDirs() }))[0];
   if (!entry) return { state: "unknown" };
   const result = await runProcess(entry, ["auth", "list", "--pure"], { env, timeoutMs: 4_000 });
   const count = /\b(\d+) credentials?\b/.exec((result.stdout + "\n" + result.stderr).replace(/\x1b\[[0-9;]*m/g, ""));

@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { createZcodeAdapter, isSupportedZcodeVersion, parseZcodeVersion, ZCODE_TARGET_ID } from "./index.js";
 import { zcodeProtocolMcpServers } from "./mcp.js";
 import { prepareZcodeGatewayConfig, seedZcodeCliConfig } from "./provider.js";
+import { zcodeExtraDirs } from "./shared.js";
 
 async function temporary(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "zcode-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test("ZCode uses the common CLI directories", () => {
+  const dirs = zcodeExtraDirs();
+  assert.deepEqual(dirs, commonCliExtraDirs());
+  if (process.platform !== "win32") assert.ok(dirs.includes(join(homedir(), ".npm-global", "bin")));
+});
 
 test("ZCode lists configured model variants without exposing gateway or provider credentials", async t => {
   const root = await temporary(t), storage = join(root, ".zcode");

@@ -9,6 +9,7 @@ import {
   FILE_AUTH,
   codexLocation,
   codexLoginStatus,
+  discoverCodexExecutables,
   resolveCodexEntryPath,
   shareCodexLogin,
 } from "./location.js";
@@ -48,7 +49,6 @@ import {
 import {
   buildIsolatedEnv,
   ensureDir,
-  findPathExecutables,
   isExecutableFile,
   quitMacApp,
   runProcess,
@@ -114,12 +114,6 @@ const CODEX_SUBSCRIPTION_PROFILE: HarnessSubscriptionProfile = Object.freeze<Har
   clientName: "Shiko",
   supportsQuota: false,
 });
-
-const MACOS_DESKTOP_CODEX_PATHS = [
-  join("/Applications/ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
-  ...CODEX_APP_ENTRY_RELS.map(entry => join("/Applications/Codex.app", entry)),
-  join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
-];
 
 async function findCodexDesktopApp(home: string, entryPath: string): Promise<string | undefined> {
   const selected = /^(.*?\.app)(?:[\\/]|$)/i.exec(resolve(entryPath))?.[1];
@@ -187,20 +181,8 @@ export class CodexAdapter implements HarnessAdapter {
   }
 
   async discover(): Promise<HarnessInstallation[]> {
-    const candidates = [
-      ...(await findPathExecutables(["codex"])),
-      ...(process.platform === "darwin" ? MACOS_DESKTOP_CODEX_PATHS : []),
-    ];
-    const seen = new Set<string>();
-    const unique: string[] = [];
-    for (const candidate of candidates) {
-      if (!(await isExecutableFile(candidate))) continue;
-      const canonical = await realpath(candidate).catch(() => resolve(candidate));
-      if (seen.has(canonical)) continue;
-      seen.add(canonical);
-      unique.push(candidate);
-    }
-    return Promise.all(unique.map((entryPath) => this.probe(entryPath)));
+    const executables = await discoverCodexExecutables();
+    return Promise.all(executables.map((entryPath) => this.probe(entryPath)));
   }
 
   async probe(entryPath: string): Promise<HarnessInstallation> {

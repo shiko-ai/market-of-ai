@@ -1,14 +1,37 @@
 import * as assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { HARNESS_STEER_REASONS, type HarnessInstallation } from "@vortex-of-ai/ai-law-contracts";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { OpenCodeAdapter } from "./index.js";
 import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
+import { openCodeExtraDirs, openCodeLoginStatus } from "./location.js";
 
 const installation: HarnessInstallation = { targetId: "opencode-cli", displayName: "OpenCode", kind: "cli", entryPath: join(homedir(), "tools", "opencode"), available: true, version: "1.19.5" };
+
+test("OpenCode includes its native directory and the common CLI directories", () => {
+  assert.deepEqual(openCodeExtraDirs(), process.platform === "win32" ? [] : [join(homedir(), ".opencode", "bin"), ...commonCliExtraDirs()]);
+});
+
+test("OpenCode login status finds the native CLI outside PATH", { skip: process.platform === "win32" }, async t => {
+  const root = await mkdtemp(join(tmpdir(), "opencode-discovery-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entry = join(root, ".opencode", "bin", "opencode");
+  await mkdir(dirname(entry), { recursive: true });
+  await writeFile(entry, '#!/bin/sh\necho "1 credential"\n', { mode: 0o755 });
+  const fixtureHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
+  t.after(() => {
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const environment = { env: { PATH: join(root, "path") } };
+  assert.deepEqual(await openCodeLoginStatus({ environment }), { state: "logged-in" });
+});
 
 test("OpenCode reconciles detached credentials through a symlink parent and preserves account ownership", async t => {
   const root = await mkdtemp(join(tmpdir(), "shiko-opencode-account-"));
