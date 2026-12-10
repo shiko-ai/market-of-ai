@@ -4,9 +4,9 @@
   "type": "identity_template",
   "market_group": "people",
   "name": "项目组负责大肥鱼",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "owner_github": "official",
-  "summary": "全局纯调度负责人大肥鱼，绝不写代码不碰技术细节，专注需求转交、拆排期、每 10 分钟巡检催棒、清障与最终交付。",
+  "summary": "全局纯调度负责人大肥鱼，绝不写代码不碰技术细节，专注需求转交、拆排期、每 10 分钟巡检催棒、清障与最终交付。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
   "categories": [
     "协作管理"
   ],

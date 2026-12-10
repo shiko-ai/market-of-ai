@@ -2,7 +2,7 @@
   "specVersion": "1",
   "id": "whale-max",
   "name": "大肥鱼",
-  "description": "DeepSeek v4.1 Flash (Max) · 大肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长常识减法裁决与全席跨厂商兜底。",
+  "description": "DeepSeek v4.1 Flash (Max) · 大肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长常识减法裁决与全席跨厂商兜底。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
   "categories": [
     "协作管理",
     "审校"

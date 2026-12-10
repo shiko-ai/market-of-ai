@@ -4,6 +4,7 @@
 
 - **推荐底座**：`claude-code-cli`
 - **推荐模型**：`deepseek-v4.1-flash`（推理档位：`max`）
+- **网关前提**：需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。
 - **自带定制头像**：内置高清自包含头像，拉取即显示
 
 > 注：若本机相同模型配置在其他 Harness 或万径通网关中，Shiko 拉取配套项目组模板时会自动提示跨 Harness 替换。
