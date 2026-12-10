@@ -62,7 +62,7 @@ function hostedTemplate(t, id, entry) {
   fs.writeFileSync(changeFile, id + "/" + entry + "\0");
   const env = { MARKET_INTAKE_PUBKEYS: JSON.stringify({ qa: publicKey.export({ type: "spki", format: "pem" }) }) };
   const args = ["--pr-files", changeFile];
-  const admin = ["--approvers", "Xiao-Lu-Liu"];
+  const admin = ["--approvers", "Nakotango"];
   const viaApp = ["--pr-author", "shiko-market[bot]", "--app-bots", "shiko-market[bot]"];
   const proof = ["--author-attestation", proofFile];
   return { entryPath, owner, ownerId, attest, admin, viaApp, proof, validate: (...extra) => runValidator(root, [...args, ...extra], env) };
@@ -183,7 +183,7 @@ test("legacy template revisions preserve archived entrypoints and unchanged fiel
   fs.writeFileSync(path.join(idDir, "manifest.json"), JSON.stringify({ ...idManifest, version: "1.0.1" }));
   fs.writeFileSync(path.join(idDir, "entries/lead.v1.json"), JSON.stringify({ ...idDoc, systemPrompt: "updated public prompt" }));
   fs.writeFileSync(changeFile, `${idItem}/manifest.json\0${idItem}/entries/lead.v1.json\0`);
-  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu"));
+  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango"));
 
   // Modifying or omitting historical model on revision -> REJECT before approval.
   fs.writeFileSync(path.join(idDir, "entries/lead.v1.json"), JSON.stringify({ ...idDoc, model: "gpt-new-tampered" }));
@@ -212,7 +212,7 @@ test("legacy template revisions preserve archived entrypoints and unchanged fiel
   fs.writeFileSync(path.join(grpDir, "manifest.json"), JSON.stringify({ ...grpManifest, version: "1.0.1" }));
   fs.writeFileSync(path.join(grpDir, "group.json"), JSON.stringify({ ...grpDoc, rules: "updated rules" }));
   fs.writeFileSync(changeFile, `${grpItem}/manifest.json\0${grpItem}/group.json\0`);
-  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu"));
+  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango"));
 
   // Modifying or omitting historical patrol on revision -> REJECT before approval.
   fs.writeFileSync(path.join(grpDir, "group.json"), JSON.stringify({ ...grpDoc, patrol: { enabled: true, memberId: grpDoc.leadMemberId } }));
@@ -240,19 +240,19 @@ test("legacy template revisions preserve archived entrypoints and unchanged fiel
   assert.equal(rbNoAdmin.status, 1);
   assert.doesNotMatch(rbNoAdmin.stderr, /包含本机配置或未声明字段/);
   assert.match(rbNoAdmin.stderr, /需要独立管理员批准/);
-  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu"));
+  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango"));
   fs.rmSync(path.join(root, "rollbacks.json"));
 
   // Whole-package deletion/unlisting of a template with archived owner_github_id requires exact numeric author & independent admin IDs.
   fs.rmSync(idDir, { recursive: true, force: true });
   fs.writeFileSync(changeFile, `${idItem}/manifest.json\0`);
-  const adminIds = JSON.stringify({ "xiao-lu-liu": "100" });
-  const sameAdminIds = JSON.stringify({ "xiao-lu-liu": ownerId });
-  assert.match(run("--pr-author", owner, "--approvers", "Xiao-Lu-Liu", "--approver-ids", adminIds).stderr, /必须获得原创建者/);
-  assert.match(run("--pr-author", owner, "--pr-author-id", "999", "--approvers", "Xiao-Lu-Liu", "--approver-ids", adminIds).stderr, /必须获得原创建者/);
-  assert.match(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu").stderr, /必须获得审核管理员/);
-  assert.match(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu", "--approver-ids", sameAdminIds).stderr, /必须获得审核管理员/);
-  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Xiao-Lu-Liu", "--approver-ids", adminIds));
+  const adminIds = JSON.stringify({ "nakotango": "100" });
+  const sameAdminIds = JSON.stringify({ "nakotango": ownerId });
+  assert.match(run("--pr-author", owner, "--approvers", "Nakotango", "--approver-ids", adminIds).stderr, /必须获得原创建者/);
+  assert.match(run("--pr-author", owner, "--pr-author-id", "999", "--approvers", "Nakotango", "--approver-ids", adminIds).stderr, /必须获得原创建者/);
+  assert.match(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango").stderr, /必须获得审核管理员/);
+  assert.match(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango", "--approver-ids", sameAdminIds).stderr, /必须获得审核管理员/);
+  assertOK(run("--pr-author", owner, "--pr-author-id", ownerId, "--approvers", "Nakotango", "--approver-ids", adminIds));
 });
 
 test("sealed Skill attestation requires current exact bytes and independent approval", t => {
@@ -270,14 +270,14 @@ test("sealed Skill attestation requires current exact bytes and independent appr
   const change = path.join(root, "changed");
   fs.writeFileSync(change, id + "/payload/SKILL.md\0");
   const args = ["--pr-files", change, "--pr-author", "shiko-market[bot]", "--app-bots", "shiko-market[bot]"];
-  const admin = ["--approvers", "Xiao-Lu-Liu"], proof = ["--author-attestation", proofFile];
+  const admin = ["--approvers", "Nakotango"], proof = ["--author-attestation", proofFile];
   assertOK(runValidator(root, [...args, ...admin, ...proof], env));
   assert.equal(runValidator(root, [...args, ...admin], env).status, 1);
   assert.equal(runValidator(root, [...args, ...proof], env).status, 1);
   fs.appendFileSync(path.join(pkg, "payload/SKILL.md"), "\n");
   assert.equal(runValidator(root, [...args, ...admin, ...proof], env).status, 1);
   const ownerId = JSON.stringify({ [manifest.owner_github]: manifest.owner_github_id });
-  assertOK(runValidator(root, [...args, ...proof, "--approvers", "Xiao-Lu-Liu," + manifest.owner_github, "--approver-ids", ownerId], env));
+  assertOK(runValidator(root, [...args, ...proof, "--approvers", "Nakotango," + manifest.owner_github, "--approver-ids", ownerId], env));
 });
 
 test("author Git pin reads the precise path and modes while historical seal is standalone", t => {
@@ -309,7 +309,7 @@ test("author Git pin reads the precise path and modes while historical seal is s
   const change = path.join(root, "changed");
   fs.writeFileSync(change, "skills/v5-notes/payload/SKILL.md\0");
   const args = ["--pr-files", change, "--pr-author", manifest.owner_github, "--pr-author-id", manifest.owner_github_id,
-    "--approvers", "Xiao-Lu-Liu", "--upstream-fixtures", fixturePath];
+    "--approvers", "Nakotango", "--upstream-fixtures", fixturePath];
   assertOK(runValidator(root, args));
   fs.chmodSync(path.join(payloadDir, "shell-script.sh"), 0o644);
   manifest.upstream.subtree_sha256 = skillSubtreeDigest(localPackageFiles(payloadDir));
