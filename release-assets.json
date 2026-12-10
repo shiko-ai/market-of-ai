@@ -3,9 +3,9 @@
   "format": "agora-release-assets-v1",
   "repo": "shiko-ai/market-of-ai",
   "scope": "github_release",
-  "head_sha": "753b3e169ef006fccb120a681a7824c8e508e1a9",
-  "generated_at": "2026-12-10T06:22:46.656Z",
-  "entry_count": 162,
+  "head_sha": "c5c83311c803e1a43ab7dbc3f80152f52cdc44ad",
+  "generated_at": "2026-12-10T15:22:20.482Z",
+  "entry_count": 166,
   "entries": [
     {
       "repo": "shiko-ai/market-of-ai",
@@ -1611,6 +1611,44 @@
     },
     {
       "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-high",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "21b3ce960a53a6ed81c422a26bb3decea06d3cf28e2cdc4eb9cb54303e614832",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 55944,
+      "sha256": "77e2ccad4b4d644591764e5e302ad423347c320d13579d02ef6fe51079f9bbb8",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-high/readme.md",
+        "mode": "100644",
+        "size": 585,
+        "sha256": "b5137c0872fd2182aa8b2dd1e09c6212d10059ee70c1c567bcff280acfc962c0",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-high/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-high/identity.json",
+          "mode": "100644",
+          "size": 55944,
+          "sha256": "77e2ccad4b4d644591764e5e302ad423347c320d13579d02ef6fe51079f9bbb8"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+        "repo_path": "identity-templates/whale-high/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-high/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
       "id": "identity-templates/whale-judge",
       "type": "identity_template",
       "source": "official",
@@ -1645,6 +1683,44 @@
         "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
         "repo_path": "identity-templates/whale-judge/identity.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/6ae4cfb636cd5b894cb42bd146f65affd3b143ed/identity-templates/whale-judge/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-judge",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "7fe825cebbfaab650e5c9aec4744744f6a57638968462b6e332b8fde2b616cfa",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 55346,
+      "sha256": "0280f027e4e0a505bb0fbf9d8a200f012201f72c97e48846638512b479119608",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-judge/readme.md",
+        "mode": "100644",
+        "size": 650,
+        "sha256": "1551e80e73c2be5202c5ff5c80646db39f7dffd27a1c6a811d9095d90211240f",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-judge/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-judge/identity.json",
+          "mode": "100644",
+          "size": 55346,
+          "sha256": "0280f027e4e0a505bb0fbf9d8a200f012201f72c97e48846638512b479119608"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+        "repo_path": "identity-templates/whale-judge/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-judge/identity.json"
       }
     },
     {
@@ -1687,6 +1763,44 @@
     },
     {
       "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-lead",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "faf134750e9815a8f946b93022ce057710ad044aac482a0eab616cbe04a7d2c0",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 56142,
+      "sha256": "22a27851b1d0adc15e37cf6705911c97fe27d7d6d6a5b4f4fdd3aba05d5a9ea1",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-lead/readme.md",
+        "mode": "100644",
+        "size": 644,
+        "sha256": "a5416cfda8319b19bd4b703946e485afa01efda510cce73deac156adf138b855",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-lead/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-lead/identity.json",
+          "mode": "100644",
+          "size": 56142,
+          "sha256": "22a27851b1d0adc15e37cf6705911c97fe27d7d6d6a5b4f4fdd3aba05d5a9ea1"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+        "repo_path": "identity-templates/whale-lead/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-lead/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
       "id": "identity-templates/whale-max",
       "type": "identity_template",
       "source": "official",
@@ -1721,6 +1835,44 @@
         "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
         "repo_path": "identity-templates/whale-max/identity.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/whale-max/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-max",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "3420d275636c789c3f17bf7891651dfac72c8c101e0d8cc630795408fa5d9597",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 55065,
+      "sha256": "56570789b521b47d09ceafa9c79ac828888f73fbe9ef7778ee470ecadd20e416",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-max/readme.md",
+        "mode": "100644",
+        "size": 583,
+        "sha256": "9943baf25e9142a787baf5c5f7a62d9c929c14c741088cc31610dc0c3ec83c6e",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-max/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-max/identity.json",
+          "mode": "100644",
+          "size": 55065,
+          "sha256": "56570789b521b47d09ceafa9c79ac828888f73fbe9ef7778ee470ecadd20e416"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+        "repo_path": "identity-templates/whale-max/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/42413436ae34c3fb1da42a73a9337dfb953505da/identity-templates/whale-max/identity.json"
       }
     },
     {
