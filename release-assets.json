@@ -3,9 +3,9 @@
   "format": "agora-release-assets-v1",
   "repo": "shiko-ai/market-of-ai",
   "scope": "github_release",
-  "head_sha": "129ad84b2ff2f7d2277d0075524a0fd2c412c46f",
-  "generated_at": "2026-12-10T02:48:11.427Z",
-  "entry_count": 160,
+  "head_sha": "c2080913b456e993529dbb2d673dc887800679a8",
+  "generated_at": "2026-12-10T04:07:20.359Z",
+  "entry_count": 161,
   "entries": [
     {
       "repo": "shiko-ai/market-of-ai",
@@ -5341,6 +5341,52 @@
         "size": 434,
         "sha256": "0087fdc71e9a3342c9d1fd448e8ad20fa12805fde46bb57ca80c494e88e69090",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/59c1361e6ed0245fec866e44f4b84469de01c1a9/scenarios/boundary-repair/readme.md"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "scenarios/boundary-repair",
+      "type": "scenario",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "4592c3a501a33cb9d0c1eeee65f2adeed853c695",
+      "content_sha256": "bdbcbacf540783dede2849c1fa1f75e29b56b2af6b6eea6942e769300c78da21",
+      "dependency_lock": [],
+      "kind": "assessment_package",
+      "filename": "scenario.json",
+      "files": [
+        {
+          "path": "scenario.json",
+          "repo_path": "scenarios/boundary-repair/scenario.json",
+          "mode": "100644",
+          "size": 2312,
+          "sha256": "c3cd5b63aedb81b31faa64ec79e30ba9623dbf3772ae7c9c16b57350ffafa19f",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/4592c3a501a33cb9d0c1eeee65f2adeed853c695/scenarios/boundary-repair/scenario.json"
+        },
+        {
+          "path": "rubric.md",
+          "repo_path": "scenarios/boundary-repair/rubric.md",
+          "mode": "100644",
+          "size": 295,
+          "sha256": "774feaf16a4fbda7b862e244ffe2c7d43e556700f5fbd86fa20a126e4c8f38ec",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/4592c3a501a33cb9d0c1eeee65f2adeed853c695/scenarios/boundary-repair/rubric.md"
+        },
+        {
+          "path": "materials/policy.md",
+          "repo_path": "scenarios/boundary-repair/materials/policy.md",
+          "mode": "100644",
+          "size": 327,
+          "sha256": "0e21c3dbc0bdaa8ae5d468621be77622cd4b3457c3231043f8a03742f2b481a7",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/4592c3a501a33cb9d0c1eeee65f2adeed853c695/scenarios/boundary-repair/materials/policy.md"
+        }
+      ],
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "scenarios/boundary-repair/readme.md",
+        "mode": "100644",
+        "size": 1163,
+        "sha256": "73723a04d6a5fd691792e32ee538e6e6ec7f12d76e57f81b546a04a35e87be8e",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/4592c3a501a33cb9d0c1eeee65f2adeed853c695/scenarios/boundary-repair/readme.md"
       }
     },
     {
