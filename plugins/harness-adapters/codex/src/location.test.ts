@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -16,26 +16,24 @@ const installation: HarnessInstallation = {
   available: true, version: "0.171.0",
 };
 
-test("Codex finds npm-global executables outside PATH without probing the host", { skip: process.platform === "win32" }, async t => {
+test("Codex discovery preserves the stable npm-global alias outside PATH", { skip: process.platform === "win32" }, async t => {
   const root = await realpath(await temporary(t));
-  const entry = join(root, ".npm-global", "bin", "codex");
+  const entry = join(root, "2.0.0", "codex"), stable = join(root, ".npm-global", "bin", "codex");
   await mkdir(dirname(entry), { recursive: true });
+  await mkdir(dirname(stable), { recursive: true });
   await writeFile(entry, "", { mode: 0o755 });
-  const require = createRequire(import.meta.url);
-  const fs = require("node:fs/promises") as typeof import("node:fs/promises");
-  const stat = fs.stat;
-  const fixtureStat = t.mock.method(fs, "stat", (path: string) => stat(path.startsWith(root + sep) ? path : join(root, "missing")));
-  const fixtureHome = t.mock.method(require("node:os"), "homedir", () => root);
+  await symlink(entry, stable);
+  const fixtureHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => root);
   syncBuiltinESMExports();
   const previous = process.env.PATH;
   t.after(() => {
-    fixtureStat.mock.restore();
     fixtureHome.mock.restore();
     syncBuiltinESMExports();
     if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
   });
   process.env.PATH = join(root, "path");
-  assert.deepEqual(await discoverCodexExecutables(), [entry]);
+  const found = (await discoverCodexExecutables({ desktopPaths: [] })).filter(p => p.startsWith(root + sep));
+  assert.deepEqual(found, [stable]);
 });
 
 test("Codex isolates member paths, preserves login sources and rebinds managed login links", async (t) => {

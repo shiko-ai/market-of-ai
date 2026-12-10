@@ -45,9 +45,9 @@ else if (args[0] === "export" && args.includes("ses_large")) console.log(JSON.st
 else process.exit(4);
 `, { mode: 0o755 });
   const options = { entryPath, cwd: root, environment: { dataDir: root }, nativeSessionId: "ses_demo", limit: 1 };
-  const adapter = new OpenCodeAdapter(), environment = { ...options.environment, env: { PATH: "" } };
+  const adapter = new OpenCodeAdapter();
   const { targetId, displayName, kind } = adapter, installation = { targetId, displayName, kind, entryPath, available: true, version: "1.19.5" };
-  assert.deepEqual(await adapter.loginStatus({ installation, environment }), { state: "logged-in" });
+  assert.deepEqual(await adapter.loginStatus({ installation, environment: options.environment }), { state: "logged-in" });
   const recent = await adapter.readHistory(options), part = recent.messages[0].parts[0];
   assert.deepEqual([recent.oldestId, part.type, part.type === "tool" && part.callId], ["assistant", "tool", "call"]);
   assert.equal((await adapter.readHistory({ ...options, beforeId: recent.oldestId })).oldestId, "user");

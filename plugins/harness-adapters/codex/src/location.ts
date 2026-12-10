@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { accessSync, constants, statSync, type Stats } from "node:fs";
 import { lstat, open, realpath, symlink } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
 import { buildIsolatedEnv, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
@@ -15,16 +15,18 @@ export const CODEX_APP_ENTRY_RELS = [
   "Contents/Resources/codex",
 ] as const;
 
-const MACOS_DESKTOP_CODEX_PATHS = [
-  join("/Applications/ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
-  ...CODEX_APP_ENTRY_RELS.map(entry => join("/Applications/Codex.app", entry)),
-  join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
-];
-
-export async function discoverCodexExecutables(): Promise<string[]> {
+export async function discoverCodexExecutables(options: { desktopPaths?: string[] } = {}): Promise<string[]> {
+  const desktopPaths = options.desktopPaths ?? (process.platform === "darwin" ? [
+    join("/Applications/ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
+    ...CODEX_APP_ENTRY_RELS.map(entry => join("/Applications/Codex.app", entry)),
+    join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
+  ] : []);
+  const extraDirs = commonCliExtraDirs();
   const candidates = [
-    ...(await findPathExecutables(["codex"], { extraDirs: commonCliExtraDirs() })),
-    ...(process.platform === "darwin" ? MACOS_DESKTOP_CODEX_PATHS : []),
+    ...(process.platform === "win32" ? [] : (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => resolve(dir, "codex"))),
+    ...(process.platform === "win32" ? [] : extraDirs.map(dir => resolve(dir, "codex"))),
+    ...(await findPathExecutables(["codex"])),
+    ...desktopPaths,
   ];
   const seen = new Set<string>();
   const unique: string[] = [];

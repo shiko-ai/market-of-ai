@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { appendFile, lstat, mkdir, mkdtemp, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { createRequire, syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { zstdCompressSync } from "node:zlib";
 import type { HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
-import { findPathExecutables } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { createDshAdapter, DSH_TARGET_ID, isSupportedDshVersion, parseDshVersion } from "./index.js";
 import { listDshSessions, readDshHistory } from "./history.js";
 import { buildDshPatchEntries } from "./launch.js";
@@ -23,22 +22,10 @@ async function temporary(t: TestContext) {
   return root;
 }
 
-test("dsh finds npm-global executables outside PATH", { skip: process.platform === "win32" }, async t => {
-  const root = await realpath(await temporary(t));
-  const entry = join(root, ".npm-global", "bin", "dsh");
-  await mkdir(dirname(entry), { recursive: true });
-  await writeFile(entry, "", { mode: 0o755 });
-  const fixtureHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => root);
-  syncBuiltinESMExports();
-  const previous = process.env.PATH;
-  t.after(() => {
-    fixtureHome.mock.restore();
-    syncBuiltinESMExports();
-    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
-  });
-  process.env.PATH = join(root, "path");
-  const extraDirs = dshExtraDirs().filter(dir => dir.startsWith(root + sep));
-  assert.deepEqual(await findPathExecutables(["dsh"], { extraDirs }), [entry]);
+test("dsh uses the common CLI directories", () => {
+  const dirs = dshExtraDirs();
+  assert.deepEqual(dirs, commonCliExtraDirs());
+  if (process.platform !== "win32") assert.ok(dirs.includes(join(homedir(), ".npm-global", "bin")));
 });
 
 test("dsh lists configured providers with the selected home settings overriding profile defaults", async t => {

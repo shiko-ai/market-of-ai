@@ -34,7 +34,7 @@ export async function discoverClaudeExecutables(): Promise<string[]> {
   const candidates: string[] = [
     ...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => resolve(dir, "claude")),
     ...extraDirs.map(dir => resolve(dir, "claude")),
-    ...(await findPathExecutables(["claude"], { extraDirs })),
+    ...(await findPathExecutables(["claude"])),
     join(home, ".local", "bin", "claude"),
     join(home, ".claude", "local", "claude"),
   ];
