@@ -1,6 +1,6 @@
 {
   "name": "@vortex-of-ai/adapter-trae-cn",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "AI的密径 · AI Passage — ByteDance Trae CN CLI harness adapter plugin.",
   "type": "module",
   "exports": {

@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/adapter-aider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AI的密径 · AI Passage — Aider open-source CLI (aider) harness adapter plugin.",
   "type": "module",
   "main": "dist/index.js",
