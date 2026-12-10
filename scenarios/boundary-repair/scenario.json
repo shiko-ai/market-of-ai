@@ -1,6 +1,6 @@
 {
   "id": "scenarios/boundary-repair",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "修好提醒规则的两处边界",
   "subject_types": [
     "identity"
