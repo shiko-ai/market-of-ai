@@ -1,14 +1,14 @@
 # Cloudstone Market (AI 云石市集) ownership boundaries.
 # Executable plugin source code, validation scripts, workflows, and trust metadata
 # require maintainer approval and are isolated from community catalog submissions.
-/plugins/ @shiko-ai/maintainers
-/scripts/ @shiko-ai/maintainers
-/.github/ @shiko-ai/maintainers
-/owners.json @shiko-ai/maintainers
-/release-assets.json @shiko-ai/maintainers
-/release-receipts.json @shiko-ai/maintainers
-/taxonomy.json @shiko-ai/maintainers
-/package.json @shiko-ai/maintainers
-/pnpm-workspace.yaml @shiko-ai/maintainers
-/pnpm-lock.yaml @shiko-ai/maintainers
-/vortex.ref @shiko-ai/maintainers
+/plugins/ @Nakotango @nakodew @hikoostudioxl
+/scripts/ @Nakotango @nakodew @hikoostudioxl
+/.github/ @Nakotango @nakodew @hikoostudioxl
+/owners.json @Nakotango @nakodew @hikoostudioxl
+/release-assets.json @Nakotango @nakodew @hikoostudioxl
+/release-receipts.json @Nakotango @nakodew @hikoostudioxl
+/taxonomy.json @Nakotango @nakodew @hikoostudioxl
+/package.json @Nakotango @nakodew @hikoostudioxl
+/pnpm-workspace.yaml @Nakotango @nakodew @hikoostudioxl
+/pnpm-lock.yaml @Nakotango @nakodew @hikoostudioxl
+/vortex.ref @Nakotango @nakodew @hikoostudioxl

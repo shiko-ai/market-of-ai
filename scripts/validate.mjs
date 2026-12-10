@@ -2,7 +2,7 @@
 /**
  * 零依赖 Shiko 开源市场仓库校验器：
  *   node scripts/validate.mjs --all
- *   node scripts/validate.mjs --pr-files changed.txt --pr-author alice --approvers Xiao-Lu-Liu --admins Xiao-Lu-Liu,liuxiaolu-working
+ *   node scripts/validate.mjs --pr-files changed.txt --pr-author alice --approvers Nakotango --admins Nakotango,nakodew,hikoostudioxl
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +17,7 @@ import { v4Mcp } from "./mcp-v4.mjs";
 import { isCommunityExecutable } from "./community-release.mjs";
 import { verifyCommunityBuild } from "./community-build.mjs";
 
-export const DEFAULT_ADMINS = ["xiao-lu-liu", "liuxiaolu-working"];
+export const DEFAULT_ADMINS = ["nakotango", "nakodew", "hikoostudioxl"];
 
 export const CATEGORY_MAP = {
   scenarios: { type: "scenario", group: "scenario", executable: false },
