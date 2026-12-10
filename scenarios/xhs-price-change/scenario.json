@@ -1,6 +1,6 @@
 {
   "id": "scenarios/xhs-price-change",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "小红书三篇笔记，同步一次改价",
   "subject_types": [
     "team",
@@ -132,9 +132,7 @@
       "text"
     ],
     "effort": "standard",
-    "recommended_equipment": [
-      "skills/xhs-copywriting-basics"
-    ]
+    "recommended_equipment": []
   },
   "rubric_file": "rubric.md",
   "follow_up_turns": [

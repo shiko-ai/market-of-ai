@@ -5,7 +5,7 @@
   "market_group": "scenario",
   "name": "小红书三篇笔记，同步一次改价",
   "summary": "核对三处可直接发布的文案及操作交接，防止改价后仍发旧价。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [
