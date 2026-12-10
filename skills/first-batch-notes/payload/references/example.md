@@ -1,1 +1,0 @@
-# An approved example
