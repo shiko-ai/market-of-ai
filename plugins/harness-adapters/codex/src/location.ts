@@ -1,11 +1,11 @@
 import { homedir } from "node:os";
 import { accessSync, constants, statSync, type Stats } from "node:fs";
-import { lstat, open, symlink } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { lstat, open, realpath, symlink } from "node:fs/promises";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { failedPrecondition, invalidArgument, type HarnessLocation, type HarnessLocationOptions, type HarnessLoginShareOptions,
   type HarnessLoginStatus, type HarnessLoginStatusOptions } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, findPathExecutables, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildIsolatedEnv, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { commonCliExtraDirs, linkLoginFile } from "@vortex-of-ai/ai-tide-core/adapter";
 import { codexConfigDir } from "./native.js";
 
 export const CODEX_TARGET_ID = "codex-cli" as const;
@@ -14,6 +14,31 @@ export const CODEX_APP_ENTRY_RELS = [
   "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
   "Contents/Resources/codex",
 ] as const;
+
+export async function discoverCodexExecutables(options: { desktopPaths?: string[] } = {}): Promise<string[]> {
+  const desktopPaths = options.desktopPaths ?? (process.platform === "darwin" ? [
+    join("/Applications/ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
+    ...CODEX_APP_ENTRY_RELS.map(entry => join("/Applications/Codex.app", entry)),
+    join(homedir(), "Applications", "ChatGPT.app", CODEX_APP_ENTRY_RELS[0]),
+  ] : []);
+  const extraDirs = commonCliExtraDirs();
+  const candidates = [
+    ...(process.platform === "win32" ? [] : (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => resolve(dir, "codex"))),
+    ...(process.platform === "win32" ? [] : extraDirs.map(dir => resolve(dir, "codex"))),
+    ...(await findPathExecutables(["codex"])),
+    ...desktopPaths,
+  ];
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const candidate of candidates) {
+    if (!(await isExecutableFile(candidate))) continue;
+    const canonical = await realpath(candidate).catch(() => resolve(candidate));
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    unique.push(candidate);
+  }
+  return unique;
+}
 
 export function resolveCodexEntryPath(entryPath: string): string {
   const target = resolve(entryPath);
@@ -98,7 +123,7 @@ export async function codexLoginStatus({ installation, environment }: HarnessLog
     if (!(await present(environment.configDir))) return { state: "logged-out" };
     env.CODEX_HOME = environment.configDir;
   }
-  const rawEntry = installation?.entryPath || (await findPathExecutables(["codex"], { env }))[0];
+  const rawEntry = installation?.entryPath || (await findPathExecutables(["codex"], { env, extraDirs: commonCliExtraDirs() }))[0];
   const entry = rawEntry ? resolveCodexEntryPath(rawEntry) : undefined;
   if (!entry) return { state: "unknown" };
   const result = await runProcess(entry, [...(environment.configDir ? ["-c", FILE_AUTH] : []), "login", "status"], { env, timeoutMs: 4_000 });

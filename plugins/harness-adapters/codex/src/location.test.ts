@@ -1,18 +1,40 @@
 import * as assert from "node:assert/strict";
-import { lstat, mkdir, readFile, readlink, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import type { HarnessInstallation, HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport, runProcess } from "@vortex-of-ai/ai-tide-core";
 import { CodexAdapter } from "./index.js";
+import { discoverCodexExecutables } from "./location.js";
 import { appServer, temporary } from "./test/fixture.js";
 
 const installation: HarnessInstallation = {
   targetId: "codex-cli", displayName: "Codex", kind: "cli", entryPath: join(homedir(), "tools", "codex"),
   available: true, version: "0.171.0",
 };
+
+test("Codex discovery preserves the stable npm-global alias outside PATH", { skip: process.platform === "win32" }, async t => {
+  const root = await realpath(await temporary(t));
+  const entry = join(root, "2.0.0", "codex"), stable = join(root, ".npm-global", "bin", "codex");
+  await mkdir(dirname(entry), { recursive: true });
+  await mkdir(dirname(stable), { recursive: true });
+  await writeFile(entry, "", { mode: 0o755 });
+  await symlink(entry, stable);
+  const fixtureHome = t.mock.method(createRequire(import.meta.url)("node:os"), "homedir", () => root);
+  syncBuiltinESMExports();
+  const previous = process.env.PATH;
+  t.after(() => {
+    fixtureHome.mock.restore();
+    syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
+  });
+  process.env.PATH = join(root, "path");
+  const found = (await discoverCodexExecutables({ desktopPaths: [] })).filter(p => p.startsWith(root + sep));
+  assert.deepEqual(found, [stable]);
+});
 
 test("Codex isolates member paths, preserves login sources and rebinds managed login links", async (t) => {
   const root = await temporary(t), adapter = new CodexAdapter(), harnessDir = join(root, "member");

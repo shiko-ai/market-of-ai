@@ -5,9 +5,9 @@ import { logoutOpenCodeV2, openCodeV2LoginStatus, shareOpenCodeV2Login, startOpe
 import { nativeOpenCodeEnv, openCodeV2Location } from "./v2/location.js";
 import { openCodeEnv } from "./shared.js";
 import { logoutOpenCode, startOpenCodeAuth } from "./auth.js";
-import { adapterMethods, checkNativeSessionId, commonCliExtraDirs, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, checkNativeSessionId, pageHistory, serveHarnessAdapter } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, mapOpenCodeMessages } from "./transcript.js";
-import { OPENCODE_TARGET_ID, openCodeLocation, openCodeLoginStatus, shareOpenCodeLogin } from "./location.js";
+import { OPENCODE_TARGET_ID, openCodeExtraDirs, openCodeLocation, openCodeLoginStatus, shareOpenCodeLogin } from "./location.js";
 import { reconcileOpenCodeAccountAuth } from "./account-auth.js";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
@@ -184,8 +184,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async discover(): Promise<HarnessInstallation[]> {
-    const extraDirs = process.platform === "win32" ? [] : [join(homedir(), ".opencode", "bin"), ...commonCliExtraDirs()];
-    const executables = await findPathExecutables(["opencode"], { extraDirs });
+    const executables = await findPathExecutables(["opencode"], { extraDirs: openCodeExtraDirs() });
     return Promise.all(executables.map((entryPath) => this.probe(entryPath)));
   }
 
