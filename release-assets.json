@@ -3,9 +3,9 @@
   "format": "agora-release-assets-v1",
   "repo": "shiko-ai/market-of-ai",
   "scope": "github_release",
-  "head_sha": "f739534d31e12ad719a21a04d2048483fd00ce97",
-  "generated_at": "2026-12-10T05:58:38.668Z",
-  "entry_count": 161,
+  "head_sha": "753b3e169ef006fccb120a681a7824c8e508e1a9",
+  "generated_at": "2026-12-10T06:22:46.656Z",
+  "entry_count": 162,
   "entries": [
     {
       "repo": "shiko-ai/market-of-ai",
@@ -5923,6 +5923,52 @@
         "size": 538,
         "sha256": "15fc82b79404495d3d4a85937bee1aa3a2e1b37a6465a108a4fab2d57fb03918",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/59c1361e6ed0245fec866e44f4b84469de01c1a9/scenarios/xhs-price-change/readme.md"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "scenarios/xhs-price-change",
+      "type": "scenario",
+      "source": "official",
+      "version": "1.0.1",
+      "commit_sha": "82e61676001f1f86e7b1e4f5c8987f2c0b0f667f",
+      "content_sha256": "42e9a68984db932caf64369f3a8088e44434d5ca4a8781a683e677bcb9b713d0",
+      "dependency_lock": [],
+      "kind": "assessment_package",
+      "filename": "scenario.json",
+      "files": [
+        {
+          "path": "scenario.json",
+          "repo_path": "scenarios/xhs-price-change/scenario.json",
+          "mode": "100644",
+          "size": 3303,
+          "sha256": "fc9e319644d082b0a1f9f258996a21c79bab30d4b6ccaecc2121d9ad4924c207",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/82e61676001f1f86e7b1e4f5c8987f2c0b0f667f/scenarios/xhs-price-change/scenario.json"
+        },
+        {
+          "path": "rubric.md",
+          "repo_path": "scenarios/xhs-price-change/rubric.md",
+          "mode": "100644",
+          "size": 381,
+          "sha256": "4d869e0a21f23e3af658e037cf9cc280085786374afc7cd345ec5fff8f973688",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/82e61676001f1f86e7b1e4f5c8987f2c0b0f667f/scenarios/xhs-price-change/rubric.md"
+        },
+        {
+          "path": "materials/campaign.md",
+          "repo_path": "scenarios/xhs-price-change/materials/campaign.md",
+          "mode": "100644",
+          "size": 315,
+          "sha256": "5cfcaa0433b6e0c4521fe05040800f46a3cf2419183e5fa1060b42708ed05102",
+          "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/82e61676001f1f86e7b1e4f5c8987f2c0b0f667f/scenarios/xhs-price-change/materials/campaign.md"
+        }
+      ],
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "scenarios/xhs-price-change/readme.md",
+        "mode": "100644",
+        "size": 538,
+        "sha256": "15fc82b79404495d3d4a85937bee1aa3a2e1b37a6465a108a4fab2d57fb03918",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/82e61676001f1f86e7b1e4f5c8987f2c0b0f667f/scenarios/xhs-price-change/readme.md"
       }
     },
     {
