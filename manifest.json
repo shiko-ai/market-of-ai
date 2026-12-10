@@ -3,7 +3,7 @@
   "repo": "shiko-ai/market-of-ai",
   "mirror_base_url": "",
   "taxonomy_sha": "4edbe807ad9e18bb",
-  "item_count": 117,
+  "item_count": 115,
   "items": [
     {
       "id": "group-templates/dispatch-lead-delivery-team",
@@ -596,40 +596,6 @@
       "updated_at": "2026-12-07T12:16:54+08:00",
       "source": "official",
       "content_sha256": "cb4ec43b50903cb635aaf32d14af6667752b89ac55f858763c3e981f09157e28",
-      "dependency_lock": []
-    },
-    {
-      "id": "identity-templates/architect-lead-liuxiaolu-working",
-      "type": "identity_template",
-      "market_group": "people",
-      "name": "架构负责人",
-      "version": "1.0.0",
-      "owner_github": "liuxiaolu-working",
-      "owner_github_id": "361861140",
-      "summary": "确定最小可交付范围、模块契约和验证标准。",
-      "categories": [
-        "研发",
-        "架构"
-      ],
-      "tags": [
-        "技术方案",
-        "契约"
-      ],
-      "license": "MIT",
-      "compat": {
-        "desktop_min": "0.1.0",
-        "target_id": "codex-cli"
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "identity": "identity.json",
-        "readme": "readme.md"
-      },
-      "path": "identity-templates/architect-lead-liuxiaolu-working",
-      "commit_sha": "6ccea7b1a9b8c0fc72e4e191ee3398c3f301bd6a",
-      "updated_at": "2026-12-08T08:03:49Z",
-      "source": "community",
-      "content_sha256": "fe2cd20e51c501a89d59a871116777b1342294c783259ff72f7925cb21f71821",
       "dependency_lock": []
     },
     {
@@ -4279,44 +4245,6 @@
       "updated_at": "2026-12-07T12:16:54+08:00",
       "source": "official",
       "content_sha256": "724bc4891aabdff61bc76a2c84ea501b32cbdf6fb65f339fac78f1e9a24221d8",
-      "dependency_lock": []
-    },
-    {
-      "id": "skills/first-batch-notes",
-      "type": "skill",
-      "market_group": "gear",
-      "name": "First batch notes",
-      "version": "1.0.0",
-      "owner_github": "Xiao-Lu-Liu",
-      "owner_github_id": "14029285",
-      "summary": "Notes with two attachments",
-      "categories": [
-        "研发"
-      ],
-      "tags": [],
-      "license": "MIT",
-      "compat": {
-        "desktop_min": "0.1.0",
-        "external_clients": [
-          "claude-code"
-        ]
-      },
-      "permissions": {
-        "shell": false,
-        "network": false,
-        "filesystem": "none",
-        "env": []
-      },
-      "dependencies": {},
-      "entrypoints": {
-        "readme": "readme.md",
-        "skill": "payload/SKILL.md"
-      },
-      "path": "skills/first-batch-notes",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
-      "source": "community",
-      "content_sha256": "6ec39c3e557c31c5eeaeb5fa6fe87ae9fcb8f9e8edaef3862b7a4aced746c429",
       "dependency_lock": []
     },
     {
@@ -8242,7 +8170,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 7,
-  "head_sha": "c2080913b456e993529dbb2d673dc887800679a8",
-  "generated_at": "2026-12-10T12:06:22+08:00"
+  "catalog_revision": 8,
+  "head_sha": "f739534d31e12ad719a21a04d2048483fd00ce97",
+  "generated_at": "2026-12-10T13:57:48+08:00"
 }
