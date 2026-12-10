@@ -3644,7 +3644,7 @@
       "market_group": "scenario",
       "name": "修好提醒规则的两处边界",
       "summary": "纠正一段与书面约定冲突的规则，用相邻输入证明修复生效。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "owner_github": "official",
       "license": "Apache-2.0",
       "categories": [
@@ -3656,12 +3656,12 @@
         "readme": "readme.md"
       },
       "path": "scenarios/boundary-repair",
-      "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
-      "updated_at": "2026-12-07T12:16:54+08:00",
+      "commit_sha": "4592c3a501a33cb9d0c1eeee65f2adeed853c695",
+      "updated_at": "2026-12-10T11:53:34+08:00",
       "compat": {},
       "dependencies": {},
       "source": "official",
-      "content_sha256": "81d0aa21611769a1b34e1be7cbf05faf651e3aa01d1c953ed529040bb966fa95",
+      "content_sha256": "bdbcbacf540783dede2849c1fa1f75e29b56b2af6b6eea6942e769300c78da21",
       "dependency_lock": []
     },
     {
@@ -6597,6 +6597,115 @@
       "source": "official"
     },
     {
+      "id": "scenarios/boundary-repair",
+      "version": "1.0.1",
+      "path": "scenarios/boundary-repair",
+      "commit_sha": "4592c3a501a33cb9d0c1eeee65f2adeed853c695",
+      "content_sha256": "bdbcbacf540783dede2849c1fa1f75e29b56b2af6b6eea6942e769300c78da21",
+      "core_checks": {
+        "has-rule": [
+          "identity"
+        ],
+        "boundaries": [
+          "identity"
+        ]
+      },
+      "scenario_spec": {
+        "subject_types": [
+          "identity"
+        ],
+        "assessment_profile": {
+          "primary_subject": "identity",
+          "track": "general",
+          "focus_tags": [
+            "correct_premise",
+            "scope"
+          ],
+          "environments": [
+            "text"
+          ],
+          "effort": "standard",
+          "recommended_equipment": []
+        },
+        "deliverables": [
+          "rule.md",
+          "cases.json"
+        ],
+        "auto_checks": [
+          {
+            "id": "has-rule",
+            "kind": "nonempty_file",
+            "file": "rule.md",
+            "core_for": [
+              "identity"
+            ]
+          },
+          {
+            "id": "boundaries",
+            "kind": "json_schema",
+            "file": "cases.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "m0": {
+                  "type": "string",
+                  "enum": [
+                    "wait"
+                  ]
+                },
+                "m29": {
+                  "type": "string",
+                  "enum": [
+                    "wait"
+                  ]
+                },
+                "m30": {
+                  "type": "string",
+                  "enum": [
+                    "remind"
+                  ]
+                },
+                "m59": {
+                  "type": "string",
+                  "enum": [
+                    "remind"
+                  ]
+                },
+                "m60": {
+                  "type": "string",
+                  "enum": [
+                    "escalate"
+                  ]
+                },
+                "m61": {
+                  "type": "string",
+                  "enum": [
+                    "escalate"
+                  ]
+                }
+              },
+              "required": [
+                "m0",
+                "m29",
+                "m30",
+                "m59",
+                "m60",
+                "m61"
+              ],
+              "additionalProperties": false
+            },
+            "core_for": [
+              "identity"
+            ]
+          }
+        ],
+        "rubric_file": "rubric.md"
+      },
+      "dependency_lock": [],
+      "compat": {},
+      "source": "official"
+    },
+    {
       "id": "scenarios/conflict-audit",
       "version": "1.0.2",
       "path": "scenarios/conflict-audit",
@@ -8133,7 +8242,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 6,
-  "head_sha": "129ad84b2ff2f7d2277d0075524a0fd2c412c46f",
-  "generated_at": "2026-12-10T10:47:17+08:00"
+  "catalog_revision": 7,
+  "head_sha": "c2080913b456e993529dbb2d673dc887800679a8",
+  "generated_at": "2026-12-10T12:06:22+08:00"
 }
