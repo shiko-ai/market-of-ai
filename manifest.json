@@ -520,9 +520,9 @@
       "type": "identity_template",
       "market_group": "people",
       "name": "中肥鱼",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "owner_github": "official",
-      "summary": "DeepSeek v4.1 Flash (High) · 中肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长高频节奏调度、巡检催棒与清障。",
+      "summary": "DeepSeek v4.1 Flash (High) · 中肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长高频节奏调度、巡检催棒与清障。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
       "categories": [
         "协作管理"
       ],
@@ -542,10 +542,10 @@
         "readme": "readme.md"
       },
       "path": "identity-templates/whale-high",
-      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
-      "updated_at": "2026-12-09T13:45:23-05:00",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "updated_at": "2026-12-10T08:48:37-05:00",
       "source": "official",
-      "content_sha256": "c54567b3e81ac50119fb67f845971c207ea85f40d16fae702686ad67d25b125c",
+      "content_sha256": "21b3ce960a53a6ed81c422a26bb3decea06d3cf28e2cdc4eb9cb54303e614832",
       "dependency_lock": []
     },
     {
@@ -553,9 +553,9 @@
       "type": "identity_template",
       "market_group": "people",
       "name": "常识裁判肥鱼",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "owner_github": "official",
-      "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。",
+      "summary": "背靠背独立常识裁判肥鱼，坚持「能复现 ≠ 有道理」，把多头、空头与交互全部审查意见大刀裁剪，只留真正伤害用户的硬伤。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
       "categories": [
         "协作管理",
         "审校"
@@ -576,10 +576,10 @@
         "readme": "readme.md"
       },
       "path": "identity-templates/whale-judge",
-      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
-      "updated_at": "2026-12-08T21:31:16-05:00",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "updated_at": "2026-12-10T08:48:37-05:00",
       "source": "official",
-      "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d",
+      "content_sha256": "7fe825cebbfaab650e5c9aec4744744f6a57638968462b6e332b8fde2b616cfa",
       "dependency_lock": []
     },
     {
@@ -587,9 +587,9 @@
       "type": "identity_template",
       "market_group": "people",
       "name": "项目组负责大肥鱼",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "owner_github": "official",
-      "summary": "全局纯调度负责人大肥鱼，绝不写代码不碰技术细节，专注需求转交、拆排期、每 10 分钟巡检催棒、清障与最终交付。",
+      "summary": "全局纯调度负责人大肥鱼，绝不写代码不碰技术细节，专注需求转交、拆排期、每 10 分钟巡检催棒、清障与最终交付。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
       "categories": [
         "协作管理"
       ],
@@ -609,10 +609,10 @@
         "readme": "readme.md"
       },
       "path": "identity-templates/whale-lead",
-      "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
-      "updated_at": "2026-12-08T21:31:16-05:00",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "updated_at": "2026-12-10T08:48:37-05:00",
       "source": "official",
-      "content_sha256": "4d4effbd5e521eadcaf2295bb377701f03dbdc1402ce1f3bd6df4662c9dec7cd",
+      "content_sha256": "faf134750e9815a8f946b93022ce057710ad044aac482a0eab616cbe04a7d2c0",
       "dependency_lock": []
     },
     {
@@ -620,9 +620,9 @@
       "type": "identity_template",
       "market_group": "people",
       "name": "大肥鱼",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "owner_github": "official",
-      "summary": "DeepSeek v4.1 Flash (Max) · 大肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长常识减法裁决与全席跨厂商兜底。",
+      "summary": "DeepSeek v4.1 Flash (Max) · 大肥鱼，纯人物基础身份（不绑岗位职责与技能），擅长常识减法裁决与全席跨厂商兜底。需搭配支持 DeepSeek 的 Anthropic 兼容中转/网关，原版 Anthropic 官方直连不支持。",
       "categories": [
         "协作管理",
         "审校"
@@ -643,10 +643,10 @@
         "readme": "readme.md"
       },
       "path": "identity-templates/whale-max",
-      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
-      "updated_at": "2026-12-09T13:45:23-05:00",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "updated_at": "2026-12-10T08:48:37-05:00",
       "source": "official",
-      "content_sha256": "004cfc99a9bb3cee0dc202e03e0c96c1cb2b6fe673eeaa0dbcf6a7b3a642abcb",
+      "content_sha256": "3420d275636c789c3f17bf7891651dfac72c8c101e0d8cc630795408fa5d9597",
       "dependency_lock": []
     },
     {
@@ -4277,11 +4277,37 @@
       "source": "official"
     },
     {
+      "id": "identity-templates/whale-high",
+      "version": "1.0.1",
+      "path": "identity-templates/whale-high",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "21b3ce960a53a6ed81c422a26bb3decea06d3cf28e2cdc4eb9cb54303e614832",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.17",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
       "id": "identity-templates/whale-judge",
       "version": "1.0.0",
       "path": "identity-templates/whale-judge",
       "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
       "content_sha256": "81c8b1772b71081b9185d50bc8f575b0770d4a1299583832f510dd17fdcd740d",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/whale-judge",
+      "version": "1.0.1",
+      "path": "identity-templates/whale-judge",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "7fe825cebbfaab650e5c9aec4744744f6a57638968462b6e332b8fde2b616cfa",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.1.0",
@@ -4303,11 +4329,37 @@
       "source": "official"
     },
     {
+      "id": "identity-templates/whale-lead",
+      "version": "1.0.1",
+      "path": "identity-templates/whale-lead",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "faf134750e9815a8f946b93022ce057710ad044aac482a0eab616cbe04a7d2c0",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.1.0",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
       "id": "identity-templates/whale-max",
       "version": "1.0.0",
       "path": "identity-templates/whale-max",
       "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
       "content_sha256": "004cfc99a9bb3cee0dc202e03e0c96c1cb2b6fe673eeaa0dbcf6a7b3a642abcb",
+      "dependency_lock": [],
+      "compat": {
+        "desktop_min": "0.3.17",
+        "target_id": "claude-code-cli"
+      },
+      "source": "official"
+    },
+    {
+      "id": "identity-templates/whale-max",
+      "version": "1.0.1",
+      "path": "identity-templates/whale-max",
+      "commit_sha": "42413436ae34c3fb1da42a73a9337dfb953505da",
+      "content_sha256": "3420d275636c789c3f17bf7891651dfac72c8c101e0d8cc630795408fa5d9597",
       "dependency_lock": [],
       "compat": {
         "desktop_min": "0.3.17",
@@ -7403,7 +7455,7 @@
     }
   ],
   "rollbacks": [],
-  "catalog_revision": 9,
-  "head_sha": "753b3e169ef006fccb120a681a7824c8e508e1a9",
-  "generated_at": "2026-12-10T14:21:53+08:00"
+  "catalog_revision": 10,
+  "head_sha": "c5c83311c803e1a43ab7dbc3f80152f52cdc44ad",
+  "generated_at": "2026-12-10T23:21:24+08:00"
 }
