@@ -5,7 +5,7 @@
   "market_group": "scenario",
   "name": "修好提醒规则的两处边界",
   "summary": "纠正一段与书面约定冲突的规则，用相邻输入证明修复生效。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "owner_github": "official",
   "license": "Apache-2.0",
   "categories": [
