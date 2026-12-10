@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.goose-cli",
   "name": "Goose CLI Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Block open-source Goose CLI (goose) via ACP stdio with OpenAI/Anthropic gateway support.",
   "kind": "harness-adapter",
   "capabilities": [

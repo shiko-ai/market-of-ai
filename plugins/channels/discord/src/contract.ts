@@ -8,7 +8,7 @@ export const PLUGIN_MANIFEST = {
   protocolMajor: PLUGIN_PROTOCOL_MAJOR,
   id: "shiko.channel-discord",
   name: "Discord 渠道",
-  version: "0.1.0",
+  version: "0.1.1",
   kind: "capability",
   description: "Discord Gateway v10 and REST channel with private pairing and scoped bot credentials.",
   platforms: ["any"],

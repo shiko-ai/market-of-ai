@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.cursor-desktop",
   "name": "Cursor Desktop Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Cursor desktop IDE (launch, recovery, MCP, native skills & AX dispatch).",
   "kind": "harness-adapter",
   "capabilities": [

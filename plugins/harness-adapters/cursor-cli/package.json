@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/adapter-cursor-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AI的密径 · AI Passage — Cursor Agent CLI (cursor-agent / agent) ACP harness adapter plugin.",
   "type": "module",
   "main": "dist/index.js",
