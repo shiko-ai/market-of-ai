@@ -1,6 +1,6 @@
 {
   "name": "@shiko-ai/channel-dingtalk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "钉钉 · DingTalk 渠道",
   "type": "module",
   "exports": {

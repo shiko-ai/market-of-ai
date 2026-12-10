@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.qwen-code",
   "name": "Qwen Code Adapter",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Harness adapter plugin for Qwen Code CLI via ACP stdio.",
   "kind": "harness-adapter",
   "capabilities": [
