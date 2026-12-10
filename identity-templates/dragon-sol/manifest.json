@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "identity-templates/dragon-sol",
+  "type": "identity_template",
+  "market_group": "people",
+  "name": "大龙女",
+  "version": "1.0.0",
+  "owner_github": "official",
+  "summary": "GPT-6.2 Sol (Max) · 大龙女，纯人物基础身份（不绑岗位职责与技能），擅长后端核心逻辑实现与精简单测。",
+  "categories": [
+    "研发",
+    "工程"
+  ],
+  "tags": [
+    "大龙女",
+    "Codex",
+    "纯人物身份"
+  ],
+  "license": "MIT",
+  "compat": {
+    "desktop_min": "0.3.17",
+    "target_id": "codex-cli"
+  },
+  "dependencies": {},
+  "entrypoints": {
+    "identity": "identity.json",
+    "readme": "readme.md"
+  }
+}

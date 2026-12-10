@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.pi-cli",
   "name": "Pi Coding Agent Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Pi Coding Agent (@mariozechner/pi-coding-agent) via --mode rpc with native steer and 3-protocol gateway support.",
   "kind": "harness-adapter",
   "capabilities": [

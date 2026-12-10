@@ -3,9 +3,9 @@
   "format": "agora-release-assets-v1",
   "repo": "shiko-ai/market-of-ai",
   "scope": "github_release",
-  "head_sha": "0c919301972762444934040a79c9b03ff8167394",
-  "generated_at": "2026-12-09T04:03:40.285Z",
-  "entry_count": 151,
+  "head_sha": "129ad84b2ff2f7d2277d0075524a0fd2c412c46f",
+  "generated_at": "2026-12-10T02:48:11.427Z",
+  "entry_count": 160,
   "entries": [
     {
       "repo": "shiko-ai/market-of-ai",
@@ -323,6 +323,93 @@
         "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
         "repo_path": "group-templates/neko-whale-dragon-flagship/group.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/6ae4cfb636cd5b894cb42bd146f65affd3b143ed/group-templates/neko-whale-dragon-flagship/group.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "group-templates/neko-whale-dragon-flagship",
+      "type": "group_template",
+      "source": "official",
+      "version": "1.1.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "80fe3cdbf75aac2cd6302b0d77eb6a6ff9f7ba50132b4bd8957850ac0e922517",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/dragon-astra",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "b750cbe579bcf062f2fa29381b403a305a4477011e190a1080d10bc9cf10a59e"
+        },
+        {
+          "id": "identity-templates/dragon-sol",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "62340e10a2f46e55331d34a5e3babad761d2837dc88ea883d839f00526d730ca"
+        },
+        {
+          "id": "identity-templates/dragon-terra",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "30e6993e793142cfc3b54b70bca2978d5cf8bfe8c5e2d53839015eb0cd2bc189"
+        },
+        {
+          "id": "identity-templates/neko",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "6a9d97a0c6e30bbfd706bcd70f714996c644133889ec74f579fa19aac11dcc0e"
+        },
+        {
+          "id": "identity-templates/saintess",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "37a90ffff1ba3d248adee6b640d03be4fa7d4ed0ac4e571a808cf56af7f59eed"
+        },
+        {
+          "id": "identity-templates/whale-high",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "c54567b3e81ac50119fb67f845971c207ea85f40d16fae702686ad67d25b125c"
+        },
+        {
+          "id": "identity-templates/whale-max",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "004cfc99a9bb3cee0dc202e03e0c96c1cb2b6fe673eeaa0dbcf6a7b3a642abcb"
+        },
+        {
+          "id": "skills/shiko-group-lead",
+          "version": "1.0.0",
+          "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
+          "content_sha256": "b6c205ce305bbbf9bf4c9643933e5fb3885b6909366df93bdf6bfa1e28a0086d"
+        }
+      ],
+      "kind": "native_file",
+      "filename": "group.json",
+      "media_type": "application/json",
+      "size": 15142,
+      "sha256": "057bbfee64c4d3235f4234a753f0820485a65f2d00e05cf0060f3fdfdb153635",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "group-templates/neko-whale-dragon-flagship/readme.md",
+        "mode": "100644",
+        "size": 1438,
+        "sha256": "3a71213fead97e974ef159564c2e122e94c2a3ca0cf260c53bf166837320ef00",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/group-templates/neko-whale-dragon-flagship/readme.md"
+      },
+      "files": [
+        {
+          "path": "group.json",
+          "repo_path": "group-templates/neko-whale-dragon-flagship/group.json",
+          "mode": "100644",
+          "size": 15142,
+          "sha256": "057bbfee64c4d3235f4234a753f0820485a65f2d00e05cf0060f3fdfdb153635"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "group-templates/neko-whale-dragon-flagship/group.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/group-templates/neko-whale-dragon-flagship/group.json"
       }
     },
     {
@@ -840,6 +927,44 @@
     },
     {
       "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/dragon-astra",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "b750cbe579bcf062f2fa29381b403a305a4477011e190a1080d10bc9cf10a59e",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 55860,
+      "sha256": "3977385f168b190b3b4974b4ab84d006356e747ede64ffea4d8d15694b1d201f",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/dragon-astra/readme.md",
+        "mode": "100644",
+        "size": 438,
+        "sha256": "e53ae0013a7b256d7a5edc4330887128187d85317bbe28b40ca1edc16d6a4145",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-astra/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/dragon-astra/identity.json",
+          "mode": "100644",
+          "size": 55860,
+          "sha256": "3977385f168b190b3b4974b4ab84d006356e747ede64ffea4d8d15694b1d201f"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/dragon-astra/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-astra/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
       "id": "identity-templates/dragon-backend",
       "type": "identity_template",
       "source": "official",
@@ -916,6 +1041,82 @@
     },
     {
       "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/dragon-sol",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "62340e10a2f46e55331d34a5e3babad761d2837dc88ea883d839f00526d730ca",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 49396,
+      "sha256": "38230332dec4faed409c99978008ab81c55de49e5f138c59ff69e30aa4011bd8",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/dragon-sol/readme.md",
+        "mode": "100644",
+        "size": 434,
+        "sha256": "343559742a6c044b8f7cd47d479b8448bfd1841c1012fac0b95918e44b546930",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-sol/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/dragon-sol/identity.json",
+          "mode": "100644",
+          "size": 49396,
+          "sha256": "38230332dec4faed409c99978008ab81c55de49e5f138c59ff69e30aa4011bd8"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/dragon-sol/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-sol/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/dragon-terra",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "30e6993e793142cfc3b54b70bca2978d5cf8bfe8c5e2d53839015eb0cd2bc189",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 49624,
+      "sha256": "0d71a762bb81c849d0938377f581b43c7f7893a1e65938b0e7345fcab082e3b3",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/dragon-terra/readme.md",
+        "mode": "100644",
+        "size": 444,
+        "sha256": "4952afd86ecf5a3266db6a12efaf509f9dad761af5c6e9314377a4075e6b31c2",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-terra/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/dragon-terra/identity.json",
+          "mode": "100644",
+          "size": 49624,
+          "sha256": "0d71a762bb81c849d0938377f581b43c7f7893a1e65938b0e7345fcab082e3b3"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/dragon-terra/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/dragon-terra/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
       "id": "identity-templates/dragon-ux-reviewer",
       "type": "identity_template",
       "source": "official",
@@ -988,6 +1189,44 @@
         "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
         "repo_path": "identity-templates/fullstack-engineer/identity.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/59c1361e6ed0245fec866e44f4b84469de01c1a9/identity-templates/fullstack-engineer/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/neko",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "6a9d97a0c6e30bbfd706bcd70f714996c644133889ec74f579fa19aac11dcc0e",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 59204,
+      "sha256": "a5842ca3b862dc741e8b6b329140f185a433ec6fb76407f88ee5ba77f38157f9",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/neko/readme.md",
+        "mode": "100644",
+        "size": 435,
+        "sha256": "591d60868b9fe7c338a913a9a216b48cd254811bbb86ee5f978a6b8922b976d3",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/neko/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/neko/identity.json",
+          "mode": "100644",
+          "size": 59204,
+          "sha256": "a5842ca3b862dc741e8b6b329140f185a433ec6fb76407f88ee5ba77f38157f9"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/neko/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/neko/identity.json"
       }
     },
     {
@@ -1258,6 +1497,44 @@
     },
     {
       "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/saintess",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "37a90ffff1ba3d248adee6b640d03be4fa7d4ed0ac4e571a808cf56af7f59eed",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 53569,
+      "sha256": "b64cab2a4d7f80835355e7a47b811adccc8e7041319bb94df0f65f4f9c5ee1c4",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/saintess/readme.md",
+        "mode": "100644",
+        "size": 460,
+        "sha256": "8e96b0875259624b02b78d2df90c0275e16073304a9d7cd2d6c0e8a856c8e5b4",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/saintess/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/saintess/identity.json",
+          "mode": "100644",
+          "size": 53569,
+          "sha256": "b64cab2a4d7f80835355e7a47b811adccc8e7041319bb94df0f65f4f9c5ee1c4"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/saintess/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/saintess/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
       "id": "identity-templates/sol",
       "type": "identity_template",
       "source": "official",
@@ -1292,6 +1569,44 @@
         "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
         "repo_path": "identity-templates/sol/identity.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/59c1361e6ed0245fec866e44f4b84469de01c1a9/identity-templates/sol/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-high",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "c54567b3e81ac50119fb67f845971c207ea85f40d16fae702686ad67d25b125c",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 55842,
+      "sha256": "f74ec5bf7e4a091f2cfbe56ea91a0ad328e71c3c0d319b31cfc59edb94c667e4",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-high/readme.md",
+        "mode": "100644",
+        "size": 461,
+        "sha256": "7661f4f9067d65dd7c56eaf118d6b5ddc4d4c85501555922c8299b3ac2ebaa50",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/whale-high/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-high/identity.json",
+          "mode": "100644",
+          "size": 55842,
+          "sha256": "f74ec5bf7e4a091f2cfbe56ea91a0ad328e71c3c0d319b31cfc59edb94c667e4"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/whale-high/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/whale-high/identity.json"
       }
     },
     {
@@ -1368,6 +1683,44 @@
         "commit_sha": "6ae4cfb636cd5b894cb42bd146f65affd3b143ed",
         "repo_path": "identity-templates/whale-lead/identity.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/6ae4cfb636cd5b894cb42bd146f65affd3b143ed/identity-templates/whale-lead/identity.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "identity-templates/whale-max",
+      "type": "identity_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "004cfc99a9bb3cee0dc202e03e0c96c1cb2b6fe673eeaa0dbcf6a7b3a642abcb",
+      "dependency_lock": [],
+      "kind": "native_file",
+      "filename": "identity.json",
+      "media_type": "application/json",
+      "size": 54963,
+      "sha256": "66629e9136eb17e720f0e38863d85845ea0e6a0485c7998dc0143f7c47f2f9d5",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "identity-templates/whale-max/readme.md",
+        "mode": "100644",
+        "size": 459,
+        "sha256": "a8258999db5b97f658a0568c614937d84f5fc700333a6c1c11c6e99684c7ce35",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/whale-max/readme.md"
+      },
+      "files": [
+        {
+          "path": "identity.json",
+          "repo_path": "identity-templates/whale-max/identity.json",
+          "mode": "100644",
+          "size": 54963,
+          "sha256": "66629e9136eb17e720f0e38863d85845ea0e6a0485c7998dc0143f7c47f2f9d5"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "identity-templates/whale-max/identity.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/identity-templates/whale-max/identity.json"
       }
     },
     {
@@ -5569,6 +5922,51 @@
         "commit_sha": "59c1361e6ed0245fec866e44f4b84469de01c1a9",
         "repo_path": "secretary-templates/executive-chief/secretary.json",
         "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/59c1361e6ed0245fec866e44f4b84469de01c1a9/secretary-templates/executive-chief/secretary.json"
+      }
+    },
+    {
+      "repo": "shiko-ai/market-of-ai",
+      "id": "secretary-templates/neko-secretary",
+      "type": "secretary_template",
+      "source": "official",
+      "version": "1.0.0",
+      "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+      "content_sha256": "a8752535f1f805e1669f44305dd0b3225e83821545814328a1a81e09e9775b67",
+      "dependency_lock": [
+        {
+          "id": "identity-templates/neko",
+          "version": "1.0.0",
+          "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+          "content_sha256": "6a9d97a0c6e30bbfd706bcd70f714996c644133889ec74f579fa19aac11dcc0e"
+        }
+      ],
+      "kind": "native_file",
+      "filename": "secretary.json",
+      "media_type": "application/json",
+      "size": 1712,
+      "sha256": "523539e28103ea751bc145c7008c49268931ec24ab07bbd63733289799dc00f3",
+      "readme": {
+        "path": "readme.md",
+        "repo_path": "secretary-templates/neko-secretary/readme.md",
+        "mode": "100644",
+        "size": 441,
+        "sha256": "ebb5c4c987619b75ccb1260d73d9284b39bb453979f2a02edbc943e747568f4e",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/secretary-templates/neko-secretary/readme.md"
+      },
+      "files": [
+        {
+          "path": "secretary.json",
+          "repo_path": "secretary-templates/neko-secretary/secretary.json",
+          "mode": "100644",
+          "size": 1712,
+          "sha256": "523539e28103ea751bc145c7008c49268931ec24ab07bbd63733289799dc00f3"
+        }
+      ],
+      "github_blob": {
+        "repo": "shiko-ai/market-of-ai",
+        "commit_sha": "fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e",
+        "repo_path": "secretary-templates/neko-secretary/secretary.json",
+        "raw_url": "https://raw.githubusercontent.com/shiko-ai/market-of-ai/fab6a0b857d8b7ca1c2a18cf95dd0c5605704a3e/secretary-templates/neko-secretary/secretary.json"
       }
     },
     {

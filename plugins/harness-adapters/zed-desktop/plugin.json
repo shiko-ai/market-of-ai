@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "vortex.adapter.zed-desktop",
   "name": "Zed Desktop Adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harness adapter plugin for Zed desktop editor (launch, recovery, context_servers MCP & AX dispatch).",
   "kind": "harness-adapter",
   "capabilities": [
