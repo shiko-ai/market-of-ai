@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-test("the standard plugin package installs an executable, signed accessibility helper", { skip: process.platform !== "darwin" }, async t => {
+test("the standard plugin package installs an executable, signed universal accessibility helper", { skip: process.platform !== "darwin" }, async t => {
   const workspace = process.cwd();
   const require = createRequire(join(workspace, "package.json"));
   const { x } = require("tar");
@@ -30,6 +30,9 @@ test("the standard plugin package installs an executable, signed accessibility h
   const binary = join(install, "dist", "shiko-ax-helper");
   assert.equal((await stat(binary)).mode & 0o777, 0o755);
   await run("/usr/bin/codesign", ["--verify", "--strict", binary]);
+  const { stdout } = await run("xcrun", ["lipo", "-archs", binary]);
+  const archs = stdout.trim().split(/\s+/);
+  assert.ok(archs.includes("arm64") && archs.includes("x86_64"), `Unexpected architectures: ${stdout.trim()}`);
   const entry = join(install, "dist", "index.js");
   assert.equal((await stat(entry)).mode & 0o777, 0o644);
   const loaded = await import(pathToFileURL(entry).href);
