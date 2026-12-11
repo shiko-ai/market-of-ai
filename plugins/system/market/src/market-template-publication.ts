@@ -12,8 +12,10 @@ import { providerCapabilities, providerProtocols, templatePaths, type TemplateTy
 import { resolveOrUploadPublicAvatar, resolvePublishableAvatar } from './market-avatar-publish.js';
 
 const tags = z.array(z.string());
-const toolRef = z.strictObject({ kind: z.enum(['skill', 'mcp']), id: z.string() });
-const member = z.strictObject({ id: z.string(), name: z.string(), role: z.string(), identity: z.string(), instructions: z.string().optional(), tools: z.array(toolRef).optional() });
+const fallbackIdentities = z.array(z.string()).max(8).optional();
+const toolRef = z.strictObject({ kind: z.enum(['skill', 'mcp', 'combination']), id: z.string(), version: z.string().optional() });
+const member = z.strictObject({ id: z.string(), name: z.string(), role: z.string(), identity: z.string(),
+  instructions: z.string().optional(), overrideName: z.string().max(80).optional(), fallbackIdentities, tools: z.array(toolRef).optional() });
 const group = z.strictObject({
   tags,
   leadMemberId: z.string(),
@@ -22,6 +24,7 @@ const group = z.strictObject({
   sharedTools: z.array(toolRef).optional(),
   leadDispatchOnly: z.boolean().optional(),
   allowNonLeadSecretaryContact: z.boolean().optional(),
+  fallback: z.strictObject({ mode: z.enum(['prompt', 'auto']).optional(), maxWaitHours: z.number().nonnegative().optional() }).optional(),
   patrol: z.record(z.string(), z.unknown()).optional(),
   idleWatch: z.record(z.string(), z.unknown()).optional(),
   orgChart: z.record(z.string(), z.unknown()).optional(),
@@ -35,7 +38,7 @@ const governanceSchema = z.strictObject({
   }).optional(),
 });
 const secretary = z.strictObject({
-  tags, identity: z.string(), bio: z.string(), soul: z.string(), memory: z.string(),
+  tags, identity: z.string(), fallbackIdentities, bio: z.string(), soul: z.string(), memory: z.string(),
   avatar: z.string().optional(),
   includeAvatar: z.boolean().optional(),
   dispatchOnly: z.boolean().optional(),
@@ -185,10 +188,11 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
         ? raw.flatMap((entry) => {
             if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
             const rec = entry as Record<string, unknown>;
-            if (rec.kind !== 'skill' && rec.kind !== 'mcp') return [];
+            if (rec.kind !== 'skill' && rec.kind !== 'mcp' && rec.kind !== 'combination') return [];
             const id = publicStr(rec.id);
             if (!id) return [];
-            const allowed = rec.kind === 'skill' ? (pubSkills.size === 0 || pubSkills.has(id)) : (pubMcps.size === 0 || pubMcps.has(id));
+            const allowed = rec.kind === 'skill' ? (pubSkills.size === 0 || pubSkills.has(id))
+              : rec.kind === 'combination' || pubMcps.size === 0 || pubMcps.has(id);
             return allowed ? [{ kind: rec.kind, id }] : [];
           })
         : [];
@@ -200,6 +204,8 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
             const name = publicStr(m.name);
             if (!id || !name) return [];
             const instructions = publicStr(m.instructions);
+            const overrideName = publicStr(m.overrideName);
+            const fallbackIdentities = safeStringList(m.fallbackIdentities);
             const tools = filterTools(m.tools);
             return [{
               id,
@@ -207,6 +213,8 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
               role: publicStr(m.role) ?? '',
               identity: publicStr(m.identity) ?? '',
               ...(instructions ? { instructions } : {}),
+              ...(overrideName ? { overrideName } : {}),
+              ...(fallbackIdentities.length ? { fallbackIdentities } : {}),
               ...(tools.length ? { tools } : {}),
             }];
           })
@@ -261,6 +269,7 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
       soul: publicStr(doc.soul) ?? '',
       memory: '',
       ...(avatar ? { avatar, includeAvatar: true } : {}),
+      ...(Array.isArray(doc.fallbackIdentities) ? { fallbackIdentities: safeStringList(doc.fallbackIdentities) } : {}),
       ...(typeof doc.dispatchOnly === 'boolean' ? { dispatchOnly: doc.dispatchOnly } : {}),
       ...(typeof doc.patrolIntervalMinutes === 'number' && Number.isInteger(doc.patrolIntervalMinutes) && doc.patrolIntervalMinutes >= 0 && doc.patrolIntervalMinutes <= 1440
         ? { patrolIntervalMinutes: doc.patrolIntervalMinutes } : {}),
@@ -278,6 +287,12 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
         source = await this.localFallbackSource(localId);
       }
       const { name, description, categories, ...fields } = source;
+      if (this.type === 'group_template' && Array.isArray(fields.members)) {
+        fields.members = fields.members.map(raw => {
+          const { harness: _harness, identity, ...seat } = object(raw, '模板成员');
+          return { ...seat, identity: identity ?? '' };
+        });
+      }
       if (this.type === 'secretary_template' && 'avatar' in fields) {
         const resolved = await resolvePublishableAvatar(this.home, fields.avatar);
         if (resolved) {
@@ -362,16 +377,20 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
       if ('members' in template) {
         if (!template.members.some(member => member.id === template.leadMemberId)) throw invalid('请选择项目组中的默认负责人。');
         template.members = template.members.map(member => {
-          const { instructions, tools, ...rest } = member;
+          const { identity, instructions, tools, fallbackIdentities, ...rest } = member;
           const cleanTools = tools?.filter(t => t.id.trim());
           return {
             ...rest,
             ...(instructions?.trim() ? { instructions: instructions.trim() } : {}),
             ...(cleanTools?.length ? { tools: cleanTools } : {}),
-            identity: identitySlug(member.identity),
+            identity: identitySlug(identity),
+            ...(fallbackIdentities?.length ? { fallbackIdentities: fallbackIdentities.map(identitySlug) } : {}),
           };
         });
-      } else if ('identity' in template) template.identity = identitySlug(template.identity);
+      } else if ('identity' in template) {
+        template.identity = identitySlug(template.identity);
+        if (template.fallbackIdentities) template.fallbackIdentities = template.fallbackIdentities.map(identitySlug);
+      }
       return this.previewSubmission(slot, before, { type, slug, name, summary, license, categories, template },
         `${templatePaths[type]}/${slug}`);
     });

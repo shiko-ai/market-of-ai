@@ -16,6 +16,7 @@ type InstalledChoices = {
   routes?: Record<string, Record<string, string>>;
   workspace?: string;
 };
+export type StoredIdentityInstance = IdentityInstanceReceipt & { bindings?: Record<string, string> };
 export type Installed = Record<string, { version: string; commit: string; content_sha256: string; targets: MarketResourceRef[]; choices?: InstalledChoices }>;
 export type { InstalledChoices };
 export interface Installations {
@@ -23,7 +24,7 @@ export interface Installations {
   packages: Installed;
   skillInstances: Record<string, SkillInstanceReceipt>;
   mcpInstances: Record<string, McpInstanceReceipt>;
-  identityInstances: Record<string, IdentityInstanceReceipt>;
+  identityInstances: Record<string, StoredIdentityInstance>;
   templateInstances: Record<string, TemplateInstanceReceipt>;
 }
 export type SkillTree = Extract<FileSnapshot, { kind: 'directory' }>;

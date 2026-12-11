@@ -1,4 +1,4 @@
-import { checkId, gatewayDestinationDigest, object, validateGateway, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { checkId, gatewayDestinationDigest, getGatewaySupportedProtocols, object, validateGateway, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import type { MarketAuthMode, MarketPreviewPackage, MarketProtocol, MarketResourceRef } from '@shiko-ai/system-shared';
 import type { MarketInstallPlan } from './market-install.js';
 import { documentDifferences, error, gatewayAuthorized, text, type GatewayChoiceSource } from '@shiko-ai/system-shared';
@@ -34,6 +34,8 @@ function prepareGateway(plan: MarketInstallPlan, pkg: MarketPreviewPackage, id: 
     id, name: native.name, protocol: native.protocol, authMode: (document.authMode as MarketAuthMode | undefined) ?? 'none',
     entryKind: document.entryKind === 'group' ? 'group' : 'provider', configConfirmed: true,
     apiKeyConfigured: Boolean(apiKey), subscriptionAuthorized: false, document: next, diskDigest,
+    defaultModel: native.defaultModel,
+    ...(native.entryKind !== 'group' && { models: native.models, endpoints: native.endpoints, upstreamUrl: native.upstreamUrl }),
     routes: document.routes as GatewayChoiceSource['routes'],
   };
   plan.gatewayRows.push(row);
@@ -123,7 +125,8 @@ function modelGroups(plan: MarketInstallPlan, pkg: MarketPreviewPackage, documen
         return undefined;
       };
       if (!gate) return bad('ROUTE_TARGET_REQUIRED', '请选择一个本机供应商');
-      if (gate.entryKind === 'group' || gate.protocol !== tier.protocol) return bad('ROUTE_PROTOCOL_MISMATCH', `需要 ${tier.protocol} 供应商`);
+      if (gate.entryKind === 'group' || !getGatewaySupportedProtocols(gate).includes(tier.protocol))
+        return bad('ROUTE_PROTOCOL_MISMATCH', `需要支持 ${tier.protocol} 的供应商`);
       if (seen.has(gate.id)) return bad('ROUTE_DUPLICATE_GATEWAY', '同一档位须绑定独立的供应商');
       if (!gatewayAuthorized(gate, plan.gatewayRows)) return bad('GATEWAY_AUTH_REQUIRED', '供应商需要完成认证或确认');
       seen.add(gate.id);

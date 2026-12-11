@@ -2,7 +2,7 @@ import { lstat, mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile 
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, posix } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { checkId, getGatewaySupportedProtocols, object, putSkill, type Document, type ProviderGateway } from '@vortex-of-ai/ai-scroll-spec';
+import { checkId, getGatewaySupportedProtocols, object, putSkill, type Document, type GatewayGroupRoute, type GatewayVirtualModel, type ProviderGateway } from '@vortex-of-ai/ai-scroll-spec';
 import type { VerifiedMarketPackage } from './market-catalog-format.js';
 import type { MarketAuthMode, MarketChange, MarketPackageType } from './market-install-contract.js';
 import { MarketInstallError, fileFingerprint, readSnapshot, type FileSnapshot } from './market-install-files.js';
@@ -102,14 +102,18 @@ export async function mcpDocument(raw: Document, id: string, workspace?: string)
 export type GatewayChoiceSource = {
   id: string; name: string; protocol: 'openai-chat' | 'openai-responses' | 'anthropic-messages'; authMode?: MarketAuthMode;
   entryKind?: 'provider' | 'group'; configConfirmed?: boolean; apiKeyConfigured?: boolean; subscriptionAuthorized?: boolean;
-  endpoints?: ProviderGateway['endpoints'];
-  routes?: Array<{ gatewayId: string; enabled?: boolean }>; document: Document; diskDigest?: string;
+  endpoints?: ProviderGateway['endpoints']; models?: ProviderGateway['models']; defaultModel?: string; upstreamUrl?: string; subscriptionTarget?: string;
+  routes?: GatewayGroupRoute[]; virtualModels?: GatewayVirtualModel[]; document: Document; diskDigest?: string;
 };
+
+export const groupRoutes = (g: GatewayChoiceSource) =>
+  g.virtualModels?.length ? g.virtualModels.filter(model => model.exposed !== false).flatMap(model => model.routes) : g.routes ?? [];
 
 export const gatewayAuthMode = (g: GatewayChoiceSource): MarketAuthMode => g.authMode ?? 'api-key';
 export const gatewayAuthorized = (g: GatewayChoiceSource, all: GatewayChoiceSource[] = []): boolean => g.entryKind === 'group'
-  ? g.routes?.some(route => route.enabled !== false && all.some(provider => provider.entryKind !== 'group'
-    && provider.id === route.gatewayId && getGatewaySupportedProtocols(provider).includes(g.protocol) && gatewayAuthorized(provider))) ?? false
+  ? groupRoutes(g).some(route => route.enabled !== false && all.some(provider => provider.entryKind !== 'group'
+    && provider.id === route.gatewayId && (g.virtualModels?.length || getGatewaySupportedProtocols(provider).includes(g.protocol))
+    && gatewayAuthorized(provider)))
   : g.configConfirmed === true && (gatewayAuthMode(g) === 'none'
     || (gatewayAuthMode(g) === 'subscription' ? g.subscriptionAuthorized === true : g.apiKeyConfigured === true));
 

@@ -1,6 +1,8 @@
-import type { MarketPin } from './market-install-contract.js';
+import type { Selection } from '@vortex-of-ai/ai-scroll-spec';
+import type { MarketIssue, MarketPin, MarketReview } from './market-install-contract.js';
+import type { MarketSupplyPlan, DependencyChoice, DependencyDelta, IdentitySupplyChoice } from './market-supply-types.js';
 
-export const identityPublicFields = ['name', 'description', 'systemPrompt', 'categories', 'tags'] as const;
+export const identityPublicFields = ['name', 'description', 'systemPrompt', 'categories', 'tags', 'model', 'reasoningEffort'] as const;
 export type IdentityPublicField = typeof identityPublicFields[number];
 export type IdentityFieldValue = string | string[] | null;
 
@@ -17,10 +19,17 @@ export interface IdentityInstanceReceipt {
   updatedAt?: string;
 }
 
-export interface IdentityMergeRequest { localId: string; target: MarketPin }
+export interface IdentityMergeRequest {
+  localId: string;
+  target: MarketPin;
+  forceRefresh?: boolean;
+  choices?: Record<string, 'keep-local' | 'use-upstream'>;
+  supplyChoice?: IdentitySupplyChoice;
+  dependencyOptions?: Record<string, DependencyChoice>;
+  confirmations?: string[];
+}
 export interface IdentityMergeApply extends IdentityMergeRequest {
   previewId: string;
-  choices?: Record<string, 'keep-local' | 'use-upstream'>;
 }
 export interface IdentityMergePreview {
   localId: string;
@@ -30,8 +39,13 @@ export interface IdentityMergePreview {
   previewId: string;
   previewSnapshotDigest: string;
   previewReceiptDigest: string;
-  fields: Array<{ id: string; path: [IdentityPublicField]; base: IdentityFieldValue; local: IdentityFieldValue;
-    upstream: IdentityFieldValue; kind: 'local' | 'upstream' | 'conflict' }>;
+  fields: Array<{ id: string; path: [IdentityPublicField | 'tools']; base: IdentityFieldValue | Selection[];
+    local: IdentityFieldValue | Selection[]; upstream: IdentityFieldValue | Selection[]; kind: 'local' | 'upstream' | 'conflict' }>;
+  ready: boolean;
+  supplyPlan: MarketSupplyPlan;
+  dependencyDeltas: DependencyDelta[];
+  reviews: MarketReview[];
+  issues: MarketIssue[];
 }
 export interface IdentityFieldChange {
   path: [IdentityPublicField];

@@ -9,6 +9,7 @@ import { lockedPin } from '@shiko-ai/system-shared';
 import { MarketInstaller } from './market-install.js';
 import { marketCallerAccess } from './market-scope.js';
 import { fixtureCatalog, fixtureRelease, pin } from './testing/catalog.js';
+import type { GatewayChoiceSource } from '@shiko-ai/system-shared';
 
 const commit = 'a'.repeat(40);
 
@@ -34,7 +35,7 @@ test('Hand rejects a locked executable dependency before consulting Throne or wr
   await assert.rejects(readFile(join(home, 'market', 'installations.json')), { code: 'ENOENT' });
 });
 
-async function setupIdentityGroupFixture(t: TestContext) {
+async function setupIdentityGroupFixture(t: TestContext, withCombination = false) {
   const home = await temporaryHome(t);
   await writeResource(home, 'harness', 'codex-cli', {
     specVersion: '1', id: 'codex-cli', name: 'Codex CLI', targetId: 'codex-cli', entryPath: join(home, 'codex-bin'),
@@ -51,6 +52,7 @@ async function setupIdentityGroupFixture(t: TestContext) {
   const groupDoc: Document = {
     name: '纯调度分权协作组', description: 'Dispatch team',
     members: [{ name: 'Lead', role: 'lead', identity: 'chief-secretary' }],
+    ...(withCombination && { sharedTools: [{ kind: 'combination', id: 'ui-polish-kit' }] }),
   };
   const groupRel = fixtureRelease(commit, {
     id: 'group-templates/dispatch-lead-delivery-team', version: '1.0.0', type: 'group_template', market_group: 'teams',
@@ -66,6 +68,7 @@ async function setupIdentityGroupFixture(t: TestContext) {
       if (method === 'harnesses.list') {
         return { harnesses: [{ id: 'codex-cli', name: 'Codex CLI', targetId: 'codex-cli', available: true }] } as T;
       }
+      if (method === 'harnesses.listModels') return { models: [{ id: 'native-default' }], source: 'cli' } as T;
       if (method === 'gateways.list') return { gateways: [] } as T;
       if (method === 'market.templates.inspect') {
         const input = params as { id: string; group: Document };
@@ -83,6 +86,167 @@ async function setupIdentityGroupFixture(t: TestContext) {
   const installer = new MarketInstaller(home, catalog, host);
   return { home, identityRel, groupRel, installer, savedGroups };
 }
+
+test('group install accepts an existing combination without a market dependency lock', async t => {
+  const { home, groupRel, installer, savedGroups } = await setupIdentityGroupFixture(t, true);
+  await writeResource(home, 'combination', 'ui-polish-kit', { specVersion: '1', name: 'UI polish', items: [] });
+  const request = pin(groupRel), preview = await installer.preview(request);
+  assert.equal(preview.ready, true, JSON.stringify(preview.issues));
+  assert.equal((await installer.install({ ...request, previewId: preview.previewId })).ok, true);
+  assert.deepEqual(Object.values(savedGroups)[0].sharedTools, [{ kind: 'combination', id: 'ui-polish-kit' }]);
+});
+
+test('a multi-protocol provider supplies an Anthropic tier and the installed preset stays manual', async t => {
+  const home = await temporaryHome(t);
+  const multi: GatewayChoiceSource = { id: 'multi', name: 'Multi', protocol: 'openai-chat', entryKind: 'provider', authMode: 'none',
+    configConfirmed: true, document: {}, diskDigest: 'multi-config', endpoints: {
+      'anthropic-messages': { upstreamUrl: 'https://example.test/anthropic', enabled: true },
+    } };
+  const gateways: GatewayChoiceSource[] = [multi], verified: Document[] = [];
+  const preset = (version: string, digest: string) => fixtureRelease(digest.repeat(40), {
+    id: 'provider-presets/tier-plan', type: 'provider_preset', name: 'Tier preset', market_group: 'infra',
+    version, entrypoints: { preset: 'preset.json' },
+  }, { 'preset.json': JSON.stringify({ name: 'Tiers', default_tier: 'balanced',
+    tiers: [{ id: 'balanced', protocol: 'anthropic-messages', routes: [{ provider: 'test-provider', model: 'claude' }] }],
+  }) });
+  const v1 = preset('1.0.0', 'a'), v2 = preset('2.0.0', 'b');
+  const host: PluginHostBridge = {
+    listCapabilities: () => [], listCapabilityProviders: () => [], onEvent: () => () => {}, emitEvent() {},
+    async callCapability<T>(_capability: string, method: string, input: unknown) {
+      const { id, document } = (input ?? {}) as { id: string; document: Document };
+      if (method === 'gateways.list') return { gateways: [...gateways] } as T;
+      if (method === 'gateways.adapters') return { subscriptionTargets: [] } as T;
+      if (method === 'market.gateways.verifyRoutes') {
+        assert.equal(document.protocol, 'anthropic-messages');
+        assert.deepEqual(document.routes, [{ gatewayId: 'multi', model: 'claude' }]);
+        verified.push(document);
+        return { ok: true, groupResults: [{ ok: true, gatewayId: 'multi' }] } as T;
+      }
+      if (method === 'market.gateways.create') {
+        await writeResource(home, 'gateway', id, document);
+        gateways.push({ id, name: 'Created', protocol: 'anthropic-messages', entryKind: 'group', document });
+        return { document } as T;
+      }
+      return {} as T;
+    },
+  };
+  const catalog = fixtureCatalog(1, [v1], [v2]);
+  const installer = new MarketInstaller(home, { ...catalog, list: async () => ({
+    schema_version: '1.1', repo: 'shiko-ai/market-of-ai', catalog_revision: 2, head_sha: v2.commit_sha, taxonomy_sha: 'a'.repeat(16),
+    item_count: 1, taxonomy: { version: '1', officialCategories: [], allowedLicenses: [] },
+    items: [{ ...v2, ...v2.manifest, source: 'official' }], releases: [v1, v2], rollbacks: [],
+  }) }, host);
+  const routes = { [v1.id]: { balanced: { 'test-provider': 'multi' } } };
+  const initial = { ...pin(v1), options: { routes } };
+  const preview = await installer.preview(initial);
+  assert.equal(preview.ready, true, JSON.stringify(preview.issues));
+  assert.deepEqual(preview.gateways.find(gateway => gateway.id === 'multi')?.supportedProtocols, ['openai-chat', 'anthropic-messages']);
+  assert.equal((await installer.install({ ...initial, previewId: preview.previewId })).ok, true);
+  const blocked = await installer.preview({ ...pin(v2), options: { routes } });
+  assert.equal(blocked.ready, false);
+  assert.equal(blocked.target.templateUpgrade, undefined);
+  assert.equal(blocked.issues[0].code, 'PROVIDER_PRESET_LOCAL_OWNED');
+  const adopted = await installer.adopted(false);
+  assert.equal(adopted.copies[0].upgradePolicy, 'manual-scaffold');
+  assert.deepEqual(adopted.copies[0].update, pin(v2));
+  const separately = { ...pin(v2), options: { routes, localIds: { [v2.id]: 'second' } } };
+  const next = await installer.preview(separately);
+  assert.equal(next.ready, true, JSON.stringify(next.issues));
+  assert.equal((await installer.install({ ...separately, previewId: next.previewId })).ok, true);
+  const reopened = await installer.preview(separately);
+  assert.equal(reopened.ready, true, JSON.stringify(reopened.issues));
+  assert.deepEqual(reopened.target.targets, [{ kind: 'gateway', id: 'second-balanced' }]);
+  assert.equal((await installer.install({ ...separately, previewId: reopened.previewId })).ok, true);
+  const pickedGateway = await installer.preview({ ...pin(v2), options: { localIds: { [v2.id]: 'second-balanced' } } });
+  assert.equal(pickedGateway.ready, true, JSON.stringify(pickedGateway.issues));
+  assert.equal(pickedGateway.target.targets[0].id, 'second-balanced');
+  assert.deepEqual(gateways.map(row => row.id), ['multi', 'balanced', 'second-balanced']);
+  assert.equal(verified.length, 2);
+});
+
+test('install selects a compatible direct gateway when the recommendation cannot serve the model and persists a full group model ID', async t => {
+  const home = await temporaryHome(t);
+  await writeResource(home, 'harness', 'codex', {
+    specVersion: '1', id: 'codex', name: 'Codex', targetId: 'codex', entryPath: join(home, 'fixture-cli'),
+  });
+  const baseGateway = { specVersion: '1', name: 'Direct', protocol: 'openai-responses', upstreamUrl: 'https://example.test', authMode: 'api-key' };
+  const direct: GatewayChoiceSource = { id: 'direct', name: 'Direct', protocol: 'openai-responses', authMode: 'api-key',
+    apiKeyConfigured: true, configConfirmed: true, diskDigest: 'direct-config', document: baseGateway };
+  const group: GatewayChoiceSource = { id: 'pool', name: 'Pool', protocol: 'openai-responses', entryKind: 'group',
+    document: {}, routes: [{ gatewayId: direct.id, model: '6.2' }] };
+  await writeResource(home, 'gateway', direct.id, baseGateway);
+  await writeResource(home, 'gateway', group.id, { specVersion: '1', name: group.name, protocol: group.protocol, entryKind: 'group', routes: group.routes });
+  const release = fixtureRelease(commit, { id: 'identity-templates/supply-test', type: 'identity_template', market_group: 'people', name: 'Supply Test',
+    compat: { target_id: 'codex' }, entrypoints: { identity: 'identity.json' } }, {
+    'identity.json': JSON.stringify({ specVersion: '1', name: 'Supply Test', harness: 'codex', gateway: group.id, model: '6.3' }),
+  });
+  const host: PluginHostBridge = {
+    listCapabilities: () => [], listCapabilityProviders: () => [], onEvent: () => () => {}, emitEvent() {},
+    async callCapability<T>(_capability: string, method: string) {
+      if (method === 'harnesses.list') return { harnesses: [{ id: 'codex', name: 'Codex', targetId: 'codex', available: true }],
+        adapters: [{ targetId: 'codex', capabilities: { modelOverride: true, supportedModelProtocols: ['openai-responses'] } }] } as T;
+      if (method === 'gateways.list') return { gateways: [direct, group] } as T;
+      if (method === 'market.gateways.listModels') return { ok: true, models: [{ id: 'vendor/6.3' }] } as T;
+      return {} as T;
+    },
+  };
+  const installer = new MarketInstaller(home, fixtureCatalog(1, [release]), host);
+  const initial = await installer.preview(pin(release));
+  assert.equal(initial.ready, true, JSON.stringify(initial.issues));
+  assert.equal(initial.target.identity?.gatewayId, 'direct');
+  group.routes = [{ gatewayId: direct.id }];
+  await writeResource(home, 'gateway', group.id, { specVersion: '1', name: group.name, protocol: group.protocol, entryKind: 'group', routes: group.routes });
+  const request = { ...pin(release), options: { supplyChoices: { [release.id]: { gatewayId: group.id } } } };
+  const preview = await installer.preview(request);
+  assert.equal(preview.ready, true, JSON.stringify(preview.issues));
+  const installed = await installer.install({ ...request, previewId: preview.previewId });
+  assert.equal(installed.ok, true, JSON.stringify(installed));
+  const document = JSON.parse(await readFile(join(home, 'identities', 'supply-test.json'), 'utf8'));
+  assert.deepEqual([document.gateway, document.model], ['pool', 'vendor/6.3']);
+});
+
+test('identity install keeps a degraded supply confirmation independent from same-ID replacement', async t => {
+  const home = await temporaryHome(t);
+  await writeResource(home, 'harness', 'codex', {
+    specVersion: '1', id: 'codex', name: 'Codex', targetId: 'codex', entryPath: join(home, 'fixture-cli'),
+  });
+  const gate: GatewayChoiceSource = { id: 'test-gate', name: 'Test', protocol: 'openai-responses', document: {},
+    authMode: 'api-key', configConfirmed: true, apiKeyConfigured: true, diskDigest: 'test-gate' };
+  await writeResource(home, 'gateway', gate.id, { specVersion: '1', name: gate.name, protocol: gate.protocol, upstreamUrl: 'https://example.test' });
+  const release = fixtureRelease(commit, { id: 'identity-templates/supply-test', type: 'identity_template', name: 'New',
+    market_group: 'people', compat: { target_id: 'codex' }, gateway_requirements: { protocol: 'openai-responses', auth_mode: 'subscription' },
+    entrypoints: { identity: 'identity.json' },
+  }, { 'identity.json': JSON.stringify({ specVersion: '1', name: 'New', harness: 'codex', model: '6.3' }) });
+  await writeResource(home, 'identity', 'supply-test', { specVersion: '1', name: 'Mine', harness: 'codex', permissionMode: 'read-only' });
+  let latencyMs = 0;
+  const host: PluginHostBridge = { listCapabilities: () => [], listCapabilityProviders: () => [], onEvent: () => () => {}, emitEvent() {},
+    async callCapability<T>(_capability: string, method: string) {
+      if (method === 'harnesses.list') return { harnesses: [{ id: 'codex', name: 'Codex', targetId: 'codex', available: true }],
+        adapters: [{ targetId: 'codex', capabilities: { modelOverride: true, supportedModelProtocols: ['openai-responses'] } }] } as T;
+      if (method === 'gateways.list') return { gateways: [gate] } as T;
+      if (method === 'market.gateways.listModels') return { ok: true, models: [{ id: '6.3' }], latencyMs: ++latencyMs } as T;
+      return {} as T;
+    } };
+  const installer = new MarketInstaller(home, fixtureCatalog(1, [release]), host);
+  const request = pin(release);
+  const pending = await installer.preview(request);
+  const collision = pending.changes.find(change => change.target.id === 'supply-test')!;
+  const supply = pending.target.supplyPlan!;
+  assert.equal(supply.status, 'confirm-degraded');
+  assert.equal(collision.suggestedLocalId, 'supply-test-2');
+  const selected = supply.candidates.find(candidate => candidate.id === supply.selectedCandidateId)!;
+  const partial = await installer.preview({ ...request, options: { confirmations: [selected.confirmationId!] } });
+  assert.equal(partial.ready, false);
+  const options = { forceRefresh: true, supplyChoices: { [release.id]: { candidateId: selected.id } },
+    confirmations: [selected.confirmationId!, collision.confirmationId!] };
+  const a = await installer.preview({ ...request, options }), b = await installer.preview({ ...request, options });
+  assert.equal(a.ready, true, JSON.stringify(a.issues));
+  assert.equal(a.previewId, b.previewId);
+  assert.ok(latencyMs >= 3);
+  assert.equal((await installer.install({ ...request, options, previewId: b.previewId })).ok, true);
+  const document = JSON.parse(await readFile(join(home, 'identities', 'supply-test.json'), 'utf8'));
+  assert.deepEqual([document.model, document.gateway, document.permissionMode], ['6.3', 'test-gate', 'read-only']);
+});
 
 test('Option A: empty leftover browser dir reuses cleanly; same-origin reinstall reuses with notice and clean-ID option', async t => {
   const { home, identityRel, groupRel, installer } = await setupIdentityGroupFixture(t);
@@ -281,6 +445,7 @@ test('install reports install-ping once on fresh install, skips no-op reinstall,
       }
       if (method === 'gateways.list') return { gateways: [] } as T;
       if (method === 'platform.account.status') return { state: 'logged-out', origin: 'https://hikoohq.com' } as T;
+      if (method === 'harnesses.listModels') return { models: [{ id: 'native-default' }], source: 'cli' } as T;
       return {} as T;
     },
   };
@@ -358,6 +523,7 @@ test('Phase 3B: read-only permission auto-applies while elevated identity permis
         const input = params as { id: string };
         return (createdSecretaries[input.id] ? { revision: 'rev-1', document: createdSecretaries[input.id] } : null) as T;
       }
+      if (method === 'harnesses.listModels') return { models: [{ id: 'native-default' }], source: 'cli' } as T;
       if (method === 'market.secretaries.create') {
         const input = params as Document & { id: string };
         createdSecretaries[input.id] = input;

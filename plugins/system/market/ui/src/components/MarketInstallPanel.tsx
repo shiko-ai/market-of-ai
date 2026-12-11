@@ -1,14 +1,36 @@
-import { useMemo, useState } from "react";
-import { Button, MarketInstallPanel as SharedMarketInstallPanel, useUiBridge, type MarketInstaller } from "@vortex-of-ai/ai-weaver-ui/react";
-import type { MarketInstallResult, MarketPin, MarketPreview, MarketPreviewPackage, MarketRelease } from "@shiko-ai/system-shared/browser";
-import { assessmentSubjectType } from "@shiko-ai/system-shared/browser";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Button,
+  MarketInstallPanel as SharedMarketInstallPanel,
+  useUiBridge,
+  useUiLocale,
+  type MarketInstaller,
+  type MarketOptions,
+} from "@vortex-of-ai/ai-weaver-ui/react";
+import {
+  assessmentSubjectType,
+  PURPOSE_LABEL,
+  templateTargets,
+  templateTypes,
+  type MarketInstallResult,
+  type MarketPin,
+  type MarketPreview,
+  type MarketPreviewPackage,
+  type MarketRelease,
+  type TemplateCopy,
+} from "@shiko-ai/system-shared/browser";
+import type {
+  IdentitySupplyChoice,
+  MarketInstallOptionsWithSupply,
+  SupplyCandidate,
+} from "../market-supply-contract.js";
+import { pt } from "../i18n.js";
 import { errorText } from "../identity-model.js";
-import { MarketSkillLifecycle, type SkillAction } from "./MarketSkillLifecycle.js";
 import { MarketFieldLifecycle, type FieldAction } from "./MarketFieldLifecycle.js";
 import type { MarketPublicationMode } from "./MarketPublicationPanel.js";
+import { MarketSkillLifecycle, type SkillAction } from "./MarketSkillLifecycle.js";
+import { MarketSupplyPanel, MarketSupplyRefreshBar } from "./MarketSupplyPanel.js";
 import { MarketTemplateDraft } from "./MarketTemplateDraft.js";
-import { templateTargets, templateTypes, type TemplateCopy } from "@shiko-ai/system-shared/browser";
-import { PURPOSE_LABEL } from "@shiko-ai/system-shared/browser";
 
 interface SubjectOverviewMeta {
   id: string;
@@ -34,16 +56,106 @@ interface Props {
   onViewLocalIdentity?: (localId: string) => void;
 }
 
-export function MarketInstallPanel({ pin, subjectMeta, versions, onSelect, active, onCancel, onInstalled, onBusy, onDirtyChange, onAuthorRevision, onSkillContribution, onOpenPublishForCopy, onViewLocalIdentity }: Props) {
+export function MarketInstallPanel({
+  pin,
+  subjectMeta,
+  versions,
+  onSelect,
+  active,
+  onCancel,
+  onInstalled,
+  onBusy,
+  onDirtyChange,
+  onAuthorRevision,
+  onSkillContribution,
+  onOpenPublishForCopy,
+  onViewLocalIdentity,
+}: Props) {
   const bridge = useUiBridge();
-  const installer = useMemo<MarketInstaller<MarketPreviewPackage> | null>(() => bridge && ({
-    preview: request => bridge.invoke<MarketPreview>("market.preview", { ...request }),
-    install: request => bridge.invoke<MarketInstallResult>("market.install", { ...request }),
-  }), [bridge]);
+  useUiLocale();
   const [skillAction, setSkillAction] = useState<SkillAction>();
   const [fieldAction, setFieldAction] = useState<FieldAction>();
   const [draftAction, setDraftAction] = useState<TemplateCopy>();
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshingSupply, setRefreshingSupply] = useState(false);
+  const [latestPreview, setLatestPreview] = useState<MarketPreview>();
+  const [supplyConfirmations, setSupplyConfirmations] = useState<string[]>([]);
+
+  const forceRefreshRef = useRef(false);
+  const supplyConfirmationsRef = useRef<string[]>([]);
+  supplyConfirmationsRef.current = supplyConfirmations;
+  const pinKey = `${pin.id}@${pin.version}@${pin.commit}`;
+
+  useEffect(() => {
+    forceRefreshRef.current = false;
+    supplyConfirmationsRef.current = [];
+    setSupplyConfirmations([]);
+    setLatestPreview(undefined);
+  }, [pinKey]);
+
+  const installer = useMemo<MarketInstaller<MarketPreviewPackage> | null>(() => {
+    if (!bridge) return null;
+    const mergeOptions = (raw: MarketOptions | undefined, includeForceRefresh: boolean) => {
+      const supplyOpts = raw as MarketInstallOptionsWithSupply | undefined;
+      const forceRefresh = includeForceRefresh ? forceRefreshRef.current : false;
+      if (includeForceRefresh) forceRefreshRef.current = false;
+      const mergedConfirmations = [
+        ...new Set([...(supplyOpts?.confirmations ?? []), ...supplyConfirmationsRef.current]),
+      ];
+      const next: MarketInstallOptionsWithSupply = {
+        ...supplyOpts,
+        ...(mergedConfirmations.length > 0 ? { confirmations: mergedConfirmations } : {}),
+        ...(forceRefresh ? { forceRefresh: true } : {}),
+      };
+      if (!includeForceRefresh && "forceRefresh" in next) {
+        delete next.forceRefresh;
+      }
+      return Object.keys(next).length > 0 ? next : undefined;
+    };
+    return {
+      preview: async (request) => {
+        const merged = mergeOptions(request.options, true);
+        setRefreshingSupply(true);
+        try {
+          const next = await bridge.invoke<MarketPreview>("market.preview", {
+            ...request,
+            ...(merged ? { options: merged } : {}),
+          });
+          setLatestPreview(next);
+          return next;
+        } finally {
+          setRefreshingSupply(false);
+        }
+      },
+      install: (request) => {
+        const merged = mergeOptions(request.options, false);
+        return bridge.invoke<MarketInstallResult>("market.install", {
+          ...request,
+          ...(merged ? { options: merged } : {}),
+        });
+      },
+    };
+  }, [bridge]);
+
+  function triggerForceRefresh() {
+    forceRefreshRef.current = true;
+    setRefreshKey((key) => key + 1);
+  }
+
+  function toggleSupplyConfirmation(confirmationId: string) {
+    const prev = supplyConfirmationsRef.current;
+    const next = prev.includes(confirmationId)
+      ? prev.filter((id) => id !== confirmationId)
+      : [...prev, confirmationId];
+    supplyConfirmationsRef.current = next;
+    setSupplyConfirmations(next);
+    setRefreshKey((key) => key + 1);
+  }
+
+  function openGateOfAi() {
+    void bridge?.invoke("shell.navigate", { pageId: "plugin-shiko-gate-of-ai" }).catch(() => undefined);
+  }
+
   const editing = Boolean(skillAction || fieldAction || draftAction);
   const assessmentType = assessmentSubjectType(pin.id);
   const openMarketEvaluation = (targetPin: MarketPin, mode: EvaluationMode) => {
@@ -62,18 +174,22 @@ export function MarketInstallPanel({ pin, subjectMeta, versions, onSelect, activ
           originBookmark: "market",
         },
       })
-      .then(res => {
+      .then((res) => {
         if (!res?.evaluationOpen) void bridge.invoke("shell.navigate", { pageId: "evaluation" }).catch(() => undefined);
       })
       .catch(() => void bridge.invoke("shell.navigate", { pageId: "evaluation" }).catch(() => undefined));
   };
+
   function applied() {
     setSkillAction(undefined);
     setFieldAction(undefined);
     setDraftAction(undefined);
-    setRefreshKey(key => key + 1);
+    supplyConfirmationsRef.current = [];
+    setSupplyConfirmations([]);
+    setRefreshKey((key) => key + 1);
     onInstalled();
   }
+
   return <>
     {skillAction && <MarketSkillLifecycle action={skillAction} onBusy={onBusy} onClose={() => setSkillAction(undefined)}
       onApplied={applied} onContribution={onSkillContribution}/>}
@@ -82,13 +198,17 @@ export function MarketInstallPanel({ pin, subjectMeta, versions, onSelect, activ
     {draftAction && <MarketTemplateDraft copy={draftAction} onBusy={onBusy} onClose={() => setDraftAction(undefined)} onApplied={applied}/>}
     <div hidden={editing} className="market-preview-container">
       <SharedMarketInstallPanel pin={pin} active={active && !editing} versions={versions} installer={installer} refreshKey={refreshKey}
-        onSelect={onSelect} onCancel={onCancel} onInstalled={onInstalled} onBusy={onBusy} onDirtyChange={onDirtyChange} formatError={errorText}
+        onSelect={onSelect} onCancel={onCancel} onInstalled={() => {
+          supplyConfirmationsRef.current = [];
+          setSupplyConfirmations([]);
+          onInstalled();
+        }} onBusy={onBusy} onDirtyChange={onDirtyChange} formatError={errorText}
         onViewLocal={onViewLocalIdentity ? (target) => {
           if (target.kind === "identity") onViewLocalIdentity(target.id);
         } : undefined}
         onUninstallLocal={bridge ? async (target, uninstallOptions) => {
           if (target.kind !== "identity") {
-            throw new Error("请前往对应模块的本地页面或市场中卸载该资源。");
+            throw new Error(pt("path.install.uninstallElsewhere"));
           }
           await bridge.invoke("core.identities.remove", {
             identity: target.id,
@@ -101,26 +221,48 @@ export function MarketInstallPanel({ pin, subjectMeta, versions, onSelect, activ
           }
         } : undefined}
         allowHarnessRegistration
-        renderTargetOverview={(p) => <>
-          {!p.secretarySource && !p.groupSource && !p.identitySource && p.publishedPurpose && <section className="market-purpose-preview" aria-label="模板用途说明">
-            <h3>{PURPOSE_LABEL}</h3><p className="market-purpose-text">{p.publishedPurpose}</p>
-          </section>}
-          {p.id === pin.id && assessmentType && <div className="market-evaluation">
-            <h4>情景评测</h4>
-            <p className="market-field-note">情景评测作答与报告先保存在本机，完成后可由你自行决定保留本机，或提交为网页私有 / 公开报告。</p>
-            <div className="market-actions">
-              <Button size="small" variant="primary" onClick={() => openMarketEvaluation(pin, "run")}>开始评测</Button>
-              <Button size="small" variant="quiet" onClick={() => openMarketEvaluation(pin, "import")}>提交已有评测</Button>
-            </div>
-          </div>}
-        </>}
+        renderTargetOverview={(p) => {
+          const degradedBundledCount =
+            p.id === pin.id && !p.supplyPlan && latestPreview
+              ? latestPreview.packages.filter(
+                  (pkg) =>
+                    pkg.id !== pin.id &&
+                    (pkg.supplyPlan?.status === "confirm-degraded" || pkg.supplyPlan?.status === "no-supply"),
+                ).length
+              : 0;
+          return <>
+            {!p.secretarySource && !p.groupSource && !p.identitySource && p.publishedPurpose && <section className="market-purpose-preview" aria-label="模板用途说明">
+              <h3>{PURPOSE_LABEL}</h3><p className="market-purpose-text">{p.publishedPurpose}</p>
+            </section>}
+            {p.id === pin.id && !p.supplyPlan && latestPreview?.supplyRefresh && (
+              <MarketSupplyRefreshBar
+                summary={latestPreview.supplyRefresh}
+                refreshing={refreshingSupply}
+                onForceRefresh={triggerForceRefresh}
+              />
+            )}
+            {degradedBundledCount > 0 && (
+              <p className="market-issue" role="status">
+                {pt("path.lifecycle.bundleDegradedHint", { count: degradedBundledCount })}
+              </p>
+            )}
+            {p.id === pin.id && assessmentType && <div className="market-evaluation">
+              <h4>情景评测</h4>
+              <p className="market-field-note">情景评测作答与报告先保存在本机，完成后可由你自行决定保留本机，或提交为网页私有 / 公开报告。</p>
+              <div className="market-actions">
+                <Button size="small" variant="primary" onClick={() => openMarketEvaluation(pin, "run")}>开始评测</Button>
+                <Button size="small" variant="quiet" onClick={() => openMarketEvaluation(pin, "import")}>提交已有评测</Button>
+              </div>
+            </div>}
+          </>;
+        }}
         renderInstalledActions={({ target }, { pkg: p, options, edit, totalCopies }) => {
           const selectButton = totalCopies > 1 ? (
             <Button size="small" variant="quiet" onClick={() => edit({
               ...options,
               ...(target.kind === "mcp" ? { workspace: undefined } : {}),
               localIds: { ...options.localIds, [p.id]: target.id },
-            })}>选择此副本</Button>
+            })}>{pt("path.install.selectCopy")}</Button>
           ) : null;
           if (target.kind === "skill") {
             return <>{selectButton}{onOpenPublishForCopy
@@ -157,37 +299,110 @@ export function MarketInstallPanel({ pin, subjectMeta, versions, onSelect, activ
         }}
         renderInstalledFooter={({ pkg: p, options, current }) => <>
           {p.skillUpgrade && <div className="market-actions"><Button size="small" disabled={!current} onClick={() => setSkillAction({ mode: "merge", localId: p.skillUpgrade!,
-            target: { id: p.id, version: p.version, commit: p.commit } })}>查看此副本的升级与差异</Button></div>}
+            target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeSkill")}</Button></div>}
           {p.mcpUpgrade && <div className="market-actions"><Button size="small" disabled={!current} onClick={() => setFieldAction({ resource: "mcp", mode: "merge", localId: p.mcpUpgrade!,
-            workspace: options.workspace, target: { id: p.id, version: p.version, commit: p.commit } })}>查看此副本的字段升级</Button></div>}
+            workspace: options.workspace, target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeMcp")}</Button></div>}
           {p.identityUpgrade && <div className="market-actions"><Button size="small" disabled={!current} onClick={() => setFieldAction({ resource: "identity", mode: "merge",
-            localId: p.identityUpgrade!, target: { id: p.id, version: p.version, commit: p.commit } })}>查看此身份副本的字段升级</Button></div>}
-          {p.templateUpgrade && templateTypes.filter(type => p.type === type).map(type => <div key={type} className="market-actions"><Button size="small" disabled={!current}
+            localId: p.identityUpgrade!, target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeIdentity")}</Button></div>}
+          {p.type !== "provider_preset" && p.templateUpgrade && templateTypes.filter(type => p.type === type).map(type => <div key={type} className="market-actions"><Button size="small" disabled={!current}
             onClick={() => setFieldAction({ resource: type, mode: "merge", localId: p.templateUpgrade!, target: { id: p.id, version: p.version, commit: p.commit } })}>
-            查看此模板副本的字段升级</Button></div>)}
+            {pt("path.install.upgradeTemplate")}</Button></div>)}
+          {p.type === "provider_preset" && (
+            <div className="market-provider-local-footer">
+              <p className="market-field-note">{pt("path.lifecycle.installProviderLocalNote")}</p>
+              {bridge && (
+                <div className="market-actions">
+                  <Button size="small" variant="quiet" onClick={openGateOfAi}>{pt("path.adopted.openGateOfAi")}</Button>
+                </div>
+              )}
+            </div>
+          )}
         </>}
-        renderPackageControls={({ pkg: p, options, edit, current }) => (
-          p.id === pin.id ? null : <>
-            {!!p.skillInstances?.length && p.skillInstances.length > 1 && <ul className="market-skill-copies" aria-label="本机 Skill 副本">{p.skillInstances.map(row => <li key={row.localId}>
+        renderPackageControls={({ pkg: p, options, edit, current }) => {
+          const supplyOpts = options as MarketInstallOptionsWithSupply;
+          const allConfirmed = [...new Set([...(options.confirmations ?? []), ...supplyConfirmations])];
+          const supplyPlan = p.supplyPlan;
+          const supplySection = supplyPlan ? (
+            <MarketSupplyPanel
+              plan={supplyPlan}
+              choice={supplyOpts.supplyChoices?.[p.id]}
+              confirmedIds={allConfirmed}
+              busy={!current}
+              refreshing={refreshingSupply}
+              hideRefreshBar={p.id !== pin.id && Boolean(latestPreview?.supplyRefresh)}
+              compact={p.id !== pin.id}
+              onSelectCandidate={(candidate: SupplyCandidate) => {
+                const candidateConfIds = new Set(
+                  supplyPlan.candidates.map((c) => c.confirmationId).filter((v): v is string => Boolean(v)),
+                );
+                if (candidateConfIds.size > 0) {
+                  const pruned = supplyConfirmationsRef.current.filter((id) => !candidateConfIds.has(id));
+                  supplyConfirmationsRef.current = pruned;
+                  setSupplyConfirmations(pruned);
+                }
+                const nextChoice: IdentitySupplyChoice = {
+                  candidateId: candidate.id,
+                  harnessId: candidate.harnessId,
+                  gatewayId: candidate.mode === "gateway" ? (candidate.gatewayId ?? null) : null,
+                  accountId: candidate.mode === "account" ? (candidate.accountId ?? null) : null,
+                };
+                const remainingKept = supplyOpts.keepExisting?.filter((id) => id !== p.id);
+                const nextOptions: MarketInstallOptionsWithSupply = {
+                  ...supplyOpts,
+                  keepExisting: remainingKept && remainingKept.length > 0 ? remainingKept : undefined,
+                  supplyChoices: {
+                    ...supplyOpts.supplyChoices,
+                    [p.id]: nextChoice,
+                  },
+                };
+                edit(nextOptions);
+              }}
+              onToggleConfirm={toggleSupplyConfirmation}
+              onForceRefresh={triggerForceRefresh}
+              onOpenGateOfAi={bridge ? openGateOfAi : undefined}
+              onClearModelOverride={() => {
+                const nextSupply = supplyOpts.supplyChoices ? { ...supplyOpts.supplyChoices } : undefined;
+                if (nextSupply) delete nextSupply[p.id];
+                const nextOptions: MarketInstallOptionsWithSupply = {
+                  ...supplyOpts,
+                  supplyChoices: nextSupply && Object.keys(nextSupply).length > 0 ? nextSupply : undefined,
+                  identities: {
+                    ...options.identities,
+                    [p.id]: {
+                      ...options.identities?.[p.id],
+                      model: "",
+                      reasoningEffort: "",
+                    },
+                  },
+                };
+                edit(nextOptions);
+              }}
+            />
+          ) : null;
+
+          if (p.id === pin.id) return supplySection;
+          return <>
+            {supplySection}
+            {!!p.skillInstances?.length && p.skillInstances.length > 1 && <ul className="market-skill-copies" aria-label={pt("path.install.localSkillCopies")}>{p.skillInstances.map(row => <li key={row.localId}>
               <code>{row.localId}</code> <small>v{row.base.version}</small>
-              <Button size="small" onClick={() => edit({ ...options, localIds: { ...options.localIds, [p.id]: row.localId } })}>选择此副本</Button>
+              <Button size="small" onClick={() => edit({ ...options, localIds: { ...options.localIds, [p.id]: row.localId } })}>{pt("path.install.selectCopy")}</Button>
             </li>)}</ul>}
             {p.skillUpgrade && <Button size="small" disabled={!current} onClick={() => setSkillAction({ mode: "merge", localId: p.skillUpgrade!,
-              target: { id: p.id, version: p.version, commit: p.commit } })}>查看此副本的升级与差异</Button>}
-            {!!p.mcpInstances?.length && p.mcpInstances.length > 1 && <ul className="market-skill-copies" aria-label="本机 MCP 副本">{p.mcpInstances.map(row => <li key={row.localId}>
+              target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeSkill")}</Button>}
+            {!!p.mcpInstances?.length && p.mcpInstances.length > 1 && <ul className="market-skill-copies" aria-label={pt("path.install.localMcpCopies")}>{p.mcpInstances.map(row => <li key={row.localId}>
               <code>{row.localId}</code> <small>v{row.base.version}</small>
-              <Button size="small" onClick={() => edit({ ...options, workspace: undefined, localIds: { ...options.localIds, [p.id]: row.localId } })}>选择此副本</Button>
+              <Button size="small" onClick={() => edit({ ...options, workspace: undefined, localIds: { ...options.localIds, [p.id]: row.localId } })}>{pt("path.install.selectCopy")}</Button>
             </li>)}</ul>}
             {p.mcpUpgrade && <Button size="small" disabled={!current} onClick={() => setFieldAction({ resource: "mcp", mode: "merge", localId: p.mcpUpgrade!,
-              workspace: options.workspace, target: { id: p.id, version: p.version, commit: p.commit } })}>查看此副本的字段升级</Button>}
-            {!!p.identityInstances?.length && p.identityInstances.length > 1 && <ul className="market-skill-copies" aria-label="本机身份模板副本">{p.identityInstances.map(row => <li key={row.localId}>
+              workspace: options.workspace, target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeMcp")}</Button>}
+            {!!p.identityInstances?.length && p.identityInstances.length > 1 && <ul className="market-skill-copies" aria-label={pt("path.install.localIdentityCopies")}>{p.identityInstances.map(row => <li key={row.localId}>
               <code>{row.localId}</code> <small>v{row.base.version}</small>
-              <Button size="small" onClick={() => edit({ ...options, localIds: { ...options.localIds, [p.id]: row.localId } })}>选择此副本</Button>
+              <Button size="small" onClick={() => edit({ ...options, localIds: { ...options.localIds, [p.id]: row.localId } })}>{pt("path.install.selectCopy")}</Button>
             </li>)}</ul>}
             {p.identityUpgrade && <Button size="small" disabled={!current} onClick={() => setFieldAction({ resource: "identity", mode: "merge",
-              localId: p.identityUpgrade!, target: { id: p.id, version: p.version, commit: p.commit } })}>查看此身份副本的字段升级</Button>}
-          </>
-        )} renderResultActions={p => <>
+              localId: p.identityUpgrade!, target: { id: p.id, version: p.version, commit: p.commit } })}>{pt("path.install.upgradeIdentity")}</Button>}
+          </>;
+        }} renderResultActions={p => <>
       {p.type === "secretary_template" && p.targets.filter(t => t.kind === "secretary").map(t => (
         <span key={`sec-handoff-${t.id}`} style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
           <Button

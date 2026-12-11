@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeScenarioRef, type ShellFocusPayload } from "@vortex-of-ai/ai-law-contracts";
-import { Button, PaperSegmented, PaperToastProvider, useUiBridge, useUiEvent } from "@vortex-of-ai/ai-weaver-ui/react";
+import { Button, PaperSegmented, PaperToastProvider, useUiBridge, useUiEvent, useUiLocale } from "@vortex-of-ai/ai-weaver-ui/react";
 import type { MarketAdoptedCopy } from "@shiko-ai/system-shared/browser";
+import { isManualScaffoldCopy } from "./market-supply-contract.js";
+import { pt } from "./i18n.js";
 import { clearConsumedHashFocus, marketHashFocus } from "./market-intent.js";
 import { MarketAdopted } from "./components/MarketAdopted.js";
 import { MarketBrowsePanel, type PublishLaunchRequest } from "./components/MarketBrowsePanel.js";
@@ -56,8 +58,14 @@ function initialPublishRequest(
   return null;
 }
 
+function initialMarketView(): MarketSubView {
+  const focus = marketHashFocus(window.location.hash);
+  return focus?.tab === "adopted" ? "adopted" : "browse";
+}
+
 export function MarketHubApp() {
   const bridge = useUiBridge();
+  useUiLocale();
   const navigateBack = useCallback((pageId: string) => {
     if (!bridge) return;
     const payload = pageId === "market" || pageId === "evaluation"
@@ -65,7 +73,7 @@ export function MarketHubApp() {
       : { pageId };
     void bridge.invoke("shell.navigate", payload).catch(() => {});
   }, [bridge]);
-  const [marketView, setMarketView] = useState<MarketSubView>("browse");
+  const [marketView, setMarketView] = useState<MarketSubView>(() => initialMarketView());
   const [adoptedSelection, setAdoptedSelection] = useState<MarketAdoptedCopy | undefined>();
   const [adoptedBusy, setAdoptedBusy] = useState(false);
   const [platformOrigin, setPlatformOrigin] = useState(DEFAULT_PLATFORM_ORIGIN);
@@ -94,10 +102,19 @@ export function MarketHubApp() {
 
   const adopted = useMarketAdopted();
   const { reload: reloadAdopted } = adopted;
-  const updates = useMemo(() => adopted.copies.filter((copy) => copy.update), [adopted.copies]);
+  const updates = useMemo(
+    () => adopted.copies.filter((copy) => copy.update && !isManualScaffoldCopy(copy)),
+    [adopted.copies],
+  );
   const marketNavigation = useMarketNavigation(openMarket);
 
   const handleFocus = useCallback((payload: ShellFocusPayload) => {
+    if (payload.tab === "adopted") {
+      setMarketView("adopted");
+      setAdoptedSelection(undefined);
+      void reloadAdopted(true);
+      return;
+    }
     if (payload.tab === "publish" || payload.tab === "market" || payload.intentId || payload.action === "publish") {
       setMarketView("browse");
       if (payload.tab === "publish" || (payload.action === "publish" && payload.itemId)) {
@@ -112,7 +129,7 @@ export function MarketHubApp() {
         });
       }
     }
-  }, [navigateBack]);
+  }, [navigateBack, reloadAdopted]);
 
   useUiEvent("shell.focus", (raw) => {
     if (raw && typeof raw === "object") {
@@ -145,13 +162,13 @@ export function MarketHubApp() {
           <div className="path-market-subnav">
             <PaperSegmented
               size="small"
-              ariaLabel="市场视图"
+              ariaLabel={pt("path.market.viewSwitchAria")}
               value={marketView}
               options={[
-                { value: "browse", label: "浏览市场" },
+                { value: "browse", label: pt("path.market.tabBrowse") },
                 {
                   value: "adopted",
-                  label: "已安装",
+                  label: pt("path.market.tabAdopted"),
                   count: adopted.copies.length > 0 ? adopted.copies.length : undefined,
                 },
               ]}
@@ -171,7 +188,7 @@ export function MarketHubApp() {
                 variant="quiet"
                 onClick={() => void bridge.openExternal?.(`${platformOrigin}/market`).catch(() => undefined)}
               >
-                在 Web 查看开源市场 ↗
+                {pt("path.market.openWeb")}
               </Button>
             )}
           </div>

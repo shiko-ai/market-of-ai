@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { isValidShikoId, type PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
 import { directories } from '@vortex-of-ai/ai-scroll-spec';
 import { compareVersion, pinSchema, releaseKey, withdrawn, type CatalogIndex } from '@shiko-ai/system-shared';
@@ -27,7 +26,8 @@ export async function localAdoptedCopies(home: string, state: Installations, hos
     const exists = path
       ? await isLocalResourceFile(home, join(home, path)).catch(() => false)
       : await nativeTemplateSnapshot(home, host, { resourceType: 'secretary_template', localId: row.localId }).catch(() => null);
-    if (exists) copies.push({ type, localId: row.localId, base: base.data, digest: row.base.content_sha256 });
+    if (exists) copies.push({ type, localId: row.localId, base: base.data, digest: row.base.content_sha256,
+      upgradePolicy: type === 'provider_preset' ? 'manual-scaffold' : 'merge' });
   }
   for (const [key, row] of Object.entries(state.skillInstances)) await add('skill', row, key, join(directories.skill, key, 'SKILL.md'));
   for (const [key, row] of Object.entries(state.mcpInstances)) await add('mcp', row, key, join(directories.mcp, key + '.json'));
@@ -38,6 +38,16 @@ export async function localAdoptedCopies(home: string, state: Installations, hos
     const path = type === 'group_template' ? join('templates/groups', row.localId + '.json')
       : type === 'provider_preset' ? join(directories.gateway, row.localId + '.json') : undefined;
     await add(type, row, key, path);
+  }
+  // Older multi-tier presets recorded their native gateway targets only in packages.
+  for (const [marketId, row] of Object.entries(state.packages)) {
+    if (!marketId.startsWith(templatePaths.provider_preset + '/')) continue;
+    for (const target of row.targets ?? []) {
+      if (target.kind !== 'gateway' || !isValidShikoId(target.id)) continue;
+      const key = templateReceiptKey('provider_preset', target.id);
+      if (state.templateInstances[key]) continue;
+      await add('provider_preset', { marketId, localId: target.id, base: row }, key, join(directories.gateway, target.id + '.json'));
+    }
   }
   return copies.sort((a, b) => a.type.localeCompare(b.type) || a.localId.localeCompare(b.localId));
 }
@@ -53,7 +63,6 @@ export function adoptedVersions(copies: Copy[], catalog?: Pick<CatalogIndex, 'it
     if (base?.commit_sha !== copy.base.commit || base.content_sha256 !== digest ||
       compareVersion(target.version, copy.base.version) <= 0 || withdrawn(target, catalog?.rollbacks ?? [])) return named;
     const update = { id: target.id, version: target.version, commit: target.commit_sha };
-    const needsRebind = copy.type !== 'skill' && copy.type !== 'mcp' && !isDeepStrictEqual(base.dependency_lock, target.dependency_lock);
-    return { ...named, update, ...(needsRebind ? { needsRebind: true } : {}) };
+    return { ...named, update };
   });
 }

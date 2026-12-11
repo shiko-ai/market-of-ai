@@ -3,6 +3,7 @@ import type { SkillFork, SkillInstanceReceipt, SkillUpstream } from './market-sk
 import type { McpInstanceReceipt, McpUpstream } from './market-mcp-types.js';
 import type { IdentityInstanceReceipt } from './market-identity-types.js';
 import type { TemplateInstanceView } from './market-template-types.js';
+import type { MarketSupplyPlan, MarketSupplyRefreshSummary, IdentitySupplyChoice } from './market-supply-types.js';
 
 export type MarketPackageType = 'skill' | 'mcp' | 'identity_template' | 'group_template' | 'secretary_template'
   | 'provider_preset' | 'harness_adapter' | 'channel';
@@ -60,6 +61,7 @@ export interface MarketAdoptedCopy {
   name?: string;
   update?: MarketPin;
   needsRebind?: true;
+  upgradePolicy?: 'merge' | 'manual-scaffold';
 }
 
 export interface MarketAdoptedView {
@@ -118,6 +120,8 @@ export interface MarketInstallOptions {
   routes?: Record<string, Record<string, Record<string, string>>>;
   confirmations?: string[];
   keepExisting?: string[];
+  forceRefresh?: boolean;
+  supplyChoices?: Record<string, IdentitySupplyChoice>;
 }
 
 export interface MarketEffectiveOptions {
@@ -253,6 +257,7 @@ export interface MarketPreviewPackage extends MarketPin {
   mcpUpgrade?: string;
   identityInstances?: IdentityInstanceReceipt[];
   identityUpgrade?: string;
+  supplyPlan?: MarketSupplyPlan;
   browserProfile?: MarketBrowserProfileNotice;
   templateInstances?: TemplateInstanceView[];
   templateUpgrade?: string;
@@ -304,6 +309,7 @@ export interface MarketReview {
   kind: 'engine' | 'model' | 'reasoning' | 'auth' | 'protocol' | 'tools';
   label: string;
   value: string;
+  detail?: { code: string; params?: MarketIssue['params'] };
   confirmed: boolean;
 }
 
@@ -324,11 +330,14 @@ export interface MarketGatewayChoice {
   protocol: MarketProtocol;
   authMode: MarketAuthMode;
   authorized: boolean;
+  supportedProtocols: MarketProtocol[];
+  entryKind: 'provider' | 'group';
 }
 
 export interface MarketIssue {
   code: string;
   message: string;
+  params?: Record<string, string | string[]>;
   packageId?: string;
   field?: string;
   retryable: boolean;
@@ -347,6 +356,7 @@ export interface MarketPreview {
   gateways: MarketGatewayChoice[];
   issues: MarketIssue[];
   effectiveOptions?: MarketEffectiveOptions;
+  supplyRefresh?: MarketSupplyRefreshSummary;
 }
 
 export type MarketInstallResult =

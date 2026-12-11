@@ -1,15 +1,16 @@
 import { strict as assert } from 'node:assert';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { temporaryHome } from './testing/home.js';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
-import { writeResource, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { directories, writeResource, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import { MarketIdentities } from './market-identity-lifecycle.js';
 import { MarketInstaller } from './market-install.js';
-import type { MarketPin } from '@shiko-ai/system-shared';
-import { jsonFile } from '@shiko-ai/system-shared';
+import { MarketInstallTransaction, jsonFile, type DependencyChoice, type MarketPin } from '@shiko-ai/system-shared';
 import { fixtureCatalog, fixtureRelease, pin } from './testing/catalog.js';
+import { MarketSupplyRefresher } from './market-supply-refresh.js';
+import type { VerifiedMarketPackage } from './market-catalog.js';
 
 const id = 'identity-templates/architect-lead';
 const first: Document = { specVersion: '1', name: 'Architecture', description: 'Review the system.', harness: 'codex-cli',
@@ -45,7 +46,8 @@ test('identity upgrades check the precise copy and current receipt, and export o
   };
   const harnesses = ['home-codex', 'work-codex'].map(id => ({ id, name: id, available: true, targetId: 'codex-cli' }));
   const host: PluginHostBridge = { callCapability: async <T>(_capability: string, method: string) =>
-    (method === 'gateways.list' ? { gateways: [] } : { harnesses }) as T,
+    (method === 'gateways.list' ? { gateways: [] } : method === 'harnesses.listModels'
+      ? { models: [{ id: 'native-default' }], source: 'cli' } : { harnesses }) as T,
     listCapabilities: () => [], listCapabilityProviders: () => [],
     emitEvent() {}, onEvent: () => () => {} };
   for (const { id, name, targetId } of harnesses)
@@ -124,10 +126,186 @@ test('identity upgrades check the precise copy and current receipt, and export o
   const description = selected.changes.find(row => row.path[0] === 'description')!;
   const privatePrompt = selected.changes.find(row => row.path[0] === 'systemPrompt')!;
   assert.equal(privatePrompt.selectable, false);
-  assert.doesNotMatch(JSON.stringify(selected), /private-input|local-account|local-model|home-codex/);
+  assert.doesNotMatch(JSON.stringify(selected), /private-input|local-account|home-codex/);
+  assert.equal(selected.changes.find(row => row.path[0] === 'model')?.after, 'local-model');
   await assert.rejects(lifecycle.contributionExport('local-arch', selected.previewId, [privatePrompt.id]), { code: 'IDENTITY_EXPORT_UNSAFE' });
   const result = await lifecycle.contributionExport('local-arch', selected.previewId, [description.id]);
   assert.deepEqual(result, { schema: 'shiko-identity-contribution-v1', market_id: id, local_id: 'local-arch',
     base: { version: second.version, commit: second.commit_sha, content_sha256: second.content_sha256 },
     changes: [{ path: ['description'], before: 'Review the system.', after: null }] });
+});
+
+function locked(pkg: VerifiedMarketPackage) {
+  return { id: pkg.id, version: pkg.version, commit_sha: pkg.commit_sha, content_sha256: pkg.content_sha256 };
+}
+
+async function stageUpgrade(t: Parameters<typeof temporaryHome>[0], before: VerifiedMarketPackage, after: VerifiedMarketPackage,
+  dependencies: VerifiedMarketPackage[] = [], sourceModels = ['6.2', '6.3']) {
+  const home = await temporaryHome(t);
+  const file = join(home, 'identities', 'local-arch.json'), receipts = join(home, 'market', 'installations.json');
+  const native = { ...first, harness: 'home-codex', gateway: 'local-gate', model: '6.2', reasoningEffort: 'low',
+    permissionMode: 'read-only', userTags: ['private'] };
+  await mkdir(join(home, 'market'), { recursive: true });
+  await writeResource(home, 'identity', 'local-arch', native);
+  await writeFile(receipts, jsonFile({ schemaVersion: 2, packages: {}, identityInstances: {
+    'local-arch': { localId: 'local-arch', marketId: id, base: { ...locked(before), commit: before.commit_sha } },
+  } }).bytes);
+  let calls = 0;
+  const host: PluginHostBridge = { async callCapability<T>(_capability: string, method: string) {
+    const replies: Record<string, unknown> = {
+      'harnesses.list': { harnesses: [{ id: 'home-codex', name: 'Codex', targetId: 'codex-cli', available: true }],
+        adapters: [{ targetId: 'codex-cli', capabilities: { modelOverride: true, supportedModelProtocols: ['openai-responses'], mcp: true, skills: true } }] },
+      'gateways.list': { gateways: [{ id: 'local-gate', name: 'Local', diskDigest: 'ref', protocol: 'openai-responses', configConfirmed: true, authMode: 'none' }] },
+      'market.gateways.listModels': { ok: true, models: sourceModels.map(id => ({ id })), latencyMs: ++calls },
+      'harnesses.listModels': { models: [], degraded: true },
+    };
+    return (replies[method] ?? {}) as T;
+  }, listCapabilities: () => [], listCapabilityProviders: () => [], emitEvent() {}, onEvent: () => () => {} };
+  const catalog = { ...fixtureCatalog(1, [before], [...dependencies, after]), identityBase: async () => before };
+  const actual = () => readFile(file, 'utf8').then(value => JSON.parse(value) as Document);
+  const lifecycle = new MarketIdentities(home, catalog, new MarketSupplyRefresher(host));
+  return { home, file, receipts, lifecycle, request: { localId: 'local-arch', target: pin(after) }, actual };
+}
+
+test('model and effort advance in place after gateway requirements change, with stable preview IDs across refreshes', async t => {
+  const before = release(0, { ...first, model: '6.2', reasoningEffort: 'low' });
+  const after = release(1, { ...first, model: '6.3', reasoningEffort: 'high', systemPrompt: 'New prompt' });
+  after.manifest.gateway_requirements = { protocol: 'openai-responses' };
+  const { lifecycle, request, actual } = await stageUpgrade(t, before, after);
+  const a = await lifecycle.mergePreview({ ...request, forceRefresh: true });
+  const b = await lifecycle.mergePreview({ ...request, forceRefresh: true });
+  assert.deepEqual(a.fields.map(field => field.path[0]), ['systemPrompt', 'model', 'reasoningEffort']);
+  assert.equal(a.supplyPlan.status, 'green-reuse');
+  assert.equal(a.previewId, b.previewId);
+  assert.equal(b.ready, true);
+  await lifecycle.mergeApply({ ...request, previewId: b.previewId });
+  const native = await actual();
+  assert.deepEqual([native.model, native.reasoningEffort, native.systemPrompt, native.harness, native.gateway, native.permissionMode],
+    ['6.3', 'high', 'New prompt', 'home-codex', 'local-gate', 'read-only']);
+});
+
+test('keeping the local model and gateway still applies the independently selected reasoning effort', async t => {
+  const before = release(0, { ...first, model: '6.2', reasoningEffort: 'low' });
+  const after = release(1, { ...first, model: '6.3', reasoningEffort: 'high', systemPrompt: 'Only text' });
+  const { lifecycle, request, actual } = await stageUpgrade(t, before, after, [], ['6.2']);
+  const blocked = await lifecycle.mergePreview(request);
+  assert.equal(blocked.ready, false);
+  assert.equal(blocked.supplyPlan.candidates.find(candidate => candidate.isCurrentBinding)?.verdict, 'unsupported');
+  const model = blocked.fields.find(field => field.path[0] === 'model')!;
+  const effort = blocked.fields.find(field => field.path[0] === 'reasoningEffort')!;
+  const keep = { ...request, supplyChoice: { keepLocalModel: true },
+    choices: { [model.id]: 'keep-local' as const, [effort.id]: 'use-upstream' as const } };
+  const preview = await lifecycle.mergePreview(keep);
+  assert.equal(preview.ready, true);
+  await lifecycle.mergeApply({ ...keep, previewId: preview.previewId });
+  const native = await actual();
+  assert.deepEqual([native.model, native.reasoningEffort, native.gateway, native.systemPrompt], ['6.2', 'high', 'local-gate', 'Only text']);
+});
+
+test('new MCP and Skill require explicit review, resolve same-ID collisions, and roll back with the identity and receipt', async t => {
+  const before = release(0, { ...first, model: '6.2', reasoningEffort: 'low' });
+  const mcp = fixtureRelease('c'.repeat(40), { id: 'mcps/docs-search', type: 'mcp', market_group: 'tools', name: 'Docs', entrypoints: { mcp: 'mcp.json' } },
+    { 'mcp.json': JSON.stringify({ specVersion: '1', name: 'Docs', type: 'http', url: 'https://example.test/mcp', headers: { Authorization: { $secret: 'mcp/docs-search/Authorization' } } }) });
+  const skill = fixtureRelease('d'.repeat(40), { id: 'skills/check-guide', type: 'skill', market_group: 'tools', name: 'Check', entrypoints: { skill: 'SKILL.md' } },
+    { 'SKILL.md': '---\nname: check-guide\ndescription: Check the guide\n---\nReview the guide.\n' });
+  const after = release(1, { ...first, model: '6.3', reasoningEffort: 'high', tools: [{ kind: 'mcp', id: 'docs-search' }, { kind: 'skill', id: 'check-guide' }] });
+  after.dependency_lock = [mcp, skill].map(locked);
+  const { lifecycle, request, home, actual, receipts } = await stageUpgrade(t, before, after, [mcp, skill]);
+  const nativeMcp = join(home, directories.mcp, 'docs-search.json');
+  await writeResource(home, 'mcp', 'docs-search', { specVersion: '1', name: 'My Docs', type: 'http', url: 'https://example.test/local' });
+  const [oldMcp, oldReceipts] = await Promise.all([readFile(nativeMcp), readFile(receipts)]);
+  const initial = await lifecycle.mergePreview(request);
+  assert.equal(initial.ready, false);
+  assert.deepEqual(initial.dependencyDeltas.find(delta => delta.kind === 'mcp')?.collision,
+    { existingLocalId: 'docs-search', suggestedLocalId: 'docs-search-2', canKeepExisting: true });
+  assert.equal(initial.dependencyDeltas.find(delta => delta.kind === 'mcp')?.requiresAuthorization, true);
+  await assert.rejects(lifecycle.mergeApply({ ...request, previewId: initial.previewId }), { code: 'CONFIRMATION_REQUIRED' });
+  const keep = await lifecycle.mergePreview({ ...request, dependencyOptions: { [mcp.id]: { action: 'keep-existing' } } });
+  assert.ok(!keep.dependencyDeltas.find(delta => delta.kind === 'mcp')?.collision);
+  const overwrite = await lifecycle.mergePreview({ ...request, dependencyOptions: { [mcp.id]: { action: 'install' } } });
+  assert.equal(overwrite.dependencyDeltas.find(delta => delta.kind === 'mcp')?.confirmed, false);
+  const dependencyOptions = { [mcp.id]: { action: 'save-as-new' } satisfies DependencyChoice };
+  const withChoices = { ...request, dependencyOptions };
+  const prepared = await lifecycle.mergePreview(withChoices);
+  const confirmations = [...prepared.reviews.map(review => review.confirmationId),
+    ...prepared.dependencyDeltas.flatMap(delta => delta.confirmationId ? [delta.confirmationId] : [])];
+  const confirmed = { ...withChoices, confirmations };
+  const ready = await lifecycle.mergePreview(confirmed);
+  assert.equal(ready.ready, true, JSON.stringify(ready.issues));
+  const write = MarketInstallTransaction.prototype.write;
+  const fail = t.mock.method(MarketInstallTransaction.prototype, 'write', async function (
+    this: MarketInstallTransaction, ...args: Parameters<typeof write>
+  ) {
+    if (args[0] === receipts) throw new Error('receipt write failed');
+    await write.apply(this, args);
+  });
+  await assert.rejects(lifecycle.mergeApply({ ...confirmed, previewId: ready.previewId }), /receipt write failed/);
+  assert.equal((await actual()).model, '6.2');
+  assert.deepEqual(await readFile(receipts), oldReceipts);
+  await assert.rejects(readFile(join(home, directories.mcp, 'docs-search-2.json')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(home, 'skills', 'check-guide', 'SKILL.md')), { code: 'ENOENT' });
+  fail.mock.restore();
+  await lifecycle.mergeApply({ ...confirmed, previewId: ready.previewId });
+  assert.deepEqual((await actual()).tools, [{ kind: 'mcp', id: 'docs-search-2' }, { kind: 'skill', id: 'check-guide' }]);
+  assert.deepEqual(await readFile(nativeMcp), oldMcp);
+});
+
+test('a dependent write and a reuse cannot share an MCP path, and remapping preserves local targetId', async t => {
+  const before = release(0, { ...first, model: '6.2', reasoningEffort: 'low' });
+  const mcp = (slug: string) => fixtureRelease('c'.repeat(40), { id: `mcps/${slug}`, type: 'mcp', market_group: 'tools',
+    name: slug, entrypoints: { mcp: 'mcp.json' } }, {
+    'mcp.json': JSON.stringify({ specVersion: '1', name: slug, type: 'http', url: 'https://example.test/release' }),
+  });
+  const firstMcp = mcp('first-tool'), secondMcp = mcp('second-tool');
+  const after = release(1, { ...first, model: '6.2', reasoningEffort: 'low',
+    tools: [{ kind: 'mcp', id: 'first-tool' }, { kind: 'mcp', id: 'second-tool' }] });
+  after.dependency_lock = [firstMcp, secondMcp].map(locked);
+  const { lifecycle, request, home, actual, receipts } = await stageUpgrade(t, before, after, [firstMcp, secondMcp]);
+  const local = { specVersion: '1', name: 'Original', type: 'http', url: 'https://example.test/local', targetId: 'private-tool-name' };
+  await writeResource(home, 'mcp', 'shared-runtime', local);
+  await writeResource(home, 'mcp', 'other-runtime', { ...local, targetId: 'other-tool-name' });
+  const file = join(home, directories.mcp, 'shared-runtime.json');
+  const priorFile = await readFile(file), priorReceipt = await readFile(receipts);
+  const install = { action: 'install' as const, localId: 'shared-runtime' };
+  const collision = { ...request, dependencyOptions: { [firstMcp.id]: install, [secondMcp.id]: { action: 'keep-existing' as const, localId: 'shared-runtime' } } };
+  const blocked = await lifecycle.mergePreview(collision);
+  assert.equal(blocked.ready, false);
+  assert.deepEqual(blocked.issues.find(issue => issue.code === 'DEPENDENCY_TARGET_CONFLICT')?.params,
+    { localId: 'shared-runtime', packages: [firstMcp.id, secondMcp.id] });
+  await assert.rejects(lifecycle.mergeApply({ ...collision, previewId: blocked.previewId }), { code: 'DEPENDENCY_TARGET_CONFLICT' });
+  assert.deepEqual(await readFile(file), priorFile);
+  assert.deepEqual(await readFile(receipts), priorReceipt);
+
+  const remapped = { ...request, dependencyOptions: { [firstMcp.id]: install, [secondMcp.id]: { action: 'keep-existing' as const, localId: 'other-runtime' } } };
+  const review = await lifecycle.mergePreview(remapped);
+  assert.equal(review.ready, false);
+  assert.ok(review.reviews.some(row => row.kind === 'tools' && row.detail?.code === 'TOOL_KEEP_EXISTING' && !row.confirmed));
+  const confirmed = { ...remapped, confirmations: [...review.reviews.map(row => row.confirmationId),
+    ...review.dependencyDeltas.flatMap(row => row.confirmationId ? [row.confirmationId] : [])] };
+  const ready = await lifecycle.mergePreview(confirmed);
+  assert.equal(ready.ready, true, JSON.stringify(ready.issues));
+  await lifecycle.mergeApply({ ...confirmed, previewId: ready.previewId });
+  assert.deepEqual((await actual()).tools, [{ kind: 'mcp', id: 'shared-runtime' }, { kind: 'mcp', id: 'other-runtime' }]);
+  const persisted = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual([persisted.url, persisted.targetId], ['https://example.test/release', 'private-tool-name']);
+  assert.equal(JSON.parse(await readFile(receipts, 'utf8')).mcpInstances['shared-runtime'].marketId, firstMcp.id);
+});
+
+test('an installed tool combination requires its actual members to resolve before an identity upgrade', async t => {
+  const before = release(0, { ...first, model: '6.2', reasoningEffort: 'low' });
+  const after = release(1, { ...first, model: '6.2', reasoningEffort: 'low', tools: [{ kind: 'combination', id: 'review-kit' }] });
+  const { lifecycle, request, home, actual } = await stageUpgrade(t, before, after);
+  await writeResource(home, 'combination', 'review-kit', { specVersion: '1', name: 'Review kit', items: [{ kind: 'mcp', id: 'notes' }] });
+  const blocked = await lifecycle.mergePreview(request);
+  assert.equal(blocked.ready, false);
+  assert.deepEqual(blocked.issues.find(issue => issue.code === 'TOOL_NOT_FOUND')?.params, { id: 'notes', combination: 'review-kit' });
+  await writeResource(home, 'mcp', 'notes', { specVersion: '1', name: 'Notes', type: 'http', url: 'https://example.test/notes' });
+  const review = await lifecycle.mergePreview(request);
+  assert.equal(review.ready, false);
+  const confirmations = review.reviews.map(row => row.confirmationId);
+  assert.ok(review.reviews.some(row => row.detail?.code === 'TOOL_COMBINATION_ATTACH'));
+  const ready = await lifecycle.mergePreview({ ...request, confirmations });
+  assert.equal(ready.ready, true, JSON.stringify(ready.issues));
+  await lifecycle.mergeApply({ ...request, confirmations, previewId: ready.previewId });
+  assert.deepEqual((await actual()).tools, [{ kind: 'combination', id: 'review-kit' }]);
 });

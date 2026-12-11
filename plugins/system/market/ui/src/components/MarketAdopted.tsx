@@ -11,11 +11,65 @@ import {
   type ListDetailMode,
 } from "@vortex-of-ai/ai-weaver-ui/react";
 import { assessmentSubjectType, type MarketAdoptedCopy, type MarketPin } from "@shiko-ai/system-shared/browser";
+import { isManualScaffoldCopy } from "../market-supply-contract.js";
 import type { useMarketAdopted } from "../useMarketAdopted.js";
 import { errorText } from "../identity-model.js";
-import { pt } from "../i18n.js";
+import { pt, type PathMessageKey } from "../i18n.js";
 import { MarketFieldLifecycle } from "./MarketFieldLifecycle.js";
 import { MarketSkillLifecycle } from "./MarketSkillLifecycle.js";
+
+export type AdoptedCategory =
+  | "all"
+  | "identity_template"
+  | "group_template"
+  | "secretary_template"
+  | "tools"
+  | "provider_preset";
+
+const ADOPTED_CATEGORIES: readonly { id: AdoptedCategory; labelKey: PathMessageKey }[] = [
+  { id: "all", labelKey: "path.adopted.catAll" },
+  { id: "identity_template", labelKey: "path.adopted.catIdentity" },
+  { id: "group_template", labelKey: "path.adopted.catGroup" },
+  { id: "secretary_template", labelKey: "path.adopted.catSecretary" },
+  { id: "tools", labelKey: "path.adopted.catTools" },
+  { id: "provider_preset", labelKey: "path.adopted.catProvider" },
+];
+
+export function matchesAdoptedCategory(copy: Pick<MarketAdoptedCopy, "type">, category: AdoptedCategory): boolean {
+  if (category === "all") return true;
+  if (category === "tools") return copy.type === "skill" || copy.type === "mcp";
+  return copy.type === category;
+}
+
+export function filterAdoptedCopies(
+  copies: readonly MarketAdoptedCopy[],
+  category: AdoptedCategory,
+): MarketAdoptedCopy[] {
+  return copies.filter((copy) => matchesAdoptedCategory(copy, category));
+}
+
+export function adoptedCategoryCounts(
+  copies: readonly MarketAdoptedCopy[],
+): Record<AdoptedCategory, { total: number; updates: number }> {
+  const counts: Record<AdoptedCategory, { total: number; updates: number }> = {
+    all: { total: 0, updates: 0 },
+    identity_template: { total: 0, updates: 0 },
+    group_template: { total: 0, updates: 0 },
+    secretary_template: { total: 0, updates: 0 },
+    tools: { total: 0, updates: 0 },
+    provider_preset: { total: 0, updates: 0 },
+  };
+  for (const copy of copies) {
+    const hasUpgradable = Boolean(copy.update) && !isManualScaffoldCopy(copy);
+    counts.all.total += 1;
+    if (hasUpgradable) counts.all.updates += 1;
+    const bucket: AdoptedCategory =
+      copy.type === "skill" || copy.type === "mcp" ? "tools" : copy.type;
+    counts[bucket].total += 1;
+    if (hasUpgradable) counts[bucket].updates += 1;
+  }
+  return counts;
+}
 
 interface Props {
   adopted: ReturnType<typeof useMarketAdopted>;
@@ -48,6 +102,7 @@ export function MarketAdopted({
   const en = useUiLocale().startsWith("en");
   const tier = useViewportTier();
   const { copies, loading, error, catalogUnavailable, reload } = adopted;
+  const [category, setCategory] = useState<AdoptedCategory>("all");
   const [viewMode, setViewMode] = useState<ListDetailMode>("split");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
   const [showMerge, setShowMerge] = useState(false);
@@ -56,13 +111,17 @@ export function MarketAdopted({
   const [uninstallingKey, setUninstallingKey] = useState<string | null>(null);
   const [uninstallError, setUninstallError] = useState("");
 
+  const counts = useMemo(() => adoptedCategoryCounts(copies), [copies]);
+  const visibleCopies = useMemo(() => filterAdoptedCopies(copies, category), [copies, category]);
+  const upgradableCount = error ? 0 : counts.all.updates;
+
   const activeCopy = useMemo(() => {
     if (selected) {
-      const matched = copies.find((c) => c.type === selected.type && c.localId === selected.localId);
+      const matched = visibleCopies.find((c) => c.type === selected.type && c.localId === selected.localId);
       if (matched) return matched;
     }
-    return copies[0];
-  }, [copies, selected]);
+    return visibleCopies[0];
+  }, [visibleCopies, selected]);
 
   useEffect(() => {
     setShowMerge(false);
@@ -71,10 +130,11 @@ export function MarketAdopted({
     setUninstallError("");
   }, [activeCopy?.type, activeCopy?.localId]);
 
-  const closeLabel = en ? "Back to copy details" : "返回详情";
+  const closeLabel = pt("path.adopted.back");
+  const activeManualScaffold = Boolean(activeCopy && isManualScaffoldCopy(activeCopy));
   const mergeAction = useMemo(
     () =>
-      showMerge && activeCopy?.update && !activeCopy.needsRebind
+      showMerge && activeCopy?.update && !isManualScaffoldCopy(activeCopy)
         ? {
             mode: "merge" as const,
             localId: activeCopy.localId,
@@ -99,7 +159,53 @@ export function MarketAdopted({
       ? [activeCopy.type, mergeAction.localId, mergeAction.target.commit, mergeAction.expectedBase.commit].join("/")
       : undefined;
 
-  const count = error ? 0 : copies.filter((copy) => copy.update && !copy.needsRebind).length;
+  function openLocalResource(copy: MarketAdoptedCopy) {
+    if (copy.type === "identity_template") {
+      onViewLocalIdentity?.(copy.localId);
+      return;
+    }
+    if (!bridge) return;
+    if (copy.type === "group_template") {
+      void bridge
+        .invoke("shell.navigate", {
+          pageId: "written-templates",
+          section: "templates",
+          tab: "mine",
+          itemId: copy.localId,
+        })
+        .catch(() => undefined);
+      return;
+    }
+    if (copy.type === "secretary_template") {
+      void bridge
+        .invoke("shell.navigate", {
+          pageId: "written-secretary",
+          section: "secretary",
+          tab: "mine",
+          secretaryId: copy.localId,
+        })
+        .catch(() => undefined);
+      return;
+    }
+    if (copy.type === "skill" || copy.type === "mcp") {
+      void bridge
+        .invoke("shell.navigate", {
+          pageId: "plugin-shiko-hand-of-ai",
+          tab: copy.type,
+          itemId: copy.localId,
+        })
+        .catch(() => undefined);
+      return;
+    }
+    if (copy.type === "provider_preset") {
+      void bridge
+        .invoke("shell.navigate", {
+          pageId: "plugin-shiko-gate-of-ai",
+          itemId: copy.localId,
+        })
+        .catch(() => undefined);
+    }
+  }
 
   const openCopyEvaluation = (copy: MarketAdoptedCopy) => {
     if (!bridge) return;
@@ -146,12 +252,18 @@ export function MarketAdopted({
   const activeKey = activeCopy ? copyKey(activeCopy) : null;
   const confirming = Boolean(activeKey && confirmKey === activeKey);
   const busyHere = Boolean(activeKey && uninstallingKey === activeKey);
+  const canViewLocalActive = Boolean(
+    activeCopy &&
+      (activeCopy.type === "identity_template"
+        ? Boolean(onViewLocalIdentity)
+        : Boolean(bridge && !activeManualScaffold)),
+  );
 
   const detail = !activeCopy ? (
     <EmptyState
       center
-      title={en ? "Select an installed resource" : "选择左侧已安装条目查看详情"}
-      text={en ? "Review version status, upgrades, evaluations, and local actions." : "可在此查看版本状态、升级差异、发起评测或管理本机副本。"}
+      title={pt("path.adopted.selectEmptyTitle")}
+      text={pt("path.adopted.selectEmptyText")}
     />
   ) : mergeAction ? (
     fieldAction ? (
@@ -182,86 +294,103 @@ export function MarketAdopted({
   ) : (
     <section className="market-inspector" aria-label={activeCopy.name ?? activeCopy.base.id}>
       {tier === "mobile" && (
-        <div style={{ marginBottom: 10 }}>
+        <div className="market-adopted-mobile-back">
           <Button size="small" variant="quiet" onClick={() => setMobileView("list")}>
-            ← {en ? "List" : "返回列表"}
+            ← {pt("path.adopted.backList")}
           </Button>
         </div>
       )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div className="market-adopted-detail-head">
         <h2>{activeCopy.name ?? activeCopy.base.id}</h2>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div className="market-adopted-detail-badges">
           <StatusBadge tone="idle">{marketTypeName(activeCopy.type, en)}</StatusBadge>
-          {activeCopy.update && !activeCopy.needsRebind ? (
+          {activeManualScaffold ? (
+            <StatusBadge tone="idle">{pt("path.adopted.manualScaffoldBadge")}</StatusBadge>
+          ) : activeCopy.update ? (
             <StatusBadge tone="waiting">{pt("path.card.hasUpdate")}</StatusBadge>
           ) : (
-            <StatusBadge tone="ok">{en ? "Up to date" : "已是最新"}</StatusBadge>
+            <StatusBadge tone="ok">{pt("path.adopted.upToDate")}</StatusBadge>
           )}
         </div>
       </div>
 
       <dl className="market-adopted-detail-meta">
-        <dt>{en ? "Local copy" : "本机副本"}</dt>
+        <dt>{pt("path.adopted.detailLocalCopy")}</dt>
         <dd><code>{activeCopy.localId}</code></dd>
-        <dt>{en ? "Installed version" : "当前版本"}</dt>
-        <dd>
+        <dt>{pt("path.adopted.detailVersion")}</dt>
+        <dd className="market-num">
           v{activeCopy.base.version}
-          {activeCopy.update && <> → v{activeCopy.update.version}</>}
+          {!activeManualScaffold && activeCopy.update && <> → v{activeCopy.update.version}</>}
         </dd>
-        <dt>{en ? "Market source" : "市场来源"}</dt>
+        <dt>{pt("path.adopted.detailSource")}</dt>
         <dd><code>{activeCopy.base.id}</code></dd>
       </dl>
 
-      {activeCopy.needsRebind && <p className="market-field-note">{pt("path.adopted.rebind")}</p>}
+      {activeManualScaffold && <p className="market-field-note">{pt("path.adopted.manualScaffoldNote")}</p>}
       {uninstallError && <p className="market-issue" role="alert">{uninstallError}</p>}
 
-      <div className="market-actions">
-        {activeCopy.update &&
-          (activeCopy.needsRebind ? (
-            <Button size="small" variant="primary" disabled={busy} onClick={() => onMarket(activeCopy.update)}>
-              {pt("path.adopted.release")}
+      <div className="market-actions market-adopted-actions">
+        {activeManualScaffold ? (
+          <>
+            {bridge && (
+              <Button size="small" variant="primary" disabled={busy} onClick={() => openLocalResource(activeCopy)}>
+                {pt("path.adopted.openGateOfAi")}
+              </Button>
+            )}
+            <Button
+              size="small"
+              variant="quiet"
+              disabled={busy}
+              onClick={() => onMarket(activeCopy.update ?? activeCopy.base)}
+            >
+              {pt("path.adopted.installNewCopy")}
             </Button>
-          ) : (
-            <Button size="small" variant="primary" disabled={busy || !!error} onClick={() => setShowMerge(true)}>
-              {pt("path.adopted.preview")}
+          </>
+        ) : (
+          <>
+            {activeCopy.update && (
+              <Button size="small" variant="primary" disabled={busy || !!error} onClick={() => setShowMerge(true)}>
+                {pt("path.adopted.preview")}
+              </Button>
+            )}
+            {assessmentSubjectType(activeCopy.base.id) && (
+              <Button
+                size="small"
+                variant={activeCopy.update ? "quiet" : "primary"}
+                disabled={busy}
+                onClick={() => openCopyEvaluation(activeCopy)}
+              >
+                {pt("path.adopted.runEval")}
+              </Button>
+            )}
+            {canViewLocalActive && (
+              <Button size="small" variant="quiet" disabled={busy} onClick={() => openLocalResource(activeCopy)}>
+                {pt("path.adopted.viewLocal")}
+              </Button>
+            )}
+            <Button size="small" variant="quiet" disabled={busy} onClick={() => onMarket(activeCopy.update ?? activeCopy.base)}>
+              {pt("path.adopted.openInMarket")}
             </Button>
-          ))}
-        {assessmentSubjectType(activeCopy.base.id) && (
-          <Button
-            size="small"
-            variant={activeCopy.update ? "quiet" : "primary"}
-            disabled={busy}
-            onClick={() => openCopyEvaluation(activeCopy)}
-          >
-            {en ? "Evaluate" : "评测"}
-          </Button>
-        )}
-        {activeCopy.type === "identity_template" && onViewLocalIdentity && (
-          <Button size="small" variant="quiet" disabled={busy} onClick={() => onViewLocalIdentity(activeCopy.localId)}>
-            {en ? "View local" : "去本地查看"}
-          </Button>
-        )}
-        <Button size="small" variant="quiet" disabled={busy} onClick={() => onMarket(activeCopy.update ?? activeCopy.base)}>
-          {en ? "Open in Market" : "在市场查看"}
-        </Button>
-        {activeCopy.type === "identity_template" && bridge && !confirming && (
-          <Button
-            size="small"
-            variant="quiet"
-            disabled={busy}
-            onClick={() => {
-              setUninstallError("");
-              setRemoveBrowsers(false);
-              setConfirmKey(activeKey);
-            }}
-          >
-            {en ? "Uninstall" : "卸载"}
-          </Button>
+            {activeCopy.type === "identity_template" && bridge && !confirming && (
+              <Button
+                size="small"
+                variant="quiet"
+                disabled={busy}
+                onClick={() => {
+                  setUninstallError("");
+                  setRemoveBrowsers(false);
+                  setConfirmKey(activeKey);
+                }}
+              >
+                {pt("path.adopted.uninstall")}
+              </Button>
+            )}
+          </>
         )}
       </div>
 
       {confirming && (
-        <div className="market-uninstall-confirm" style={{ marginTop: 14 }}>
+        <div className="market-uninstall-confirm" role="alert">
           <label className="market-check">
             <input
               type="checkbox"
@@ -269,11 +398,11 @@ export function MarketAdopted({
               disabled={busyHere}
               onChange={(e) => setRemoveBrowsers(e.target.checked)}
             />
-            <span>{en ? "Also delete browser profile" : "同时删除浏览器资料（默认保留以便重装复用）"}</span>
+            <span>{pt("path.adopted.removeBrowsers")}</span>
           </label>
-          <div style={{ display: "inline-flex", gap: 6 }}>
+          <div className="market-adopted-confirm-actions">
             <Button size="small" variant="danger" busy={busyHere} onClick={() => void handleUninstall(activeCopy)}>
-              {en ? "Confirm" : "确认卸载"}
+              {pt("path.adopted.confirmUninstall")}
             </Button>
             <Button
               size="small"
@@ -284,7 +413,7 @@ export function MarketAdopted({
                 setConfirmKey(null);
               }}
             >
-              {en ? "Cancel" : "取消"}
+              {pt("path.adopted.cancel")}
             </Button>
           </div>
         </div>
@@ -302,10 +431,14 @@ export function MarketAdopted({
           onModeChange={setViewMode}
           mobileView={mobileView}
           listTitle={pt("path.tab.adopted")}
-          listCount={copies.length}
+          listCount={visibleCopies.length}
           listActions={
             <>
-              {count > 0 && <StatusBadge tone="waiting">{pt("path.adopted.count", { count })}</StatusBadge>}
+              {upgradableCount > 0 && (
+                <StatusBadge tone="waiting">
+                  <span className="market-num">{pt("path.adopted.count", { count: upgradableCount })}</span>
+                </StatusBadge>
+              )}
               <Button size="small" busy={loading} disabled={busy} onClick={() => void reload(true)}>
                 {pt("path.adopted.refresh")}
               </Button>
@@ -318,6 +451,32 @@ export function MarketAdopted({
                   {error || pt("path.adopted.unavailable")}
                 </p>
               )}
+              {copies.length > 0 && (
+                <div className="market-adopted-filters" role="group" aria-label={pt("path.adopted.filterAria")}>
+                  {ADOPTED_CATEGORIES.map((item) => {
+                    const stats = counts[item.id];
+                    const active = category === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="market-adopted-pill"
+                        aria-pressed={active}
+                        disabled={busy}
+                        onClick={() => setCategory(item.id)}
+                      >
+                        <span>{pt(item.labelKey)}</span>
+                        <span className="market-adopted-pill-count market-num">{stats.total}</span>
+                        {stats.updates > 0 && !error && (
+                          <span className="market-adopted-pill-dot market-num" aria-hidden="true">
+                            +{stats.updates}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {!copies.length && !loading && (
                 <EmptyState
                   center
@@ -325,15 +484,27 @@ export function MarketAdopted({
                   actions={<Button onClick={() => onMarket()}>{pt("path.tab.market")}</Button>}
                 />
               )}
-              {copies.length > 0 && (
+              {copies.length > 0 && visibleCopies.length === 0 && (
+                <EmptyState
+                  inline
+                  title={pt("path.adopted.catEmpty")}
+                  actions={
+                    <Button size="small" variant="quiet" onClick={() => setCategory("all")}>
+                      {pt("path.adopted.showAll")}
+                    </Button>
+                  }
+                />
+              )}
+              {visibleCopies.length > 0 && (
                 <ul className="market-adopted-copies" aria-label={pt("path.tab.adopted")}>
-                  {copies.map((copy) => {
+                  {visibleCopies.map((copy) => {
                     const key = copyKey(copy);
                     const isSelected = activeKey === key;
+                    const manualScaffold = isManualScaffoldCopy(copy);
                     return (
                       <li
                         key={key}
-                        className={isSelected ? "is-selected" : undefined}
+                        className={`market-adopted-item${isSelected ? " is-selected" : ""}${manualScaffold ? " is-scaffold" : ""}`}
                         aria-current={isSelected ? "true" : undefined}
                         onClick={() => {
                           if (busy) return;
@@ -342,17 +513,27 @@ export function MarketAdopted({
                           if (viewMode === "list") setViewMode("split");
                         }}
                       >
-                        <div>
-                          <strong>{copy.name ?? copy.base.id}</strong>
-                          <p>
-                            {marketTypeName(copy.type, en)} · <code>{copy.localId}</code> · v{copy.base.version}
-                            {copy.update && <> → v{copy.update.version}</>}
+                        <div className="market-adopted-meta">
+                          <div className="market-adopted-title-row">
+                            <strong>{copy.name ?? copy.base.id}</strong>
+                            <span className="market-mini-chip">{marketTypeName(copy.type, en)}</span>
+                          </div>
+                          <p
+                            className="market-adopted-sub market-num"
+                            title={[copy.base.commit, copy.update?.commit].filter(Boolean).join(" → ")}
+                          >
+                            <code>{copy.localId}</code> · v{copy.base.version}
+                            {!manualScaffold && copy.update && <> → v{copy.update.version}</>}
                           </p>
-                          {copy.needsRebind && <small>{pt("path.adopted.rebind")}</small>}
+                          {manualScaffold && (
+                            <small className="market-adopted-scaffold-note">{pt("path.adopted.manualScaffoldNote")}</small>
+                          )}
                         </div>
-                        {copy.update && !copy.needsRebind && (
+                        {manualScaffold ? (
+                          <StatusBadge tone="idle">{pt("path.adopted.manualScaffoldBadge")}</StatusBadge>
+                        ) : copy.update ? (
                           <StatusBadge tone="waiting">{pt("path.card.hasUpdate")}</StatusBadge>
-                        )}
+                        ) : null}
                       </li>
                     );
                   })}

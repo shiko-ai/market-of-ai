@@ -1,131 +1,645 @@
-import { useEffect, useState } from "react";
-import { Button, DirectoryPickerField, useUiBridge } from "@vortex-of-ai/ai-weaver-ui/react";
-import type { MarketPin } from "@shiko-ai/system-shared/browser";
-import type { McpContribution, McpContributionPreview, McpMergeApply, McpMergePreview, McpValue } from "@shiko-ai/system-shared/browser";
-import type { IdentityContribution, IdentityContributionPreview, IdentityMergePreview } from "@shiko-ai/system-shared/browser";
-import { templateLabels, type TemplateContribution, type TemplateContributionPreview, type TemplateMergePreview, type TemplateType } from "@shiko-ai/system-shared/browser";
-import { errorText } from "../identity-model.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Button,
+  DirectoryPickerField,
+  StatusBadge,
+  usePaperToast,
+  useUiBridge,
+  useUiLocale,
+} from "@vortex-of-ai/ai-weaver-ui/react";
+import type {
+  IdentityContribution,
+  IdentityContributionPreview,
+  IdentityMergePreview,
+  MarketIssue,
+  MarketPin,
+  MarketReview,
+  McpContribution,
+  McpContributionPreview,
+  McpMergePreview,
+  McpValue,
+  TemplateContribution,
+  TemplateContributionPreview,
+  TemplateMergePreview,
+  TemplateType,
+} from "@shiko-ai/system-shared/browser";
+import {
+  areMergeFieldsResolved,
+  isDependencyDeltaSatisfied,
+  isSupplyPlanSatisfied,
+  renderedInlineSupplyConfirmId,
+  resolveDependencyAction,
+  shouldRenderInlineDeltaConfirm,
+  syncSupplyChoiceWithFieldUpdates,
+  type DependencyChoice,
+  type DependencyDelta,
+  type FieldMergeChoice,
+  type IdentityMergePreviewView,
+  type IdentitySupplyChoice,
+  type MarketSupplyPlan,
+  type MarketSupplyRefreshSummary,
+  type SupplyCandidate,
+  type TemplateMergePreviewView,
+  type UnifiedFieldMergePreview,
+} from "../market-supply-contract.js";
 import { assertAdoptedBase } from "../market-model.js";
+import { pt, type PathMessageKey } from "../i18n.js";
+import {
+  errorText,
+  formatMarketIssueText,
+  formatMarketReviewText,
+  formatUpgradeWarningText,
+} from "../identity-model.js";
 import { MarketContributionOutput } from "./MarketContributionOutput.js";
-import { SelectField } from "./MarketPublicationForms.js";
+import { MarketSupplyPanel, MarketSupplyRefreshBar } from "./MarketSupplyPanel.js";
+import { MarketThreeWayDiff, formatFieldPathLabel } from "./MarketThreeWayDiff.js";
 
-export type FieldAction = ({ mode: "merge"; localId: string; target: MarketPin; expectedBase?: MarketPin; workspace?: string }
-  | { mode: "contribution"; localId: string }) & { resource: "identity" | "mcp" | TemplateType };
-type FieldPreview = McpMergePreview | McpContributionPreview | IdentityMergePreview | IdentityContributionPreview | TemplateMergePreview | TemplateContributionPreview;
+export type FieldAction = (
+  | { mode: "merge"; localId: string; target: MarketPin; expectedBase?: MarketPin; workspace?: string }
+  | { mode: "contribution"; localId: string }
+) & { resource: "identity" | "mcp" | TemplateType };
 
-function Value({ title, value }: { title: string; value: McpValue }) {
-  return <section><h4>{title}</h4><pre>{value === null ? "未设置" : JSON.stringify(value, null, 2)}</pre></section>;
+type FieldPreview =
+  | UnifiedFieldMergePreview
+  | McpMergePreview
+  | IdentityMergePreview
+  | TemplateMergePreview
+  | McpContributionPreview
+  | IdentityContributionPreview
+  | TemplateContributionPreview;
+
+function ContributionValue({ title, value }: { title: string; value: McpValue }) {
+  const isUnset = value === null || value === undefined;
+  return (
+    <section className="market-diff-col">
+      <h5>{title}</h5>
+      {isUnset ? (
+        <p className="market-diff-unset">{pt("path.diff.unset")}</p>
+      ) : typeof value === "string" ? (
+        <pre className="market-diff-pre market-diff-pre--text">{value || pt("path.diff.unset")}</pre>
+      ) : (
+        <pre className="market-diff-pre">{JSON.stringify(value, null, 2)}</pre>
+      )}
+    </section>
+  );
 }
 
-export function MarketFieldLifecycle({ action, onClose, onApplied, onBusy, onAuthorRevision, closeLabel = "返回安装预览", inline = false, stageMode = "revision" }: {
-  action: FieldAction; onClose?: () => void; onApplied?: () => void; onBusy: (busy: boolean) => void;
+function reviewKindLabel(kind: MarketReview["kind"]): string {
+  return pt(`path.lifecycle.reviewKind.${kind}` as PathMessageKey);
+}
+
+export interface MarketFieldLifecycleProps {
+  action: FieldAction;
+  onClose?: () => void;
+  onApplied?: () => void;
+  onBusy: (busy: boolean) => void;
   onAuthorRevision?: (resource: FieldAction["resource"]) => void;
   closeLabel?: string;
   inline?: boolean;
   stageMode?: "revision" | "contribution";
-}) {
+}
+
+export function MarketFieldLifecycle(props: MarketFieldLifecycleProps) {
+  const actionKey = [
+    props.action.mode,
+    props.action.resource,
+    props.action.localId,
+    props.action.mode === "merge" ? props.action.target.commit : "",
+    props.action.mode === "merge" ? props.action.target.version : "",
+  ].join("|");
+  return <MarketFieldLifecycleInner key={actionKey} {...props} />;
+}
+
+function MarketFieldLifecycleInner({
+  action,
+  onClose,
+  onApplied,
+  onBusy,
+  onAuthorRevision,
+  closeLabel,
+  inline = false,
+  stageMode = "revision",
+}: MarketFieldLifecycleProps) {
   const bridge = useUiBridge();
-  const mcp = action.resource === "mcp", resourceType = action.resource !== "mcp" && action.resource !== "identity" ? action.resource : undefined;
+  const en = useUiLocale().startsWith("en");
+  const toast = usePaperToast();
+  const mcp = action.resource === "mcp";
+  const isIdentity = action.resource === "identity";
+  const resourceType = !mcp && !isIdentity ? action.resource : undefined;
   const capability = resourceType ? "market.templates" : mcp ? "market.mcps" : "market.identities";
+
   const [workspace, setWorkspace] = useState(action.mode === "merge" ? action.workspace : undefined);
   const [reply, setReply] = useState<FieldPreview>();
-  const [choices, setChoices] = useState<NonNullable<McpMergeApply["choices"]>>({});
+  const [choices, setChoices] = useState<Record<string, FieldMergeChoice>>({});
+  const [supplyChoice, setSupplyChoice] = useState<IdentitySupplyChoice | undefined>(undefined);
+  const [dependencyOptions, setDependencyOptions] = useState<Record<string, DependencyChoice>>({});
+  const [confirmations, setConfirmations] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState("");
 
+  const forceRefreshRef = useRef(false);
+  const previewSeqRef = useRef(0);
+
+  const serializedInputs = useMemo(
+    () =>
+      action.mode === "merge"
+        ? JSON.stringify({
+            choices,
+            supplyChoice: isIdentity ? supplyChoice : undefined,
+            dependencyOptions: mcp ? undefined : dependencyOptions,
+            confirmations: mcp ? undefined : confirmations,
+            workspace: mcp ? workspace : undefined,
+          })
+        : "",
+    [action.mode, choices, confirmations, dependencyOptions, isIdentity, mcp, supplyChoice, workspace],
+  );
+
   useEffect(() => {
     if (!bridge) return;
     let live = true;
-    setReply(undefined); setError(""); setChoices({}); setSelected([]); setOutput("");
-    const copy = { localId: action.localId, ...(resourceType ? { resourceType } : {}) };
-    const args = action.mode === "merge" ? { ...copy, target: action.target, ...(mcp ? { workspace } : {}) } : copy;
-    const method = capability + (action.mode === "merge" ? ".mergePreview" : ".contributionPreview");
-    const timer = window.setTimeout(() => {
-      void bridge.invoke<FieldPreview>(method, args)
-        .then(value => {
-          if (action.mode === "merge" && "fields" in value) assertAdoptedBase(action.expectedBase, value.base);
-          if (live) setReply(value);
-        })
-        .catch(value => { if (live) setError(errorText(value)); });
-    }, workspace ? 160 : 0);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [action, bridge, attempt, workspace, capability, mcp, resourceType]);
+    const seq = ++previewSeqRef.current;
+    const forceRefresh = forceRefreshRef.current;
+    forceRefreshRef.current = false;
 
-  const merge = reply && "fields" in reply ? reply : undefined;
+    const isInitialLoad = !reply;
+    setLoadingPreview(true);
+    setError("");
+    if (action.mode === "contribution") {
+      setOutput("");
+    }
+
+    const baseCopy = { localId: action.localId, ...(resourceType ? { resourceType } : {}) };
+    let args: Record<string, unknown> = baseCopy;
+    if (action.mode === "merge") {
+      const hasChoices = Object.keys(choices).length > 0;
+      const hasDeps = Object.keys(dependencyOptions).length > 0;
+      const hasConfirmations = confirmations.length > 0;
+      args = {
+        ...baseCopy,
+        target: action.target,
+        ...(mcp && workspace !== undefined ? { workspace } : {}),
+        ...(!mcp && forceRefresh ? { forceRefresh: true } : {}),
+        ...(!mcp && hasChoices ? { choices } : {}),
+        ...(isIdentity && supplyChoice ? { supplyChoice } : {}),
+        ...(!mcp && hasDeps ? { dependencyOptions } : {}),
+        ...(!mcp && hasConfirmations ? { confirmations } : {}),
+      };
+    }
+
+    const method = capability + (action.mode === "merge" ? ".mergePreview" : ".contributionPreview");
+    const delayMs = isInitialLoad || forceRefresh ? 0 : 160;
+    const timer = window.setTimeout(() => {
+      void bridge
+        .invoke<FieldPreview>(method, args)
+        .then((value) => {
+          if (!live || seq !== previewSeqRef.current) return;
+          if (action.mode === "merge" && "fields" in value) {
+            assertAdoptedBase(action.expectedBase, value.base);
+          }
+          setReply(value);
+          setLoadingPreview(false);
+        })
+        .catch((failure) => {
+          if (!live || seq !== previewSeqRef.current) return;
+          setError(errorText(failure));
+          setLoadingPreview(false);
+        });
+    }, delayMs);
+
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- serializedInputs captures structured option updates deterministically
+  }, [attempt, bridge, capability, isIdentity, mcp, resourceType, serializedInputs]);
+
+  const merge = reply && "fields" in reply ? (reply as UnifiedFieldMergePreview) : undefined;
   const contribution = reply && "changes" in reply ? reply : undefined;
-  const name = resourceType ? templateLabels[resourceType] : mcp ? " MCP " : "身份模板";
-  const title = action.mode === "merge" ? `${name.trimStart()}升级预览` : `选取${name}贡献改动`;
+
+  const resourceName = pt(`path.lifecycle.res.${action.resource}` as PathMessageKey);
+  const title =
+    action.mode === "merge"
+      ? pt("path.lifecycle.mergeTitle", { resource: resourceName })
+      : pt("path.lifecycle.contribTitle", { resource: resourceName });
+  const resolvedCloseLabel = closeLabel ?? pt("path.lifecycle.backPreview");
+
   const workspacePlan = merge && "requiresWorkspace" in merge ? merge : undefined;
-  const needsWorkspace = !!workspacePlan?.requiresWorkspace && !workspacePlan.workspace;
-  const ready = !!reply && !busy && !error && (merge
-    ? !needsWorkspace && merge.fields.every(field => field.kind === "upstream" || field.kind === "local" || !!choices[field.id])
-    : selected.length > 0);
+  const needsWorkspace = Boolean(workspacePlan?.requiresWorkspace && !workspacePlan.workspace);
+
+  const supplyPlan: MarketSupplyPlan | undefined =
+    merge && "supplyPlan" in merge ? (merge as IdentityMergePreviewView).supplyPlan : undefined;
+  const supplyRefresh: MarketSupplyRefreshSummary | undefined =
+    merge && "supplyRefresh" in merge
+      ? (merge as TemplateMergePreviewView).supplyRefresh
+      : undefined;
+  const dependencyDeltas: readonly DependencyDelta[] = merge?.dependencyDeltas ?? [];
+  const reviews: readonly MarketReview[] = merge?.reviews ?? [];
+  const issues: readonly MarketIssue[] = merge?.issues ?? [];
+
+  const keepLocalModelActive = Boolean(supplyChoice?.keepLocalModel ?? supplyPlan?.keepLocalModelSelected);
+  const allFieldsResolved = merge
+    ? areMergeFieldsResolved(merge.fields, choices, keepLocalModelActive)
+    : false;
+  const allReviewsConfirmed = reviews.every((r) => r.confirmed || confirmations.includes(r.confirmationId));
+  const supplySatisfied = isSupplyPlanSatisfied(supplyPlan, supplyChoice, confirmations);
+  const depsSatisfied = dependencyDeltas.every((delta) =>
+    isDependencyDeltaSatisfied(delta, dependencyOptions[delta.marketId], confirmations),
+  );
+  const backendReady = merge?.ready !== false;
+
+  // Invariant (WP3 M-11): only suppress reviews from `standaloneReviews` when an
+  // inline checkbox for that exact `confirmationId` is genuinely rendered right now.
+  const inlineConfirmationIds = useMemo(() => {
+    const ids = new Set<string>();
+    const topSupplyConfirmId = renderedInlineSupplyConfirmId(supplyPlan, supplyChoice);
+    if (topSupplyConfirmId) ids.add(topSupplyConfirmId);
+    for (const d of dependencyDeltas) {
+      const depChoice = dependencyOptions[d.marketId];
+      if (shouldRenderInlineDeltaConfirm(d, depChoice) && d.confirmationId) {
+        ids.add(d.confirmationId);
+      }
+      const depAction = resolveDependencyAction(d, depChoice);
+      if (d.kind === "identity" && d.supplyPlan && depAction !== "skip" && depAction !== "keep-existing") {
+        const depSupplyConfirmId = renderedInlineSupplyConfirmId(d.supplyPlan, depChoice?.supplyChoice);
+        if (depSupplyConfirmId) ids.add(depSupplyConfirmId);
+      }
+    }
+    return ids;
+  }, [dependencyDeltas, dependencyOptions, supplyChoice, supplyPlan]);
+
+  const standaloneReviews = useMemo(
+    () => reviews.filter((r) => !inlineConfirmationIds.has(r.confirmationId)),
+    [inlineConfirmationIds, reviews],
+  );
+
+  const ready =
+    Boolean(reply) &&
+    !loadingPreview &&
+    !busy &&
+    !error &&
+    (merge
+      ? !needsWorkspace &&
+        allFieldsResolved &&
+        issues.length === 0 &&
+        allReviewsConfirmed &&
+        supplySatisfied &&
+        depsSatisfied &&
+        backendReady
+      : selected.length > 0);
+
+  function openGateOfAi() {
+    void bridge?.invoke("shell.navigate", { pageId: "plugin-shiko-gate-of-ai" }).catch(() => undefined);
+  }
+
+  function triggerForceRefresh() {
+    forceRefreshRef.current = true;
+    setAttempt((n) => n + 1);
+  }
+
+  function toggleConfirmation(id: string) {
+    setConfirmations((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function applyFieldUpdates(updates: Record<string, FieldMergeChoice>) {
+    setChoices((prev) => ({ ...prev, ...updates }));
+    setSupplyChoice((prev) => syncSupplyChoiceWithFieldUpdates(isIdentity, merge?.fields, updates, prev));
+  }
+
+  function handleFieldChoice(id: string, value: FieldMergeChoice) {
+    applyFieldUpdates({ [id]: value });
+  }
+
+  function handleBulkChoices(updates: Record<string, FieldMergeChoice>) {
+    applyFieldUpdates(updates);
+  }
+
+  function handleSelectSupplyCandidate(candidate: SupplyCandidate) {
+    setSupplyChoice({
+      candidateId: candidate.id,
+      keepLocalModel: false,
+      harnessId: candidate.harnessId,
+      gatewayId: candidate.mode === "gateway" ? (candidate.gatewayId ?? null) : null,
+      accountId: candidate.mode === "account" ? (candidate.accountId ?? null) : null,
+    });
+    if (isIdentity && merge) {
+      const modelRow = merge.fields.find((row) => row.path.length === 1 && row.path[0] === "model");
+      if (modelRow && choices[modelRow.id] === "keep-local" && (modelRow.kind === "upstream" || modelRow.kind === "conflict")) {
+        setChoices((prev) => ({ ...prev, [modelRow.id]: "use-upstream" }));
+      }
+    }
+  }
+
+  function handleKeepLocalModel(keep: boolean) {
+    setSupplyChoice((prev) => ({ ...prev, keepLocalModel: keep }));
+    if (merge) {
+      const modelRow = merge.fields.find((row) => row.path.length === 1 && row.path[0] === "model");
+      if (modelRow) {
+        if (keep) {
+          setChoices((prev) => ({ ...prev, [modelRow.id]: "keep-local" }));
+        } else if (choices[modelRow.id] === "keep-local" && (modelRow.kind === "upstream" || modelRow.kind === "conflict")) {
+          setChoices((prev) => ({ ...prev, [modelRow.id]: "use-upstream" }));
+        }
+      }
+    }
+  }
+
+  function handleDependencyChange(marketId: string, next: DependencyChoice) {
+    setDependencyOptions((prev) => ({ ...prev, [marketId]: next }));
+  }
 
   async function apply(asAuthorRevision = false) {
     if (!ready || !reply || !bridge) return;
-    setBusy(true); onBusy(true); setError(""); setOutput("");
+    setBusy(true);
+    onBusy(true);
+    setError("");
+    setOutput("");
     try {
       const params = { localId: action.localId, previewId: reply.previewId, ...(resourceType ? { resourceType } : {}) };
       if (action.mode === "merge") {
-        await bridge.invoke(capability + ".mergeApply", { ...params, target: action.target, ...(mcp ? { workspace } : {}), choices });
+        const result = await bridge.invoke<{ instance?: unknown; warning?: { code: string } | string } | undefined>(
+          capability + ".mergeApply",
+          {
+            ...params,
+            target: action.target,
+            ...(mcp ? { workspace } : {}),
+            choices,
+            ...(isIdentity && supplyChoice ? { supplyChoice } : {}),
+            ...(!mcp && Object.keys(dependencyOptions).length ? { dependencyOptions } : {}),
+            ...(!mcp && confirmations.length ? { confirmations } : {}),
+          },
+        );
+        const warningText = formatUpgradeWarningText(result?.warning);
+        if (warningText) {
+          toast.push({
+            tone: "warn",
+            title: pt("path.toast.upgradeWarningTitle"),
+            text: warningText,
+          });
+        }
         onApplied?.();
       } else if (asAuthorRevision) {
         const suffix = stageMode === "contribution" ? "Contribution" : "Revision";
-        await bridge.invoke(`market.publish.${action.resource}${suffix}.stage`, { localId: action.localId, previewId: reply.previewId, selected });
+        await bridge.invoke(`market.publish.${action.resource}${suffix}.stage`, {
+          localId: action.localId,
+          previewId: reply.previewId,
+          selected,
+        });
         onAuthorRevision?.(action.resource);
       } else {
-        const result = await bridge.invoke<McpContribution | IdentityContribution | TemplateContribution>(capability + ".contributionExport", { ...params, selected });
+        const result = await bridge.invoke<McpContribution | IdentityContribution | TemplateContribution>(
+          capability + ".contributionExport",
+          { ...params, selected },
+        );
         setOutput(JSON.stringify(result, null, 2) + "\n");
       }
-    } catch (failure) { setError(errorText(failure)); }
-    finally { setBusy(false); onBusy(false); }
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+      onBusy(false);
+    }
   }
 
-  return <section className={inline ? "market-pub-subcard" : "market-inspector"} aria-label={title}>
-    {!inline && <header><h2>{title}</h2><p className="market-pin"><code>{action.localId}</code></p></header>}
-    {error && <p className="market-issue" role="alert">{error}</p>}
-    {!reply && !error && <p role="status">正在读取封存发行和本机副本…</p>}
-    {merge && <p className={merge.status === "no-base" ? "market-issue" : "market-field-note"}>
-      {merge.status === "no-base" ? "基线不可用。逐字段选择，或另装一个副本。" :
-        (merge.status === "fast-forward" ? "本机与基线一致" : "字段三方合并") + " · " + merge.base?.version + " → " + merge.target.version}
-    </p>}
-    {mcp && action.mode === "merge" && (needsWorkspace || workspace !== undefined || workspacePlan?.workspace) &&
-      <DirectoryPickerField title="本机工作目录" value={workspace ?? workspacePlan?.workspace ?? ""}
-        onChange={value => { setReply(undefined); setWorkspace(value); }}/>}
-    {merge?.fields.length === 0 && <p>无需调整字段即可更新封存基线。</p>}
-    {merge?.fields.map(row => <article className="market-skill-hunk" key={row.id}>
-      <h3><code>{row.path.join(".")}</code></h3>
-      <div className="market-skill-diff"><Value title="封存基线" value={row.base}/><Value title="本机" value={row.local}/>
-        <Value title="上游新版" value={row.upstream}/></div>
-      <SelectField label="处理此字段" disabled={busy} value={choices[row.id] ??
-        (row.kind === "local" ? "keep-local" : row.kind === "upstream" ? "use-upstream" : "")}
-        options={[{ value: "", label: "请选择", disabled: true },
-          { value: "keep-local", label: "保留本机" }, { value: "use-upstream", label: "采用上游" }]}
-        onChange={choice => setChoices({ ...choices, [row.id]: choice as "keep-local" | "use-upstream" })}/>
-    </article>)}
-    {contribution?.changes.length === 0 && <p className="market-field-note">该副本相对已发布基线暂无新的改动。请先在本地工作台修改并保存后再来提交更新。</p>}
-    {contribution?.changes.map(row => <article className="market-skill-hunk" key={row.id}>
-      <h3><code>{row.path.join(".")}</code></h3>
-      <div className="market-skill-diff"><Value title="已发布基线" value={row.before}/><Value title="本机改动" value={row.after}/></div>
-      {row.selectable ? <label className="market-check"><input type="checkbox" disabled={busy} checked={selected.includes(row.id)}
-        onChange={event => { setOutput(""); setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id)); }}/>
-        包含此字段改动</label> : <p className="market-field-note">此字段不适合公开导出。</p>}
-    </article>)}
-    {output && <MarketContributionOutput localId={action.localId} output={output}/>}
-    <div className="market-actions">
-      {action.mode === "contribution" && onAuthorRevision && (
-        <Button variant="primary" busy={busy} disabled={!ready} onClick={() => void apply(true)}>
-          {inline ? (stageMode === "contribution" ? "选定改动并继续提建议" : "选定改动并继续更新") : "作为作者修订"}
-        </Button>
+  const isProviderPresetError = Boolean(
+    action.mode === "merge" && action.resource === "provider_preset" && error,
+  );
+
+  return (
+    <section className={inline ? "market-pub-subcard market-lifecycle" : "market-inspector market-lifecycle"} aria-label={title}>
+      {!inline && (
+        <header className="market-lifecycle-head">
+          <div className="market-lifecycle-title-row">
+            <h2>{title}</h2>
+            {merge && (
+              <StatusBadge tone={merge.status === "no-base" ? "waiting" : "info"}>
+                <span className="market-num">
+                  {merge.status === "no-base"
+                    ? `→ v${merge.target.version}`
+                    : `v${merge.base?.version ?? "?"} → v${merge.target.version}`}
+                </span>
+              </StatusBadge>
+            )}
+          </div>
+          <p className="market-pin">
+            <code>{action.localId}</code>
+          </p>
+        </header>
       )}
-      <Button variant={action.mode === "contribution" && onAuthorRevision ? "quiet" : "primary"} busy={busy} disabled={!ready} onClick={() => void apply()}>
-        {action.mode === "merge" ? "应用升级" : "导出改动片段（JSON）"}
-      </Button>
-      {error && <Button disabled={busy} onClick={() => setAttempt(value => value + 1)}>重新预览</Button>}
-      {onClose && <Button variant="quiet" disabled={busy} onClick={onClose}>{closeLabel}</Button>}
-    </div>
-  </section>;
+
+      {error && (
+        <div className="market-issue" role="alert">
+          <p>{error}</p>
+          {isProviderPresetError && bridge && (
+            <div className="market-actions">
+              <Button size="small" variant="primary" onClick={openGateOfAi}>
+                {pt("path.adopted.openGateOfAi")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!reply && !error && <p role="status">{pt("path.lifecycle.loading")}</p>}
+
+      {merge && (
+        <>
+          <div className="market-lifecycle-status-row">
+            <p className={merge.status === "no-base" ? "market-issue" : "market-field-note"}>
+              {merge.status === "no-base"
+                ? pt("path.lifecycle.statusNoBase")
+                : merge.status === "fast-forward"
+                  ? pt("path.lifecycle.statusFastForward", {
+                      from: merge.base?.version ?? "?",
+                      to: merge.target.version,
+                    })
+                  : pt("path.lifecycle.statusThreeWay", {
+                      from: merge.base?.version ?? "?",
+                      to: merge.target.version,
+                    })}
+            </p>
+            {loadingPreview && (
+              <span className="market-lifecycle-syncing" role="status">
+                {pt("path.lifecycle.refreshing")}
+              </span>
+            )}
+          </div>
+
+          {issues.length > 0 && (
+            <section className="market-issue market-lifecycle-issues" aria-label={pt("path.lifecycle.issuesTitle")}>
+              <h3>{pt("path.lifecycle.issuesTitle")}</h3>
+              <ul>
+                {issues.map((issue, idx) => (
+                  <li key={`${issue.code}-${issue.packageId ?? ""}-${idx}`}>
+                    {formatMarketIssueText(issue, en)}
+                    {issue.packageId && <small>{issue.packageId}</small>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {mcp && (needsWorkspace || workspace !== undefined || workspacePlan?.workspace) && (
+            <DirectoryPickerField
+              title={pt("path.lifecycle.workspaceTitle")}
+              value={workspace ?? workspacePlan?.workspace ?? ""}
+              disabled={busy}
+              onChange={(value) => setWorkspace(value)}
+            />
+          )}
+
+          {supplyRefresh && !supplyPlan && (
+            <MarketSupplyRefreshBar
+              summary={supplyRefresh}
+              refreshing={loadingPreview}
+              busy={busy}
+              onForceRefresh={triggerForceRefresh}
+            />
+          )}
+
+          <MarketThreeWayDiff
+            fields={merge.fields}
+            choices={choices}
+            dependencyDeltas={dependencyDeltas}
+            dependencyOptions={dependencyOptions}
+            reviews={reviews}
+            confirmations={confirmations}
+            busy={busy}
+            refreshing={loadingPreview}
+            onChoiceChange={handleFieldChoice}
+            onBulkChoiceChange={handleBulkChoices}
+            onDependencyChange={handleDependencyChange}
+            onToggleConfirm={toggleConfirmation}
+            onForceRefresh={triggerForceRefresh}
+            onOpenGateOfAi={bridge ? openGateOfAi : undefined}
+          />
+
+          {supplyPlan && (
+            <MarketSupplyPanel
+              plan={supplyPlan}
+              choice={supplyChoice}
+              confirmedIds={confirmations}
+              busy={busy}
+              refreshing={loadingPreview}
+              onSelectCandidate={handleSelectSupplyCandidate}
+              onToggleConfirm={toggleConfirmation}
+              onKeepLocalModel={handleKeepLocalModel}
+              onForceRefresh={triggerForceRefresh}
+              onOpenGateOfAi={bridge ? openGateOfAi : undefined}
+            />
+          )}
+
+          {standaloneReviews.length > 0 && (
+            <section className="market-reviews-section" aria-label={pt("path.lifecycle.reviewsTitle")}>
+              <h3>{pt("path.lifecycle.reviewsTitle")}</h3>
+              <div className="market-reviews-list">
+                {standaloneReviews.map((review) => {
+                  const checkedLocal = confirmations.includes(review.confirmationId);
+                  const reused = !loadingPreview && review.confirmed && !checkedLocal;
+                  const formatted = formatMarketReviewText(review, en);
+                  return (
+                    <label
+                      key={review.confirmationId}
+                      className={`market-check market-review-item${checkedLocal || reused ? " is-checked" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checkedLocal || reused}
+                        disabled={busy || reused}
+                        onChange={() => toggleConfirmation(review.confirmationId)}
+                      />
+                      <span className="market-review-copy">
+                        <span className="market-review-head">
+                          <span className="market-mini-chip">{reviewKindLabel(review.kind)}</span>
+                          <strong>{formatted.label}</strong>
+                        </span>
+                        {formatted.value && <span className="market-review-value">{formatted.value}</span>}
+                        <small>
+                          {review.packageId}
+                          {reused ? ` · ${pt("path.lifecycle.reviewReused")}` : ""}
+                        </small>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {contribution?.changes.length === 0 && (
+        <p className="market-field-note">{pt("path.lifecycle.contribEmpty")}</p>
+      )}
+      {contribution?.changes.map((row) => (
+        <article className="market-diff-row" key={row.id}>
+          <header className="market-diff-row-head">
+            <div className="market-diff-row-title">
+              <strong>{formatFieldPathLabel(row.path)}</strong>
+              <code className="market-diff-path">{row.path.join(".")}</code>
+            </div>
+          </header>
+          <div className="market-diff-grid market-diff-grid--two">
+            <ContributionValue title={pt("path.lifecycle.contribBefore")} value={row.before} />
+            <ContributionValue title={pt("path.lifecycle.contribAfter")} value={row.after} />
+          </div>
+          {row.selectable ? (
+            <label className="market-check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={selected.includes(row.id)}
+                onChange={(event) => {
+                  setOutput("");
+                  setSelected(
+                    event.target.checked
+                      ? [...selected, row.id]
+                      : selected.filter((id) => id !== row.id),
+                  );
+                }}
+              />
+              <span>{pt("path.lifecycle.contribInclude")}</span>
+            </label>
+          ) : (
+            <p className="market-field-note">{pt("path.lifecycle.contribUnselectable")}</p>
+          )}
+        </article>
+      ))}
+
+      {output && <MarketContributionOutput localId={action.localId} output={output} />}
+
+      <div className="market-actions market-lifecycle-footer">
+        {action.mode === "contribution" && onAuthorRevision && (
+          <Button variant="primary" busy={busy} disabled={!ready} onClick={() => void apply(true)}>
+            {inline
+              ? stageMode === "contribution"
+                ? pt("path.lifecycle.stageContribution")
+                : pt("path.lifecycle.stageRevision")
+              : pt("path.lifecycle.authorRevision")}
+          </Button>
+        )}
+        <Button
+          variant={action.mode === "contribution" && onAuthorRevision ? "quiet" : "primary"}
+          busy={busy}
+          disabled={!ready}
+          onClick={() => void apply()}
+        >
+          {action.mode === "merge" ? pt("path.lifecycle.applyUpgrade") : pt("path.lifecycle.exportContrib")}
+        </Button>
+        {error && (
+          <Button disabled={busy} onClick={() => setAttempt((value) => value + 1)}>
+            {pt("path.lifecycle.retryPreview")}
+          </Button>
+        )}
+        {onClose && (
+          <Button variant="quiet" disabled={busy} onClick={onClose}>
+            {resolvedCloseLabel}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
 }
