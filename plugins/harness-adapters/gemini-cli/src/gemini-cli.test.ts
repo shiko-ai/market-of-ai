@@ -87,10 +87,21 @@ prompt(() => "gemini mock reply");
     skills: [{ name: "code-review", dirPath: skillDir }],
     environment: loc.environment,
   });
+  const sessionDir = join(isolatedHome, ".gemini", "tmp", "project", "chats");
+  await mkdir(sessionDir, { recursive: true });
+  const sessionFile = join(sessionDir, "session-test.json");
+  const first = JSON.stringify({ sessionId: "gem-sess-1", messages: ["日志"] });
+  await writeFile(sessionFile, first);
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(first));
+  const second = JSON.stringify({ sessionId: "gem-sess-1", messages: ["日志", "growth"] });
+  await writeFile(sessionFile, second);
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(second));
   const turn = await session.send("hello gemini");
   assert.equal(turn.complete, true);
   assert.equal(turn.text, "gemini mock reply");
   await session.close();
+  assert.equal(await session.fileSize?.(), null);
+  await rm(sessionFile);
 
   const recorded = JSON.parse(await readFile(argvFile, "utf8"));
   assert.equal(recorded.geminiHome, isolatedHome);

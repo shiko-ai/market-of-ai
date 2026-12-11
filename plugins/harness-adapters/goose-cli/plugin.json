@@ -23,6 +23,7 @@
         "adapter.session.steer",
         "adapter.session.interrupt",
         "adapter.session.history",
+        "adapter.session.fileSize",
         "adapter.session.close",
         "adapter.history.read",
         "adapter.history.list",

@@ -37,6 +37,7 @@ import {
 } from "@vortex-of-ai/ai-law-contracts";
 import { stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { OPENCODE_TARGET_ID } from "./location.js";
+import { openCodeSessionSize } from "./file-size.js";
 
 const METRICS_THROTTLE_MS = 500;
 
@@ -135,6 +136,7 @@ export class OpenCodeHttpSession implements HarnessSession {
   private metricsTimer?: NodeJS.Timeout;
   private metricsPendingMessageId?: string;
   private closed = false;
+  private readonly sizeEnv: Record<string, string>;
   private commands?: HarnessNativeCommand[];
 
   constructor(params: {
@@ -143,6 +145,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     username: string;
     password: string;
     nativeSessionId: string;
+    sizeEnv: Record<string, string>;
     requestTimeoutMs: number;
     systemPrompt?: string;
     reasoningEffort?: string;
@@ -156,6 +159,7 @@ export class OpenCodeHttpSession implements HarnessSession {
     this.password = params.password;
     this.authHeader = `Basic ${Buffer.from(`${params.username}:${params.password}`, "utf8").toString("base64")}`;
     this.nativeSessionId = params.nativeSessionId;
+    this.sizeEnv = params.sizeEnv;
     this.requestTimeoutMs = params.requestTimeoutMs;
     this.reconcileAuth = params.reconcileAuth;
     this.systemPrompt = params.systemPrompt;
@@ -317,6 +321,12 @@ export class OpenCodeHttpSession implements HarnessSession {
       signal?.removeEventListener("abort", onExternalAbort);
       this.activeRequests.delete(controller);
     }
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closed || this.child.exitCode !== null || this.child.signalCode !== null) return null;
+    const size = await openCodeSessionSize(this.sizeEnv, this.nativeSessionId, 1);
+    return this.closed || this.child.exitCode !== null || this.child.signalCode !== null ? null : size;
   }
 
   async status(): Promise<HarnessSessionStatus> {

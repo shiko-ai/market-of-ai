@@ -50,3 +50,25 @@ test("qoder-cn sends the selected profile, model and reasoning options to the AC
     assert.equal(args[args.indexOf(flag) + 1], value);
   assert.equal(env.QODERCN_CONFIG_DIR, configDir);
 });
+
+test("qoder-cn counts the current ACP transcript and returns null after close", async t => {
+  const root = await mkdtemp(join(tmpdir(), "qoder-cn-acp-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = join(root, "qoder");
+  await writeFile(entryPath, [
+    "#!" + process.execPath,
+    'const { createInterface } = require("node:readline");',
+    'createInterface({ input: process.stdin }).on("line", line => {',
+    '  const { id, method } = JSON.parse(line); if (id === undefined) return;',
+    '  const result = method === "initialize" ? { protocolVersion: 1 } : method === "session/new" ? { sessionId: "fixture" } : { stopReason: "end_turn" };',
+    '  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));',
+    '});',
+  ].join("\n"), { mode: 0o755 });
+  const session = await createQoderCnAdapter().openSession({ entryPath, cwd: root, action: "new", environment: { homeDir: root, configDir: root } });
+  try {
+    assert.equal(await session.fileSize?.(), 0);
+    await session.send("日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+  } finally { await session.close(); }
+  assert.equal(await session.fileSize?.(), null);
+});

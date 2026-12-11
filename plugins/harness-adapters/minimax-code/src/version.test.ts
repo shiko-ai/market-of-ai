@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { chmod, lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -40,11 +40,20 @@ test("MiniMax Code sets the provider model and thinking effort before its first 
       environment: { homeDir: root, env: { MCODE_FIXTURE_MODEL: model } },
     });
     try {
+      const sessionDir = join(root, ".minimax", "v2", "sessions", "fixture-dir");
+      await mkdir(sessionDir, { recursive: true });
+      await writeFile(join(sessionDir, "manifest.json"), JSON.stringify({ sessionId: "fixture" }));
+      const sessionFile = join(sessionDir, "messages.jsonl");
+      await writeFile(sessionFile, "日志");
+      assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+      await writeFile(sessionFile, "日志 plus");
+      assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
       await session.send("First prompt");
       assert.deepEqual(JSON.parse(await readFile(promptState, "utf8")), {
         model, effort: "high", changes: ["model", "thinkingEffort"],
       });
     } finally { await session.close(); }
+    assert.equal(await session.fileSize?.(), null);
   }
 });
 

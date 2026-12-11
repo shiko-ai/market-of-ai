@@ -53,7 +53,7 @@ export const adapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Tencent WorkBuddy desktop (macOS AX, MCP, native skills, models.json, bundled CLI & local usage).",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.usage.read", "adapter.gateway.configure"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.session.fileSize", "adapter.usage.read", "adapter.gateway.configure"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createWorkbuddyAdapter(), context);

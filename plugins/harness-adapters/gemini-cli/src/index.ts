@@ -37,7 +37,7 @@ import {
   prepareStandardCliTuiLaunch,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { GeminiAuthController, inspectGeminiAuthHome } from "./auth.js";
-import { readUsage } from "./usage.js";
+import { findGeminiSessionFile, readUsage } from "./usage.js";
 
 export const GEMINI_CLI_TARGET_ID = "gemini-cli" as const;
 
@@ -301,6 +301,7 @@ export class GeminiCliAdapter implements HarnessAdapter {
         cwd: plan.cwd,
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
+        locateFile: id => findGeminiSessionFile(join(plan.env.GEMINI_CLI_HOME, ".gemini"), id),
         rawMcpServers: options.mcpServers,
         mcpEnv: plan.env,
         mcpExtraDirs: commonCliExtraDirs(),
@@ -355,7 +356,7 @@ export const geminiCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Google open-source Gemini CLI (@google/gemini-cli) via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.usage.read", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createGeminiCliAdapter(), context);

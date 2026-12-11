@@ -154,6 +154,7 @@ class AmpStreamSession implements HarnessSession {
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
   private readonly nativeListeners = new Set<(nativeSessionId: string) => void>();
   private readonly messages: HarnessMessage[] = [];
+  private transcriptBytes = 0;
   private activeChild?: ChildProcessWithoutNullStreams;
   private running = false;
   private closed = false;
@@ -204,6 +205,7 @@ class AmpStreamSession implements HarnessSession {
     this.running = true;
     this.emit({ type: "turn-started", messageId });
     this.messages.push({ id: `${messageId}:user`, role: "user", createdAt: new Date().toISOString(), parts: [{ type: "text", text: trimmed }] });
+    this.transcriptBytes += Buffer.byteLength(trimmed);
 
     const textParts: string[] = [];
     let finalResultText: string | undefined;
@@ -327,6 +329,7 @@ class AmpStreamSession implements HarnessSession {
         parts: [{ type: "text", text: finalText }],
       };
       this.messages.push(assistantMessage);
+      this.transcriptBytes += Buffer.byteLength(finalText);
       const result: HarnessTurnResult = {
         messageId,
         nativeSessionId: this.nativeSessionId ?? this.id,
@@ -345,6 +348,10 @@ class AmpStreamSession implements HarnessSession {
 
   async interrupt(): Promise<void> {
     this.activeChild?.kill("SIGTERM");
+  }
+
+  async fileSize(): Promise<number | null> {
+    return this.closed ? null : this.transcriptBytes;
   }
 
   async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
@@ -547,7 +554,7 @@ export const ampCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Sourcegraph Amp CLI (amp) via native --execute --stream-json and threads continue.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAmpCliAdapter(), context);

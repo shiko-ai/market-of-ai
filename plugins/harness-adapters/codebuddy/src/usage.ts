@@ -3,6 +3,13 @@ import type { HarnessReadUsageOptions } from "@vortex-of-ai/ai-law-contracts";
 import { walkFiles } from "@vortex-of-ai/ai-tide-core";
 import { scanLocalUsage, usageCount, usageId, usageJsonLines, usageObject, usageText, usageTime } from "@vortex-of-ai/ai-tide-core/adapter";
 
+export async function findCodebuddySessionFile(configDir: string, sessionId: string): Promise<string | undefined> {
+  const root = join(resolve(configDir), "projects");
+  const paths = (await walkFiles(root, ".jsonl"))
+    .filter(path => dirname(dirname(path)) === root && basename(path, ".jsonl") === sessionId);
+  return paths.length === 1 ? paths[0] : undefined;
+}
+
 export async function readUsage(targetId: string, configDir: string, options: HarnessReadUsageOptions = {}) {
   const profile = resolve(configDir);
   const paths = (await walkFiles(join(profile, "projects"), ".jsonl"))

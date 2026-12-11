@@ -3,7 +3,15 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createAgentDesktopAdapter, selectDesktopWindow, type DesktopAppProfile } from "./index.js";
+import { createAgentDesktopAdapter, DesktopSession, selectDesktopWindow, type DesktopAppProfile } from "./index.js";
+
+test("desktop window sessions cannot report a native conversation file size", async () => {
+  const profile: DesktopAppProfile = { targetId: "desktop", displayName: "Fixture", appPaths: [], processNames: [], appNames: [], nativeDir: "." };
+  const session = new DesktopSession(profile, 0, "Window", "Window", { entryPath: ".", cwd: ".", action: "new" });
+  assert.equal(await session.fileSize(), null);
+  await session.close();
+  assert.equal(await session.fileSize(), null);
+});
 
 test("agent desktop probes an installed app and declares tier-2 desktop capabilities", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "agent-desktop-"));

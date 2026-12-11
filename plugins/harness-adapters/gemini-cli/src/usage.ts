@@ -1,7 +1,21 @@
 import { basename, join } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { HarnessReadUsageOptions, HarnessUsageRecord } from "@vortex-of-ai/ai-law-contracts";
 import { walkFiles } from "@vortex-of-ai/ai-tide-core";
 import { scanLocalUsage, usageCount, usageId, usageObject, usageText, usageTime } from "@vortex-of-ai/ai-tide-core/adapter";
+
+export async function findGeminiSessionFile(geminiDir: string, sessionId: string): Promise<string | undefined> {
+  const paths = (await walkFiles(join(geminiDir, "tmp"), ".json"))
+    .filter(path => basename(path).startsWith("session-"));
+  const matches: string[] = [];
+  for (const path of paths) {
+    try {
+      const row = usageObject(JSON.parse(await readFile(path, "utf8")));
+      if (row?.sessionId === sessionId) matches.push(path);
+    } catch { /* A partial or unreadable session is not a match. */ }
+  }
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 function parseSessionChat(raw: string, filePath: string, targetId: string): HarnessUsageRecord[] {
   let doc: unknown;

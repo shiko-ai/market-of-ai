@@ -25,6 +25,7 @@
         "adapter.session.send",
         "adapter.session.interrupt",
         "adapter.session.history",
+        "adapter.session.fileSize",
         "adapter.session.close",
         "adapter.nativeAssets.discover",
         "adapter.tui.prepare",

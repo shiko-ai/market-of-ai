@@ -121,7 +121,11 @@ peer.onRequest("session/prompt", async () => {
   const session = await createGrokAdapter().openSession({ entryPath, cwd, action: "new",
     mcpServers: [{ name: "team", transport: "stdio", command: process.execPath }] });
   t.after(() => session.close());
+  assert.equal(await session.fileSize?.(), 0);
   const result = await session.send("Check permissions");
+  assert.ok((await session.fileSize?.())! > 0);
+  await session.close();
+  assert.equal(await session.fileSize?.(), null);
   assert.equal(result.complete, true);
   assert.deepEqual(JSON.parse(result.text ?? ""), ["allow_once", "reject_once", "reject_once"]);
 });

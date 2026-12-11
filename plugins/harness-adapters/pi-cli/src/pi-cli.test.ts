@@ -57,7 +57,7 @@ process.stdin.on("data", async (chunk) => {
     if (line.trim()) {
       const cmd = JSON.parse(line);
       if (cmd.type === "get_state") {
-        process.stdout.write(JSON.stringify({ id: cmd.id, type: "response", command: "get_state", success: true, data: { sessionId: "pi-sess-1" } }) + "\\n");
+        process.stdout.write(JSON.stringify({ id: cmd.id, type: "response", command: "get_state", success: true, data: { sessionId: "pi-sess-1", sessionFile: path.join(args[args.indexOf("--session-dir") + 1], "pi-sess-1.jsonl") } }) + "\\n");
       } else if (cmd.type === "steer") {
         steered = cmd.message;
         process.stdout.write(JSON.stringify({ id: cmd.id, type: "response", command: "steer", success: true, data: { disposition: "queued" } }) + "\\n");
@@ -101,6 +101,12 @@ process.stdin.on("data", async (chunk) => {
   const baseLoc = await adapter.resolveLocation({ installation: probed, identityProfileDir: join(root, "plain") });
   const plainSession = await adapter.openSession({ entryPath: fakeBin, cwd: root, action: "new", environment: baseLoc.environment });
   assert.equal(plainSession.nativeSessionId, "pi-sess-1");
+  const sessionFile = join(baseLoc.environment!.configDir!, "sessions", "pi-sess-1.jsonl");
+  assert.equal(await plainSession.fileSize?.(), null);
+  await writeFile(sessionFile, "日志");
+  assert.equal(await plainSession.fileSize?.(), Buffer.byteLength("日志"));
+  await writeFile(sessionFile, "日志 plus");
+  assert.equal(await plainSession.fileSize?.(), Buffer.byteLength("日志 plus"));
   const pendingTurn = plainSession.send("start work");
   await new Promise((r) => setTimeout(r, 15));
   const steerRes = await plainSession.steer!("focus on tests");
@@ -109,6 +115,7 @@ process.stdin.on("data", async (chunk) => {
   assert.equal(plainTurn.complete, true);
   assert.equal(plainTurn.text, "pi\u2028ok|steered:focus on tests");
   await plainSession.close();
+  assert.equal(await plainSession.fileSize?.(), null);
 
   // Test 3-protocol loopback gateway rejecting double /v1 and zero plaintext key on disk
   for (const [protocol, expectedPath] of [

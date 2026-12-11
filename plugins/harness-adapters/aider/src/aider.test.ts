@@ -83,6 +83,12 @@ if (args.includes("--list-models")) { console.log("- openai/gpt-4o\\n- anthropic
         defaultModelId: "claude-sonnet-4",
       },
     });
+    const historyFile = join(loc.environment!.homeDir!, ".aider", "shiko-sessions", `${session.nativeSessionId}.md`);
+    assert.equal(await session.fileSize?.(), null);
+    await writeFile(historyFile, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(historyFile, "日志 expanded");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 expanded"));
     const turn1 = await session.send("turn one");
     assert.equal(turn1.complete, true);
     assert.ok(turn1.text?.includes(":200:read=true:restore=false"));
@@ -91,6 +97,7 @@ if (args.includes("--list-models")) { console.log("- openai/gpt-4o\\n- anthropic
     assert.ok(turn2.text?.includes(":200:read=true:restore=true"));
     assert.equal((await session.history!()).messages.length, 4);
     await session.close();
+    assert.equal(await session.fileSize?.(), null);
     assert.equal(seenPaths.at(-1), expectedPath);
     assert.ok(!seenPaths.at(-1)?.includes("/v1/v1"));
   }

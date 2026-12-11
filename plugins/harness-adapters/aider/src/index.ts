@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, lstat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -251,6 +251,12 @@ class AiderHeadlessSession implements HarnessSession {
     this.activeChild?.kill("SIGTERM");
   }
 
+  async fileSize(): Promise<number | null> {
+    if (this.closed) return null;
+    const info = await lstat(this.historyFile).catch(() => undefined);
+    return !this.closed && info?.isFile() ? info.size : null;
+  }
+
   async history(options: HarnessHistoryOptions = {}): Promise<HarnessHistoryResult> {
     return pageHistory(this.messages, options);
   }
@@ -471,7 +477,7 @@ export const aiderAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Aider open-source CLI (aider) with OpenAI/Anthropic gateway and chat-history session support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createAiderAdapter(), context);

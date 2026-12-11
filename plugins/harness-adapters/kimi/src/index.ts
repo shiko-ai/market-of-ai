@@ -33,7 +33,7 @@ import { KimiDaimonSession, readDaimonHistory } from "./daimon-session.js";
 import { findDaimonConversation } from "./daimon-store.js";
 import { kimiLocation, kimiLoginStatus, shareKimiLogin } from "./location.js";
 import { connectKimiAcp, KimiAcpSession } from "./session.js";
-import { hasKimiGatewaySession, listKimiCliSessions, readKimiCliHistory } from "./history.js";
+import { findKimiCliWire, hasKimiGatewaySession, listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { prepareKimiGatewayHome } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
 import { readDaimonConfig } from "./daimon-config.js";
@@ -366,6 +366,7 @@ export class KimiAdapter implements HarnessAdapter {
         if (!options.modelEndpoint || hasThinking) await setOption("thinking", effort);
       }
       return new KimiAcpSession(connection, nativeSessionId, {
+        locateFile: () => findKimiCliWire(plan.env.KIMI_CODE_HOME ?? plan.env.KIMI_SHARE_DIR ?? nativeKimiDir(options.entryPath, plan.env.HOME), nativeSessionId, plan.cwd),
         model: options.model,
         configOptions,
         initialUsage,
@@ -414,7 +415,7 @@ export const kimiAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.fileSize"],
       },
     ],
   },

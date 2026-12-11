@@ -7,6 +7,7 @@ import { runProcess } from "@vortex-of-ai/ai-tide-core";
 import { commonCliExtraDirs } from "@vortex-of-ai/ai-tide-core/adapter";
 import { createKimiAdapter, KIMI_TARGET_ID, parseKimiVersion } from "./index.js";
 import { readDaimonWire } from "./daimon-wire.js";
+import { KimiDaimonSession } from "./daimon-session.js";
 import { listKimiCliSessions, readKimiCliHistory } from "./history.js";
 import { kimiGatewayConfig } from "./gateway.js";
 import { prepareKimiDaimonMcp } from "./daimon-mcp.js";
@@ -66,15 +67,40 @@ test("Kimi passes native ACP an isolated Skills directory and releases it at clo
   ].join("\n"), { mode: 0o755 });
   const adapter = createKimiAdapter();
   assert.equal(adapter.capabilities.skills, true);
-  const session = await adapter.openSession({ entryPath, cwd: root, action: "new", skills, environment: { homeDir: root, tempDir: root } });
+  const session = await adapter.openSession({ entryPath, cwd: root, action: "new", skills, environment: { homeDir: root, configDir: root, tempDir: root } });
   try {
+    assert.equal(await session.fileSize?.(), null);
+    const dir = join(root, "sessions", "workspace", "session_native");
+    await mkdir(join(dir, "agents", "main"), { recursive: true });
+    await writeFile(join(dir, "state.json"), JSON.stringify({ workDir: root }));
+    const wire = join(dir, "agents", "main", "wire.jsonl");
+    await writeFile(wire, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(wire, "日志 plus");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
     const setup = JSON.parse(await readFile(received, "utf8"));
     assert.deepEqual(setup.mounts, ["alpha", "beta"]);
     await session.close();
+    assert.equal(await session.fileSize?.(), null);
     await assert.rejects(lstat(setup.root), { code: "ENOENT" });
   } finally {
     await session.close();
   }
+});
+
+test("Kimi Daimon sizes its selected wire and returns null when missing or closed", async t => {
+  const root = await mkdtemp(join(tmpdir(), "kimi-wire-size-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const wire = join(await realpath(root), "wire.jsonl");
+  const plan = { command: "unused", args: [], cwd: root, env: {} };
+  const session = new KimiDaimonSession(plan, { root: await realpath(root), wire, cwd: root, key: "fixture", kernelId: "fixture" });
+  assert.equal(await session.fileSize(), null);
+  await writeFile(wire, "日志");
+  assert.equal(await session.fileSize(), Buffer.byteLength("日志"));
+  await writeFile(wire, "日志 plus");
+  assert.equal(await session.fileSize(), Buffer.byteLength("日志 plus"));
+  await session.close();
+  assert.equal(await session.fileSize(), null);
 });
 
 test("Kimi applies the selected native model and thinking effort before its first prompt", async t => {

@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -80,10 +80,19 @@ prompt(async () => {
         defaultModelId: "claude-sonnet-4",
       },
     });
+    assert.equal(await session.fileSize?.(), null);
+    const sessionDir = join(loc.environment!.homeDir!, ".factory", "sessions", "project");
+    await mkdir(sessionDir, { recursive: true });
+    const file = join(sessionDir, "droid-sess-1.jsonl");
+    await writeFile(file, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(file, "日志 plus");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
     const turn = await session.send("ping");
     assert.equal(turn.complete, true);
     assert.ok(turn.text?.includes(":200"));
     await session.close();
+    assert.equal(await session.fileSize?.(), null);
     assert.equal(seenPaths.at(-1), expectedPath);
     assert.ok(!seenPaths.at(-1)?.includes("/v1/v1"));
   }

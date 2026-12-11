@@ -45,7 +45,11 @@ prompt(() => "auggie acp reply");
     action: "new",
     environment: loc.environment,
   });
+  assert.equal(await session.fileSize?.(), 0);
   const turn = await session.send("hello auggie");
+  assert.ok((await session.fileSize?.())! > 0);
+  await session.close();
+  assert.equal(await session.fileSize?.(), null);
   assert.equal(turn.complete, true);
   assert.equal(turn.text, "auggie acp reply");
   await session.close();

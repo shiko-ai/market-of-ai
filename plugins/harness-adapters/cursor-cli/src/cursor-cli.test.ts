@@ -72,7 +72,11 @@ prompt(() => "cursor acp reply");
     action: "new",
     environment: loc.environment,
   });
+  assert.equal(await session.fileSize?.(), 0);
   const turn = await session.send("hi cursor");
+  assert.ok((await session.fileSize?.())! > 0);
+  await session.close();
+  assert.equal(await session.fileSize?.(), null);
   assert.equal(turn.complete, true);
   assert.equal(turn.text, "cursor acp reply");
   await session.close();

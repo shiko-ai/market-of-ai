@@ -25,7 +25,7 @@ import {
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
 import { ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
-import { adapterMethods, composeTuiCleanups, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter, prepareStandardCliTuiLaunch } from "@vortex-of-ai/ai-tide-core/adapter";
+import { adapterMethods, checkNativeSessionId, composeTuiCleanups, discoverStandardNativeAssets, mountHarnessSkills, pageHistory, serveHarnessAdapter, prepareStandardCliTuiLaunch } from "@vortex-of-ai/ai-tide-core/adapter";
 import { ZcodeAuthController } from "./auth.js";
 import { prepareZcodeProfile, shareZcodeLogin, zcodeLocation, zcodeLoginStatus } from "./location.js";
 import { connectZcodeAppServer } from "./protocol.js";
@@ -302,7 +302,13 @@ export class ZcodeAdapter implements HarnessAdapter {
         sessionId: nativeSessionId,
         deliveryKind: "desktop-continuous",
       });
-      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), cleanup);
+      return new ZcodeSession(client, nativeSessionId, selectModel(res, options), cleanup, async () => {
+        try {
+          const root = await realpath(join(plan.env.ZCODE_STORAGE_DIR, "cli", "rollout"));
+          const file = join(root, `model-io-${checkNativeSessionId(nativeSessionId)}.jsonl`);
+          return await realpath(file) === file ? file : undefined;
+        } catch { return undefined; }
+      });
     } catch (error) {
       await client.stop();
       await cleanup();
@@ -373,7 +379,7 @@ export const zcodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.fileSize"],
       },
     ],
   },
