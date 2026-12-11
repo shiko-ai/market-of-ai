@@ -218,6 +218,26 @@ test("MarketSupplyPanel renders green-reuse, confirm-degraded, no-supply, WP1 al
   assert.match(greenHtml, /切换其他本机供给（2）/);
   assert.doesNotMatch(greenHtml, /<select\b|<datalist\b/i);
 
+  // P3 regression: canonical English backend summaryMessage renders localized Chinese in zh-CN
+  const backendEnglishSummaries = [
+    { status: "green-reuse", summaryMessage: "The selected supply is compatible.", expect: /实时验证支持目标模型/ },
+    { status: "green-reuse", keepLocalModelSelected: true, summaryMessage: "Keep the local model and its supply.", expect: /已选择保留本机模型与原供给/ },
+    { status: "green-reuse", keepLocalModelSelected: true, choice: { keepLocalModel: false }, summaryMessage: "Keep the local model and its supply.", expect: /已保留本机模型与原供给/ },
+    { status: "confirm-degraded", summaryMessage: "Confirm the selected model supply to continue.", expect: /请核对下方排序后的可用本机供给/ },
+    { status: "no-supply", summaryMessage: "Configure a compatible engine or gateway and refresh.", expect: /本机暂未检测到支持目标模型的已就绪供给/ },
+  ];
+  for (const { choice, expect: expectRe, ...overrides } of backendEnglishSummaries) {
+    const zhHtml = renderToStaticMarkup(
+      createElement(MarketSupplyPanel, {
+        plan: { ...greenPlan, ...overrides },
+        choice,
+        onSelectCandidate: () => {},
+      }),
+    );
+    assert.match(zhHtml, expectRe);
+    assert.doesNotMatch(zhHtml, /The selected supply is compatible\.|Keep the local model and its supply\.|Confirm the selected model supply to continue\.|Configure a compatible engine or gateway and refresh\./);
+  }
+
   // WP1 M-04 alias outbound model notice + WP1 M-05 ambiguous routes
   const aliasPlan = {
     ...greenPlan,
@@ -825,7 +845,7 @@ test("WP6 B-4/M-21: structured guardDetail, issues, reviews, and warnings render
           kind: "identity",
           action: "add",
           name: "Coder",
-          referencedBy: ["backend-a", "backend-b"],
+          referencedBy: ["backend-a", "backend-b", "项目组共享工具"],
           collision: { existingLocalId: "coder", suggestedLocalId: "coder-2", canKeepExisting: true },
           confirmationId: "c-en",
           confirmed: false,
@@ -841,6 +861,7 @@ test("WP6 B-4/M-21: structured guardDetail, issues, reviews, and warnings render
   assert.match(diffHtml, /Three-Way Asset Diff/);
   assert.match(diffHtml, /Sealed Baseline/);
   assert.match(diffHtml, /Save as “coder-2”/);
+  assert.match(diffHtml, /Shared Group Tools/);
   assert.doesNotMatch(diffHtml, /[\u4e00-\u9fff]/);
 
   const adoptedHtml = renderToStaticMarkup(

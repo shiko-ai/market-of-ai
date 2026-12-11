@@ -114,9 +114,20 @@ function formatShortTime(raw?: string): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+const CANONICAL_BACKEND_SUMMARIES = new Set([
+  "Keep the local model and its supply.",
+  "The selected supply is compatible.",
+  "Confirm the selected model supply to continue.",
+  "Configure a compatible engine or gateway and refresh.",
+]);
+
 function localizedSummary(plan: MarketSupplyPlan, en: boolean): string {
   const raw = plan.summaryMessage?.trim();
-  if (raw && (!en || !CJK_RE.test(raw))) return raw;
+  const isCanonical = Boolean(raw && CANONICAL_BACKEND_SUMMARIES.has(raw));
+  if (raw && !isCanonical && (en ? !CJK_RE.test(raw) : CJK_RE.test(raw))) {
+    return raw;
+  }
+  if (plan.keepLocalModelSelected) return pt("path.supply.keepLocalSummary");
   if (plan.status === "green-reuse") return pt("path.supply.greenDefaultSummary");
   if (plan.status === "confirm-degraded") return pt("path.supply.degradedDefaultSummary");
   return pt("path.supply.noneDefaultSummary");

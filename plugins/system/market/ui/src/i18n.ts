@@ -868,6 +868,10 @@ const PATH_MESSAGES = {
   "path.supply.status.green": { "zh-CN": "绿灯复用", en: "Ready · Verified" },
   "path.supply.status.degraded": { "zh-CN": "需确认供给适配", en: "Confirm supply" },
   "path.supply.status.none": { "zh-CN": "暂无可用供给", en: "No compatible supply" },
+  "path.supply.keepLocalSummary": {
+    "zh-CN": "已保留本机模型与原供给，仅升级其余字段。",
+    en: "Keeping the local model and its supply.",
+  },
   "path.supply.greenDefaultSummary": {
     "zh-CN": "当前供给已实时验证支持目标模型，可直接沿用，无需重新配置。",
     en: "Current supply is live-verified for the target model and ready to reuse with zero reconfiguration.",
@@ -1176,6 +1180,7 @@ const PATH_MESSAGES = {
   "path.dep.action.remove": { "zh-CN": "上游移除引用", en: "Removed upstream" },
   "path.dep.action.missing-local": { "zh-CN": "本机缺失组合", en: "Missing locally" },
   "path.dep.referencedBy": { "zh-CN": "引用席位（{count}）", en: "Referenced by ({count})" },
+  "path.dep.refSharedTools": { "zh-CN": "项目组共享工具", en: "Shared Group Tools" },
   "path.dep.collisionTitle": {
     "zh-CN": "本机已存在同名资源「{id}」，请选择处理方式：",
     en: "Local resource “{id}” already exists. Choose how to proceed:",

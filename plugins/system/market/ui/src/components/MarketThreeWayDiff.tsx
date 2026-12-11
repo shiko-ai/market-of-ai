@@ -312,6 +312,13 @@ function DiffFieldCard({
   );
 }
 
+function formatDependencyRefLabel(ref: string): string {
+  if (ref === "项目组共享工具" || ref === "sharedTools") {
+    return pt("path.dep.refSharedTools");
+  }
+  return ref;
+}
+
 function FoldChevron({ open }: { open: boolean }) {
   return (
     <svg className="sp-fold-chevron" data-open={open ? "true" : "false"} viewBox="0 0 16 16" aria-hidden="true">
@@ -430,7 +437,7 @@ function DependencyCard({
           </span>
           <div className="market-dep-ref-chips">
             {delta.referencedBy.map((ref) => (
-              <span key={ref} className="market-mini-chip">{ref}</span>
+              <span key={ref} className="market-mini-chip">{formatDependencyRefLabel(ref)}</span>
             ))}
           </div>
         </div>
