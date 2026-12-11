@@ -1,10 +1,10 @@
-// node scripts/assessment-cases/replay.mjs /path/to/path-of-ai/dist/agora-secretary-assessment.js
+// node scripts/assessment-cases/replay.mjs /path/to/market-of-ai/plugins/system/evaluation/dist/market-secretary-assessment.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-if (!process.argv[2]) throw Error('请提供已构建的 Path 桌面 agora-secretary-assessment.js 路径');
+if (!process.argv[2]) throw Error('请提供已构建的 Market 插件 market-secretary-assessment.js 路径');
 const { prepareAssessment, answerFiles, checkAnswer, judgeResult } = await import(pathToFileURL(resolve(process.argv[2])));
 const root = process.argv[3] ? pathToFileURL(resolve(process.argv[3]) + sep) : new URL('../../', import.meta.url);
 const read = (file, dir = root) => readFile(new URL(file, dir), 'utf8');

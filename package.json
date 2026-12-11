@@ -2,7 +2,7 @@
   "name": "@shiko-ai/market-of-ai",
   "version": "0.1.0",
   "private": true,
-  "description": "Market of AI · AI 云石市集 (Cloudstone Market) — Unified Shiko ecosystem marketplace (catalog, eval library, official channels & harness adapters)",
+  "description": "Market of AI · Shiko 市场 (Shiko Market) — Unified Shiko ecosystem marketplace (catalog, eval library, official channels & harness adapters)",
   "type": "module",
   "engines": {
     "node": ">=20"

@@ -1,0 +1,48 @@
+{
+  "name": "@shiko-ai/evaluation-plugin",
+  "version": "0.1.7",
+  "description": "评测 · Shiko Evaluation",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "ui",
+    "plugin.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/sync-manifest.mjs && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/build-ui.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "check:boundaries": "node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-boundaries.mjs",
+    "clean": "rm -rf dist",
+    "pack:release": "pnpm run build && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/pack-release.mjs",
+    "test": "node --test dist/*.test.js tests/engineering-lab.integration.mjs tests/assessment-library.vectors.mjs tests/assessment-skill.integration.mjs ui/tests/*.test.mjs",
+    "verify": "tsc -p tsconfig.json && node ./node_modules/@vortex-of-ai/ai-tide-core/scripts/check-repo-health.mjs && pnpm run typecheck && pnpm run check:boundaries && pnpm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@shiko-ai/system-shared": "workspace:*",
+    "@vortex-of-ai/ai-law-contracts": "link:../../../../vortex-of-ai/packages/ai-law-contracts",
+    "@vortex-of-ai/ai-tide-core": "link:../../../../vortex-of-ai/packages/ai-tide-core",
+    "@vortex-of-ai/ai-weaver-ui": "link:../../../../vortex-of-ai/packages/ai-weaver-ui",
+    "@vortex-of-ai/ai-scroll-spec": "link:../../../../vortex-of-ai/packages/ai-scroll-spec"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "semver": "^7.7.2",
+    "@types/semver": "^7.7.0",
+    "tar": "^7.5.24",
+    "typescript": "^5.8.3"
+  }
+}

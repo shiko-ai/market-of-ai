@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+data/
+.tmp/
+ui/app.js
+ui/styles.css
