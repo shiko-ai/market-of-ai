@@ -18,7 +18,7 @@ const protocolLabels: Record<(typeof providerProtocols)[number], string> = {
   "anthropic-messages": "Anthropic 接口 (anthropic-messages)",
 };
 const blankMember = () => ({ id: "", name: "", role: "", identity: "", instructions: "" });
-const slugOf = (identity: string) => identity.split("/").at(-1) ?? "";
+const slugOf = (identity?: string) => identity?.split("/").at(-1) ?? "";
 
 function IdentityField({ value, options, onChange, disabled }: {
   value: string; options: string[]; onChange: (value: string) => void; disabled: boolean;
@@ -44,7 +44,7 @@ function GroupFields({ value, identities, onChange, disabled }: { value: Group; 
         </div>
         <PublicationTextArea label="岗位职责" value={member.role} required onChange={role => update({ role })}/>
         <PublicationTextArea label="岗位手册 / 指令（选填）" value={member.instructions ?? ""} onChange={instructions => update({ instructions })}/>
-        <IdentityField value={member.identity} options={identities} disabled={disabled} onChange={identity => update({ identity })}/>
+        <IdentityField value={member.identity ?? ""} options={identities} disabled={disabled} onChange={identity => update({ identity })}/>
         {value.members.length > 1 && <div><Button size="small" variant="quiet" onClick={() => onChange({ ...value,
           leadMemberId: member.id === value.leadMemberId ? "" : value.leadMemberId,
           members: value.members.filter((_, i) => index !== i),
