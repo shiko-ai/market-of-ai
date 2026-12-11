@@ -114,7 +114,8 @@ test("CodeBuddy isolates the matching product or enterprise account and rejects 
 test("CodeBuddy probes, launches and resumes with projected permissions over ACP", async (t) => {
   const cwd = await temporary(t), entryPath = await fakeCli(cwd), adapter = createCodebuddyAdapter(), extra = join(cwd, "extra");
   await mkdir(extra);
-  const base = { entryPath, cwd }, model = "example-org/shiko-test-model";
+  const configDir = join(cwd, "profile");
+  const base = { entryPath, cwd, environment: { homeDir: cwd, configDir } }, model = "example-org/shiko-test-model";
   await assert.rejects(adapter.openSession({ ...base, action: "new", permissionMode: "read-only",
     modelEndpoint: { protocol: "openai-chat", baseUrl: "http://127.0.0.1:1", apiKey: "fixture" } }),
     { code: "FAILED_PRECONDITION", message: /gateway sessions/ });
@@ -128,9 +129,18 @@ test("CodeBuddy probes, launches and resumes with projected permissions over ACP
   assert.deepEqual([probed.available, probed.version], [true, version]);
   const session = await adapter.openSession({ ...base, action: "new", model: "glm-5.0", reasoningEffort: "high" });
   t.after(() => session.close());
+  assert.equal(await session.fileSize?.(), null);
+  const sessionDir = join(configDir, "projects", "workspace");
+  await mkdir(sessionDir, { recursive: true });
+  const sessionFile = join(sessionDir, "fresh.jsonl");
+  await writeFile(sessionFile, "日志");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+  await writeFile(sessionFile, "日志 plus");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
   const turn = await session.send("ping");
   assert.deepEqual([turn.complete, turn.text], [true, "pong from codebuddy"]);
   await session.close();
+  assert.equal(await session.fileSize?.(), null);
   const saved = { ...base, nativeSessionId: "fresh" };
   const resumed = await adapter.openSession({ ...saved, action: "resume" });
   t.after(() => resumed.close());
@@ -178,4 +188,24 @@ test("CodeBuddy probes, launches and resumes with projected permissions over ACP
     try { assert.deepEqual(JSON.parse((await session.send("hi")).text ?? ""), [{ sessionId: nativeSessionId, configId: "mode", value }]); }
     finally { await session.close(); }
   }
+});
+
+test("CodeBuddy gateway sizes its own headless transcript", async t => {
+  const root = await temporary(t), entryPath = await fakeCli(root), configDir = join(root, "gateway");
+  const session = await createCodebuddyAdapter().openSession({
+    entryPath, cwd: root, action: "resume", nativeSessionId: "thread",
+    environment: { homeDir: root, configDir },
+    modelEndpoint: { baseUrl: "http://127.0.0.1:1", apiKey: "fixture", defaultModelId: "fixture" },
+  });
+  try {
+    assert.equal(await session.fileSize?.(), null);
+    const dir = join(configDir, "shiko-profile", "projects", "workspace");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "thread.jsonl");
+    await writeFile(file, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(file, "日志 plus");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
+  } finally { await session.close(); }
+  assert.equal(await session.fileSize?.(), null);
 });

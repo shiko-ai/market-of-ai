@@ -1,7 +1,7 @@
 import { lstat, open, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createRequire } from "node:module";
-import { readUsage } from "./usage.js";
+import { findMiniMaxSessionFile, readUsage } from "./usage.js";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -384,6 +384,7 @@ export class MiniMaxCodeAdapter implements HarnessAdapter {
       if (effort && effort !== "default" && findOption("thinkingEffort")) await setOption("thinkingEffort", effort);
       return new AcpStdioSession({
         label: this.displayName, targetId: this.targetId, connection, nativeSessionId, configOptions,
+        locateFile: id => findMiniMaxSessionFile(plan.env[PROFILE_ENV], id),
         usingGateway: Boolean(options.modelEndpoint),
         initialTranscript: replay.finish(), initialUsage, initialCommands: commands.read(nativeSessionId, attached),
         approvePermissionOnce: params => isConfiguredAcpMcpPermission(params, configured),
@@ -422,7 +423,7 @@ export const miniMaxCodeAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for MiniMax Code CLI via ACP stdio.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createMiniMaxCodeAdapter(), context);

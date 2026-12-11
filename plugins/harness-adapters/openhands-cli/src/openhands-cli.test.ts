@@ -71,7 +71,11 @@ prompt(async () => {
         defaultModelId: "claude-sonnet-4",
       },
     });
+    assert.equal(await session.fileSize?.(), 0);
     const turn = await session.send("ping");
+    assert.ok((await session.fileSize?.())! > 0);
+    await session.close();
+    assert.equal(await session.fileSize?.(), null);
     assert.equal(turn.complete, true);
     assert.ok(turn.text?.includes(":200"));
     await session.close();

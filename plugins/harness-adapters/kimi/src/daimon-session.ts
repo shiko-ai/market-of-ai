@@ -11,7 +11,7 @@ import {
 import { ensureDir, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
 import { buildSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import { daimonContextWindow, daimonHasLogin, daimonRunConfig, readDaimonConfig } from "./daimon-config.js";
-import { daimonConversations, type DaimonConversation } from "./daimon-store.js";
+import { daimonConversations, openDaimonFile, type DaimonConversation } from "./daimon-store.js";
 import { readDaimonWire, type DaimonTurn, type DaimonWire } from "./daimon-wire.js";
 import { KIMI_TARGET_ID } from "./shared.js";
 
@@ -50,6 +50,14 @@ export class KimiDaimonSession implements HarnessSession {
 
   get nativeSessionId(): string | null {
     return this.conversation?.key ?? null;
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closed || !this.conversation) return null;
+    const file = await openDaimonFile(this.conversation.root, this.conversation.wire).catch(() => undefined);
+    if (!file) return null;
+    try { const info = await file.stat(); return this.closed ? null : info.size; }
+    finally { await file.close(); }
   }
 
   async status(): Promise<HarnessSessionStatus> {

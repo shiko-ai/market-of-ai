@@ -65,6 +65,10 @@ test("qoder passes the selected effort before the first ACP prompt even without 
     entryPath, cwd: root, action: "new", model: "fixture", reasoningEffort: "high", environment: { homeDir: root },
   });
   t.after(() => session.close());
+  assert.equal(await session.fileSize?.(), 0);
   await session.send("First prompt");
+  assert.ok((await session.fileSize?.())! > 0);
+  await session.close();
+  assert.equal(await session.fileSize?.(), null);
   assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { model: "fixture", effort: "high" });
 });

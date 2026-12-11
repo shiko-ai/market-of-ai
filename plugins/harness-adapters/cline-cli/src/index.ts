@@ -1,5 +1,6 @@
 import { prepareTuiMcpProfile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -25,6 +26,7 @@ import {
 import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   adapterMethods,
+  checkNativeSessionId,
   commonCliExtraDirs,
   connectAcpStdio,
   discoverStandardNativeAssets,
@@ -287,6 +289,15 @@ export class ClineCliAdapter implements HarnessAdapter {
         cwd: plan.cwd,
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
+        locateFile: async id => {
+          try {
+            const sessionId = checkNativeSessionId(id);
+            const sessions = plan.env.CLINE_SESSION_DATA_DIR || join(plan.env.CLINE_DATA_DIR || join(plan.env[PROFILE_ENV], "data"), "sessions");
+            const root = await realpath(sessions);
+            const file = join(root, sessionId, `${sessionId}.messages.json`);
+            return await realpath(file) === file ? file : undefined;
+          } catch { return undefined; }
+        },
         rawMcpServers: options.mcpServers,
         mcpEnv,
         mcpExtraDirs: commonCliExtraDirs(),
@@ -341,7 +352,7 @@ export const clineCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Cline CLI (cline) via ACP stdio with BYOK OpenAI/Anthropic gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.session.fileSize", "adapter.tui.prepare", "adapter.tui.cleanup"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createClineCliAdapter(), context);

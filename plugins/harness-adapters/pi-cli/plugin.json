@@ -27,6 +27,7 @@
         "adapter.session.steer",
         "adapter.session.interrupt",
         "adapter.session.history",
+        "adapter.session.fileSize",
         "adapter.session.close",
         "adapter.models.list",
         "adapter.nativeAssets.discover",

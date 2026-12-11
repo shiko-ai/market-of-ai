@@ -109,9 +109,17 @@ test("OpenCode keeps confirmed usage across zero-init cancel and honors native w
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 10000)"], { stdio: "ignore", detached: true });
   child.unref();
-  const session = new OpenCodeHttpSession({ child, baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, username: "u", password: "p", nativeSessionId: "s", requestTimeoutMs: 5000 });
+  const sizeRoot = await mkdtemp(join(tmpdir(), "opencode-http-size-"));
+  t.after(() => rm(sizeRoot, { recursive: true, force: true }));
+  const dir = join(sizeRoot, "opencode", "storage", "message", "s");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "m.json"), "日志");
+  const session = new OpenCodeHttpSession({ child, baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, username: "u", password: "p", nativeSessionId: "s", sizeEnv: { XDG_DATA_HOME: sizeRoot }, requestTimeoutMs: 5000 });
   t.after(async () => { child.kill("SIGKILL"); await session.close().catch(() => {}); server.closeAllConnections(); server.close(); });
+  assert.equal(await session.fileSize(), Buffer.byteLength("日志"));
   assert.deepEqual([(await session.send("1")).metrics?.contextPercent, (await session.send("2")).complete, (await session.status()).metrics?.contextPercent], [94, false, 94]);
   assert.deepEqual([(await session.send("3")).metrics?.contextPercent, (await session.send("4")).metrics?.contextWindowTokens, (await session.status()).metrics?.contextPercent], [18, 200_000, 90]);
   assert.deepEqual([(await session.send("5")).metrics?.contextWindowTokens, (await session.status()).metrics?.contextPercent], [undefined, undefined]);
+  await session.close();
+  assert.equal(await session.fileSize(), null);
 });

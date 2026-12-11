@@ -32,7 +32,7 @@ import {
 import { CodebuddyCnAuthController } from "./auth.js";
 import { codebuddyLocation, codebuddyLoginStatus, listCodebuddyModels, shareCodebuddyLogin } from "./location.js";
 import { CODEBUDDY_TARGET_ID, codebuddyEnv, codebuddyExtraDirs, nativeCodebuddyConfigDir } from "./shared.js";
-import { readUsage } from "./usage.js";
+import { findCodebuddySessionFile, readUsage } from "./usage.js";
 
 export { CODEBUDDY_TARGET_ID };
 
@@ -354,6 +354,7 @@ export class CodebuddyAdapter implements HarnessAdapter {
       cwd: plan.cwd,
       resume: options.action === "resume",
       nativeSessionId: options.nativeSessionId,
+      locateFile: id => findCodebuddySessionFile(plan.env.CODEBUDDY_CONFIG_DIR || nativeCodebuddyConfigDir(), id),
       rawMcpServers: options.mcpServers,
       mcpEnv: plan.env,
       mcpExtraDirs: codebuddyExtraDirs(),
@@ -412,7 +413,7 @@ export const codebuddyAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.gateway.configure"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.gateway.configure", "adapter.session.fileSize"],
       },
     ],
   },

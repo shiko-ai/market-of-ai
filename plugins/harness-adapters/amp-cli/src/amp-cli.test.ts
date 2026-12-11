@@ -64,18 +64,22 @@ console.log(JSON.stringify({ type: "result", subtype: "success", session_id: sid
   });
   t.after(off);
 
+  assert.equal(await session.fileSize?.(), 0);
   const turn1 = await session.send("hello amp");
   assert.equal(turn1.complete, true);
   assert.equal(turn1.nativeSessionId, "T-amp-thread-1");
   assert.equal(turn1.text, "first-turn");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("hello ampfirst-turn"));
 
   const turn2 = await session.send("follow up");
   assert.equal(turn2.complete, true);
   assert.equal(turn2.text, "continued:T-amp-thread-1");
+  assert.equal(await session.fileSize?.(), Buffer.byteLength("hello ampfirst-turnfollow upcontinued:T-amp-thread-1"));
 
   const hist = await session.history!();
   assert.equal(hist.messages.length, 4);
   await session.close();
+  assert.equal(await session.fileSize?.(), null);
 
   const calls = JSON.parse(await readFile(callsFile, "utf8")) as string[][];
   assert.equal(calls.length, 2);

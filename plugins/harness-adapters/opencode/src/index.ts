@@ -399,6 +399,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         username: SERVER_USERNAME,
         password,
         nativeSessionId: sessionId,
+        sizeEnv: launch.env,
         requestTimeoutMs: options.timeoutMs ?? 30_000,
         systemPrompt: options.systemPrompt,
         reasoningEffort: options.reasoningEffort,
@@ -431,7 +432,7 @@ export const openCodeAdapterPlugin: PluginModule = {
       {
         name: HARNESS_ADAPTER_CAPABILITY,
         version: 1,
-        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.command"],
+        methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.models.list", "adapter.usage.read", "adapter.session.command", "adapter.session.fileSize"],
       },
     ],
   },

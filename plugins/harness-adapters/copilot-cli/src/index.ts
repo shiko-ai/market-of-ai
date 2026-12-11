@@ -1,5 +1,6 @@
 import { prepareTuiMcpFile } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -22,9 +23,10 @@ import {
   type HarnessTuiPrepareOptions,
   type PluginModule,
 } from "@vortex-of-ai/ai-law-contracts";
-import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, runProcess } from "@vortex-of-ai/ai-tide-core";
+import { buildIsolatedEnv, ensureDir, findPathExecutables, isExecutableFile, isPathWithin, runProcess } from "@vortex-of-ai/ai-tide-core";
 import {
   adapterMethods,
+  checkNativeSessionId,
   commonCliExtraDirs,
   connectAcpStdio,
   discoverStandardNativeAssets,
@@ -300,6 +302,13 @@ export class CopilotCliAdapter implements HarnessAdapter {
         cwd: plan.cwd,
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
+        locateFile: async id => {
+          try {
+            const root = await realpath(join(plan.env[PROFILE_ENV], "session-state"));
+            const file = join(root, checkNativeSessionId(id), "events.jsonl");
+            return isPathWithin(root, file) && await realpath(file) === file ? file : undefined;
+          } catch { return undefined; }
+        },
         rawMcpServers: options.mcpServers,
         mcpEnv,
         mcpExtraDirs: commonCliExtraDirs(),
@@ -355,7 +364,7 @@ export const copilotCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for GitHub Copilot CLI (@github/copilot) via ACP stdio with BYOK gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createCopilotCliAdapter(), context);

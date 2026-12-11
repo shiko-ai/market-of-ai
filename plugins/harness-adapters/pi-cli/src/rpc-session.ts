@@ -1,5 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { lstat, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import {
   HARNESS_STEER_REASONS,
   failedPrecondition,
@@ -17,6 +19,7 @@ import {
   type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
 import { pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { isPathWithin } from "@vortex-of-ai/ai-tide-core";
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -56,6 +59,7 @@ export class PiRpcSession implements HarnessSession {
   private stdoutBuf = "";
   private stderrTail = "";
   private cleanupPromise?: Promise<void>;
+  private readonly sessionsDir: string;
 
   constructor(
     targetId: string,
@@ -63,6 +67,7 @@ export class PiRpcSession implements HarnessSession {
     private readonly cleanup: () => Promise<void>,
   ) {
     this.targetId = targetId;
+    this.sessionsDir = join(plan.env.PI_CODING_AGENT_DIR, "sessions");
     this.child = spawn(plan.command, plan.args, {
       cwd: plan.cwd,
       env: plan.env,
@@ -129,6 +134,20 @@ export class PiRpcSession implements HarnessSession {
         }
       });
     });
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closed) return null;
+    try {
+      const data = asRecord((await this.command({ type: "get_state" })).data);
+      const file = typeof data?.sessionFile === "string" ? resolve(data.sessionFile) : undefined;
+      const root = await realpath(this.sessionsDir);
+      if (file && isPathWithin(root, await realpath(file))) {
+        const info = await lstat(file);
+        if (!this.closed && info.isFile()) return info.size;
+      }
+    } catch { /* Session file may not be written yet. */ }
+    return null;
   }
 
   async status(): Promise<HarnessSessionStatus> {

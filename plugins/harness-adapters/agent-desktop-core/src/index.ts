@@ -120,7 +120,7 @@ export function selectDesktopWindow(
     : `Could not find an open ${profile.displayName} window.`, { code: "DESKTOP_WINDOW_NOT_FOUND" });
 }
 
-class DesktopSession implements HarnessSession {
+export class DesktopSession implements HarnessSession {
   readonly id = randomUUID();
   readonly targetId: string;
   private readonly listeners = new Set<(event: HarnessTurnEvent) => void>();
@@ -145,6 +145,10 @@ class DesktopSession implements HarnessSession {
 
   async status(): Promise<HarnessSessionStatus> {
     return { state: this.closed ? "exited" : "idle", nativeSessionId: this.nativeSessionId };
+  }
+
+  async fileSize(): Promise<null> {
+    return null;
   }
 
   async send(text: string, options: { messageId?: string } = {}): Promise<HarnessTurnResult> {

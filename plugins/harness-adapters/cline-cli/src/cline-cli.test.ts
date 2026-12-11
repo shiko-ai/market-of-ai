@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -72,7 +72,17 @@ prompt(async () => {
         defaultModelId: "claude-sonnet-4",
       },
     });
+    assert.equal(await session.fileSize?.(), null);
+    const dir = join(loc.environment!.configDir!, "data", "sessions", "cline-sess-1");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "cline-sess-1.messages.json");
+    await writeFile(file, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(file, "日志 plus");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
     const turn = await session.send("ping");
+    await session.close();
+    assert.equal(await session.fileSize?.(), null);
     assert.equal(turn.complete, true);
     assert.equal(turn.text, "cline:200");
     await session.close();

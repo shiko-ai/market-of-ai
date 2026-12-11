@@ -94,10 +94,19 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (handlers[method]) console.log(JSON.stringify({ id, result: handlers[method](params) }));
 });
 `);
-  const adapter = createZcodeAdapter(), resume = { entryPath, cwd, action: "resume" as const };
+  const adapter = createZcodeAdapter(), resume = { entryPath, cwd, action: "resume" as const,
+    environment: { homeDir: cwd, env: { SHIKO_SANDBOX_TMP_ROOT: cwd } } };
   for (const nativeSessionId of ["old-build", "already-yolo"]) {
     const session = await adapter.openSession({ ...resume, nativeSessionId });
     t.after(() => session.close());
+    assert.equal(await session.fileSize?.(), null);
+    const dir = join(cwd, ".zcode", "cli", "rollout");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, `model-io-${nativeSessionId}.jsonl`);
+    await writeFile(file, "日志");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志"));
+    await writeFile(file, "日志 plus");
+    assert.equal(await session.fileSize?.(), Buffer.byteLength("日志 plus"));
     const events: HarnessTurnEvent[] = [];
     session.onEvent(event => events.push(event));
     const result = await session.send("hi");
@@ -105,6 +114,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.deepEqual(events.filter(e => e.type === "turn-completed").map(e => e.result), [result]);
     assert.deepEqual(result.toolCalls, []);
     await session.close();
+    assert.equal(await session.fileSize?.(), null);
   }
 
   const homeDir = join(cwd, "gateway-profile");
@@ -114,7 +124,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const nativeConfig = JSON.stringify({ provider: { personal: { options: { apiKey: "personal-key" }, models: { native: {} } } } });
   await writeFile(desktopConfig, nativeConfig);
   const gateway = await adapter.openSession({ ...resume, nativeSessionId: "gateway-session",
-    environment: { homeDir }, modelEndpoint: {
+    environment: { homeDir, env: { SHIKO_SANDBOX_TMP_ROOT: cwd } }, modelEndpoint: {
       protocol: "openai-chat", baseUrl: "https://gateway.example/v1", apiKey: "lease-key", defaultModelId: "model",
     } });
   t.after(() => gateway.close());

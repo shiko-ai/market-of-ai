@@ -5,7 +5,7 @@ import {
   type HarnessSessionMetrics, type HarnessSessionStatus, type HarnessSteerOptions,
   type HarnessSteerResult, type HarnessTurnEvent, type HarnessTurnResult,
 } from "@vortex-of-ai/ai-law-contracts";
-import { buildSessionMetrics, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
+import { buildSessionMetrics, cachedFileSize, pageHistory } from "@vortex-of-ai/ai-tide-core/adapter";
 import type { ZcodeProtocolClient } from "./protocol.js";
 import { asRecord, asString, ZCODE_TARGET_ID } from "./shared.js";
 import { mapZcodeMessages } from "./transcript.js";
@@ -51,6 +51,7 @@ export class ZcodeSession implements HarnessSession {
   private closing?: Promise<void>;
   private restoreOnce?: Promise<void>;
   private lastMetrics?: HarnessSessionMetrics;
+  private readonly readFileSize: () => Promise<number | null>;
 
   private modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } };
 
@@ -59,7 +60,9 @@ export class ZcodeSession implements HarnessSession {
     readonly nativeSessionId: string,
     modelSelection?: { providerId: string; modelId: string; options?: { reasoningLevel: string } },
     private readonly restore?: () => Promise<void>,
+    locateFile?: () => Promise<string | undefined>,
   ) {
+    this.readFileSize = cachedFileSize(() => locateFile?.() ?? Promise.resolve(undefined));
     this.modelSelection = modelSelection;
     client.onNotification((method, params) => {
       const turn = this.activeTurn;
@@ -77,6 +80,12 @@ export class ZcodeSession implements HarnessSession {
       this.emit({ type: "session-closed", reason: this.closing ? undefined : error?.message ?? "ZCode disconnected." });
       this.listeners.clear();
     });
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closing || this.client.isClosed) return null;
+    const size = await this.readFileSize();
+    return this.closing || this.client.isClosed ? null : size;
   }
 
   private handleSessionEvent(turn: ActiveTurn, event: Record<string, unknown>) {

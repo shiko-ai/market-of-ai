@@ -31,6 +31,7 @@ import {
   findPathExecutables,
   isExecutableFile,
   runProcess,
+  walkFiles,
   writeJsonAtomic,
 } from "@vortex-of-ai/ai-tide-core";
 import {
@@ -330,6 +331,11 @@ export class DroidCliAdapter implements HarnessAdapter {
         cwd: plan.cwd,
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
+        locateFile: async id => {
+          const paths = await walkFiles(join(plan.env.HOME, ".factory", "sessions"), ".jsonl");
+          const matches = paths.filter(path => basename(path, ".jsonl") === id);
+          return matches.length === 1 ? matches[0] : undefined;
+        },
         rawMcpServers: options.mcpServers,
         mcpEnv,
         mcpExtraDirs: commonCliExtraDirs(),
@@ -384,7 +390,7 @@ export const droidCliAdapterPlugin: PluginModule = {
     version: createRequire(import.meta.url)("../plugin.json").version,
     description: "Harness adapter plugin for Factory Droid CLI (droid) via ACP stdio with BYOK customModels gateway support.",
     kind: "harness-adapter",
-    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup"] }],
+    capabilities: [{ name: HARNESS_ADAPTER_CAPABILITY, version: 1, methods: [...adapterMethods, "adapter.tui.prepare", "adapter.tui.cleanup", "adapter.session.fileSize"] }],
   },
   activate(context) {
     return serveHarnessAdapter(createDroidCliAdapter(), context);

@@ -89,6 +89,15 @@ async function findSession(root: string, nativeSessionId: string): Promise<Sessi
   }
 }
 
+export async function findKimiCliWire(profile: string, nativeSessionId: string, cwd: string): Promise<string | undefined> {
+  const session = await findSession(join(profile, "sessions"), nativeSessionId);
+  if (!session || (session.cwd && resolve(session.cwd) !== resolve(cwd))) return;
+  const agent = checkNativeSessionId(session.agent ?? "main");
+  const wire = join(session.dir, "agents", agent, "wire.jsonl");
+  const canonical = await realpath(wire).catch(() => undefined);
+  return canonical === wire && isPathWithin(session.root, wire) ? wire : undefined;
+}
+
 export async function hasKimiGatewaySession(profile: string, nativeSessionId: string, cwd: string): Promise<boolean> {
   const session = await findSession(join(kimiGatewayProfile(profile), "sessions"), nativeSessionId);
   return Boolean(session && (!session.cwd || resolve(session.cwd) === resolve(cwd)));

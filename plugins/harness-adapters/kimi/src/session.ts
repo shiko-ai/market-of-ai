@@ -9,7 +9,7 @@ import {
 import { JsonRpcPeer, LineTransport, spawnOwned, stopOwned } from "@vortex-of-ai/ai-tide-core";
 import {
   acpCommandsUpdate, buildSessionMetrics, extractAcpPromptUsage, extractAcpUsageUpdate, extractServedModel,
-  mergeSessionMetrics, pageHistory, type AcpUsageUpdate,
+  cachedFileSize, mergeSessionMetrics, pageHistory, type AcpUsageUpdate,
 } from "@vortex-of-ai/ai-tide-core/adapter";
 import { asRecord, asString, KIMI_TARGET_ID } from "./shared.js";
 
@@ -112,6 +112,7 @@ export class KimiAcpSession implements HarnessSession {
   private readonly approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
   private readonly cleanup?: () => Promise<void>;
   private cleanupOnce?: Promise<void>;
+  private readonly readFileSize: () => Promise<number | null>;
 
   constructor(
     private readonly connection: KimiAcpConnection,
@@ -123,10 +124,12 @@ export class KimiAcpSession implements HarnessSession {
       initialCommands?: readonly HarnessNativeCommand[];
       approvePermissionOnce?: (params: Record<string, unknown>) => boolean;
       cleanup?: () => Promise<void>;
+      locateFile?: () => Promise<string | undefined>;
     },
   ) {
     this.approvePermissionOnce = options?.approvePermissionOnce;
     this.cleanup = options?.cleanup;
+    this.readFileSize = cachedFileSize(() => options?.locateFile?.() ?? Promise.resolve(undefined));
     this.servedModel = options?.model;
     this.commands = options?.initialCommands;
     this.updateModel(options?.configOptions);
@@ -262,6 +265,12 @@ export class KimiAcpSession implements HarnessSession {
       this.lastMetrics = { model: next, updatedAt: new Date().toISOString() };
       this.emit({ type: "metrics", messageId: this.activeTurn?.messageId, metrics: this.lastMetrics });
     }
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closing || this.connection.peer.isClosed) return null;
+    const size = await this.readFileSize();
+    return this.closing || this.connection.peer.isClosed ? null : size;
   }
 
   async status(): Promise<HarnessSessionStatus> {

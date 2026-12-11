@@ -9,6 +9,7 @@ import type { OpenCodeAcpConnection } from "./connection.js";
 import { exportOpenCodeV2Turn, readOpenCodeV2History } from "./history.js";
 import { readOpenCodeTurnEvidence } from "./turn-evidence.js";
 import { OpenCodeAcpTurn } from "./transcript.js";
+import { openCodeSessionSize } from "../file-size.js";
 
 type Turn = {
   messageId: string;
@@ -35,6 +36,7 @@ export class OpenCodeAcpSession implements HarnessSession {
     readonly nativeSessionId: string,
     private readonly historyOptions: HarnessReadHistoryOptions,
     configOptions: unknown,
+    private readonly sizeEnv: Record<string, string>,
   ) {
     this.updateModel(configOptions);
     connection.peer.onNotification("session/update", params => {
@@ -57,6 +59,12 @@ export class OpenCodeAcpSession implements HarnessSession {
       this.emit({ type: "session-closed", reason });
       this.listeners.clear();
     });
+  }
+
+  async fileSize(): Promise<number | null> {
+    if (this.closing || this.connection.peer.isClosed) return null;
+    const size = await openCodeSessionSize(this.sizeEnv, this.nativeSessionId, 2);
+    return this.closing || this.connection.peer.isClosed ? null : size;
   }
 
   private updateModel(options: unknown) {
