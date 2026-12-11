@@ -1,12 +1,13 @@
 import { join, posix } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { isValidShikoId, type PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
 import { directories, marketStateDir, object, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import { hash, type VerifiedMarketPackage } from './market-catalog-format.js';
 import { unsafeContributionText } from './market-contribution.js';
-import { fileFingerprint, resourceSnapshot } from './market-install-files.js';
+import { fileFingerprint, fingerprint, resourceSnapshot } from './market-install-files.js';
 import { error, packageDocument } from './market-install-resources.js';
 import type { McpValue } from './market-mcp-types.js';
-import { providerCapabilities, providerProtocols, templateDraftFields, templateEntries, templateFields, type TemplateCopy, type TemplateType } from './market-template-types.js';
+import { providerCapabilities, providerProtocols, templateDraftFields, templateEntries, templateFields, type TemplateCopy, type TemplateMergeField, type TemplateType } from './market-template-types.js';
 
 export const templateDraftPath = (home: string, type: TemplateType, id: string) => join(marketStateDir(home), 'template-copies', type, id + '.json');
 export const identityMarketId = (value: string) => value.startsWith('identity-templates/') ? value : 'identity-templates/' + value;
@@ -14,13 +15,12 @@ export const templateSource = (pkg: VerifiedMarketPackage, type: TemplateType) =
 const pick = (doc: Document, keys: readonly string[]) => Object.fromEntries(keys.flatMap(key =>
   Object.hasOwn(doc, key) && doc[key] !== undefined ? [[key, doc[key]]] : []));
 export const templateDraft = (type: TemplateType, doc: Document) => pick(doc, templateDraftFields[type]);
-export const roleFields = ['id', 'name', 'role', 'identity', 'instructions', 'tools'] as const;
-const revisionRoleFields = ['id', 'name', 'role', 'identity', 'instructions'] as const;
+export const roleFields = ['id', 'name', 'role', 'identity', 'harness', 'instructions', 'overrideName', 'fallbackIdentities', 'tools'] as const;
 
 export function publicTemplate(type: TemplateType, source: Document) {
   const result = pick(source, templateFields[type]);
   if (type === 'group_template' && Array.isArray(result.members)) {
-    result.members = result.members.map(raw => pick(object(raw, '模板成员'), revisionRoleFields));
+    result.members = result.members.map(raw => pick(object(raw, '模板成员'), roleFields));
   }
   if (type === 'provider_preset' && result.capabilities) {
     result.capabilities = pick(object(result.capabilities, '供应商能力'), providerCapabilities);
@@ -34,8 +34,59 @@ export function assignTemplateValue(doc: Document, field: string, value: McpValu
   else doc[field] = value;
 }
 
+export function templateDifference(path: string[], base: McpValue, local: McpValue, upstream: McpValue): TemplateMergeField[] {
+  if (isDeepStrictEqual(local, upstream)) return [];
+  const kind = isDeepStrictEqual(base, local) ? 'upstream' : isDeepStrictEqual(base, upstream) ? 'local' : 'conflict';
+  return [{ id: fingerprint(path), path, base, local, upstream, kind }];
+}
+
+function membersById(value: unknown) {
+  const result = new Map<string, Document>();
+  if (!Array.isArray(value)) return result;
+  for (const raw of value) {
+    const member = object(raw, '模板成员'), id = member.id;
+    if (typeof id !== 'string' || result.has(id)) throw error('INVALID_TEMPLATE_FIELD', '模板成员必须具有唯一 ID。');
+    result.set(id, { ...member });
+  }
+  return result;
+}
+
+export function mergeGroupMembers(base: unknown, local: unknown, upstream: unknown): TemplateMergeField[] {
+  const prior = membersById(base), current = membersById(local), next = membersById(upstream);
+  return [...new Set([...current.keys(), ...next.keys(), ...prior.keys()])].flatMap(id => {
+    const a = prior.get(id), b = current.get(id), c = next.get(id);
+    const path = ['members', id];
+    return a && b && c ? roleFields.flatMap(field => templateDifference([...path, field],
+      templateValue(a, field), templateValue(b, field), templateValue(c, field)))
+      : templateDifference(path, (a ?? null) as McpValue, (b ?? null) as McpValue, (c ?? null) as McpValue);
+  });
+}
+
+export function applyGroupMembers(local: unknown, upstream: unknown, changes: readonly TemplateMergeField[]) {
+  const current = membersById(local), next = membersById(upstream), order = [...current.keys()], upstreamOrder = [...next.keys()];
+  for (const row of changes) {
+    const [, id, field] = row.path;
+    if (field) {
+      const existing = current.get(id);
+      if (existing) assignTemplateValue(existing, field, row.upstream);
+    } else if (row.upstream === null) {
+      current.delete(id);
+      order.splice(order.indexOf(id), 1);
+    } else {
+      current.set(id, object(row.upstream, '模板成员'));
+      if (order.includes(id)) continue;
+      const upstreamIndex = upstreamOrder.indexOf(id);
+      const preceding = upstreamOrder.slice(0, upstreamIndex).reverse().find(key => order.includes(key));
+      const following = upstreamOrder.slice(upstreamIndex + 1).find(key => order.includes(key));
+      const index = preceding ? order.indexOf(preceding) + 1 : following ? order.indexOf(following) : order.length;
+      order.splice(index, 0, id);
+    }
+  }
+  return order.map(id => current.get(id)!);
+}
+
 function safeText(value: string) {
-  return !unsafeContributionText(value) && !/\bBearer\s+[\w.+/=-]{8,}|(?:^|\n)\s*(?:Authorization|X-API-Key|Cookie)\s*:\s*(?![<$])\S+/i.test(value);
+  return !unsafeContributionText(value) && !/\x00|\bBearer\s+[\w.+/=-]{8,}|(?:^|\n)\s*(?:Authorization|X-API-Key|Cookie)\s*:\s*(?![<$])\S+/i.test(value);
 }
 
 export function publicTemplateValue(value: McpValue): boolean {
@@ -99,18 +150,6 @@ export function validPublicAvatarDataURI(value: unknown): boolean {
   return data.length >= 12 && data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP';
 }
 
-function validToolRefList(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length > 32) return false;
-  return value.every(entry => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
-    const rec = entry as Record<string, unknown>;
-    if (rec.kind !== 'skill' && rec.kind !== 'mcp') return false;
-    const rawId = typeof rec.id === 'string' ? rec.id.trim() : '';
-    const slug = rec.kind === 'skill' ? rawId.replace(/^skills\//, '') : rawId.replace(/^mcps\//, '');
-    return isValidShikoId(slug);
-  });
-}
-
 export function publicTemplateField(field: string, value: McpValue) {
   if (field === 'avatar') return value === null || validPublicAvatarUrl(value);
   if (field === 'protocolUpstreamUrls') {
@@ -120,12 +159,35 @@ export function publicTemplateField(field: string, value: McpValue) {
   return publicTemplateValue(value) && (field !== 'defaultUpstreamUrl' || value === null || publicDestination(value));
 }
 
+function knownFallbacks(value: unknown, dependencies: Set<string>) {
+  if (!Array.isArray(value) || value.length > 8 || !value.every(id => typeof id === 'string' && dependencies.has(identityMarketId(id)))) return false;
+  const ids = value.map(identityMarketId);
+  return new Set(ids).size === ids.length;
+}
+
+function validTools(value: unknown) {
+  return Array.isArray(value) && value.length <= 32 && value.every(row => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const { id, kind, version } = row as Document;
+    const prefix = kind === 'skill' ? 'skills/' : kind === 'mcp' ? 'mcps/' : 'combinations/';
+    return (kind === 'skill' || kind === 'mcp' || kind === 'combination') && typeof id === 'string' &&
+      isValidShikoId(id.startsWith(prefix) ? id.slice(prefix.length) : id) && (version === undefined || typeof version === 'string')
+      && Object.keys(row).every(key => ['id', 'kind', 'version'].includes(key));
+  });
+}
+
 export function validTemplateField(type: TemplateType, field: string, value: McpValue, dependencies: Set<string>) {
   if (!templateFields[type].includes(field) || !publicTemplateField(field, value)) return false;
   if (value === null) return !required[type].includes(field);
   if (field === 'categories' || field === 'tags') return Array.isArray(value) && value.every(label => typeof label === 'string' && label.trim());
   const knownIdentity = (candidate: unknown) => typeof candidate === 'string' && dependencies.has(identityMarketId(candidate));
   if (field === 'identity') return knownIdentity(value);
+  if (field === 'fallbackIdentities') return knownFallbacks(value, dependencies);
+  if (field === 'leadDispatchOnly' || field === 'allowNonLeadSecretaryContact' || field === 'dispatchOnly') return typeof value === 'boolean';
+  if (field === 'fallback') return typeof value === 'object' && !Array.isArray(value) &&
+    Object.entries(value).every(([key, setting]) => key === 'mode' ? setting === 'prompt' || setting === 'auto'
+      : key === 'maxWaitHours' && typeof setting === 'number' && Number.isFinite(setting) && setting >= 0);
+  if (field === 'sharedTools') return validTools(value);
   if (field === 'leadMemberId') return isValidShikoId(value);
   if (field === 'members') {
     if (!Array.isArray(value) || !value.length) return false;
@@ -134,9 +196,12 @@ export function validTemplateField(type: TemplateType, field: string, value: Mcp
       if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
       if (!Object.keys(row).every(key => roleFields.some(field => key === field)) || !isValidShikoId(row.id) ||
         ['user', 'system', 'secretary'].includes(row.id) || ids.has(row.id) || typeof row.name !== 'string' || !row.name.trim() ||
-        typeof row.role !== 'string' || !knownIdentity(row.identity) ||
-        (row.instructions !== undefined && typeof row.instructions !== 'string') ||
-        (row.tools !== undefined && !validToolRefList(row.tools))) return false;
+        typeof row.role !== 'string' ||
+        !(row.harness === undefined ? knownIdentity(row.identity) : row.identity === undefined && isValidShikoId(row.harness)) ||
+        (row.overrideName !== undefined && (typeof row.overrideName !== 'string' || row.overrideName.length > 80 || /[\x00-\x1f\x7f]/.test(row.overrideName))) ||
+        (row.fallbackIdentities !== undefined && !knownFallbacks(row.fallbackIdentities, dependencies)) ||
+        (row.tools !== undefined && !validTools(row.tools)) ||
+        (row.instructions !== undefined && typeof row.instructions !== 'string')) return false;
       ids.add(row.id);
       return true;
     });
@@ -175,8 +240,6 @@ export function validTemplateField(type: TemplateType, field: string, value: Mcp
   if (field === 'defaultUpstreamUrl' || field === 'protocolUpstreamUrls') return true;
   if (field === 'avatar') return validPublicAvatarUrl(value);
   if (field === 'defaultModel') return typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s/.test(value);
-  if (field === 'sharedTools') return validToolRefList(value);
-  if (field === 'leadDispatchOnly' || field === 'allowNonLeadSecretaryContact' || field === 'dispatchOnly') return typeof value === 'boolean';
   if (field === 'patrolIntervalMinutes') return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1440;
   if (field === 'recommendedGovernance') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;

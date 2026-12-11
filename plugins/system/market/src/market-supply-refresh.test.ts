@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { notFound } from '@vortex-of-ai/ai-law-contracts';
 import type { PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
 import type { GatewayChoiceSource } from '@shiko-ai/system-shared';
-import { MarketSupplyRefresher, gatewaySourceKey } from './market-supply-refresh.js';
+import { MarketSupplyRefresher, gatewaySourceKey, harnessSourceKey } from './market-supply-refresh.js';
 
 const provider = (id: string, patch: Partial<GatewayChoiceSource> = {}): GatewayChoiceSource => ({
   id, name: id, diskDigest: 'digest', protocol: 'openai-chat', entryKind: 'provider', authMode: 'none', configConfirmed: true, document: {}, ...patch,
@@ -107,4 +107,17 @@ test('memo coalesces in-flight refreshes, expires after 20s, and respects force 
   gate.diskDigest = 'changed';
   await refresher.refreshInventory();
   assert.equal(count, 4);
+});
+
+test('a model read from local Harness configuration does not establish a live catalog', async () => {
+  const refresher = new MarketSupplyRefresher(host(method => {
+    if (method === 'harnesses.list') return { harnesses: [{ id: 'cli', name: 'CLI', targetId: 'codex', available: true }] };
+    if (method === 'harnesses.listModels') return { models: [{ id: 'configured' }], source: 'config' };
+    return {};
+  }));
+  const result = await refresher.refreshInventory();
+  const catalog = result.catalogs.get(harnessSourceKey('cli'));
+  assert.equal(catalog?.catalogKind, 'cached');
+  assert.equal(catalog?.state.freshness, 'cached-fallback');
+  assert.equal(result.summary.liveCount, 0);
 });

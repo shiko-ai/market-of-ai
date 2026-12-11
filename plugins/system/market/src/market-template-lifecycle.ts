@@ -2,20 +2,25 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isVortexError, type PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
-import { checkId, directories, object, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { checkId, directories, object, validateGroup, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import type { MarketCatalog, VerifiedMarketPackage } from './market-catalog.js';
 import { compareVersion, hash } from '@shiko-ai/system-shared';
-import { MarketInstallTransaction, fileFingerprint, fingerprint, jsonFile, resourceSnapshot } from '@shiko-ai/system-shared';
+import { MarketInstallError, MarketInstallTransaction, fileFingerprint, fingerprint, jsonFile, resourceSnapshot } from '@shiko-ai/system-shared';
 import { error } from '@shiko-ai/system-shared';
 import type { McpValue } from '@shiko-ai/system-shared';
 import { receiptPath, receiptState, templateReceipt, type Installations } from '@shiko-ai/system-shared';
-import { assignTemplateValue, identityMarketId, nativeTemplateSnapshot, publicTemplate, publicTemplateField, templateDraft, templateDraftPath,
+import { applyGroupMembers, assignTemplateValue, mergeGroupMembers, nativeTemplateSnapshot, publicTemplate, publicTemplateField, templateDifference, templateDraft, templateDraftPath,
   templateSource, templateValue, validTemplateField, validateTemplateDraft } from '@shiko-ai/system-shared';
 import { templateDraftFields, templateFields, templateReceiptKey, templateTargets, type TemplateContribution,
   type TemplateContributionPreview, type TemplateCopy, type TemplateFieldChange, type TemplateInstanceReceipt,
-  type TemplateMergeApply, type TemplateMergePreview, type TemplateMergeRequest, type TemplateType } from '@shiko-ai/system-shared';
+  type TemplateMergeApply, type TemplateMergePreview, type TemplateMergeRequest, type TemplateMergeResult, type TemplateType } from '@shiko-ai/system-shared';
+import { checkTemplateFallbacks, cleanRemovedSeats, containsPrivateTemplateRef, expandedToolScopes, marketReferences, mergeNativeMembers, nativeTemplateBindings,
+  portableLocalTemplate, secretaryTemplateCompatibility } from './market-template-bindings.js';
+import { MarketUpgradeDependencies, dependencyBindings, dependencyOption, identityRequirements } from './market-upgrade-dependencies.js';
+import type { MarketSupplyRefresher } from './market-supply-refresh.js';
 
 type Snapshot = { revision: string; document: Document };
+type SecretaryUpdate = { committed?: boolean; warning?: string | { code: string } };
 const stale = () => error('LOCAL_RESOURCE_CHANGED', '本机副本或安装记录在预览后发生变化，请重新预览。');
 const noBase = () => error('BASE_SNAPSHOT_UNAVAILABLE_OFFLINE', '无法核对该模板副本的封存基线。');
 const hiddenText = '本机值已隐藏';
@@ -23,9 +28,9 @@ const callWritten = <T>(host: PluginHostBridge, method: string, input: Document)
 export { nativeTemplateSnapshot };
 
 function bindingsFor(state: Installations, row: TemplateInstanceReceipt, base: VerifiedMarketPackage) {
-  if (row.bindings) return row.bindings;
-  const bindings: Record<string, string> = {};
+  const bindings = dependencyBindings(state, base, row.bindings);
   for (const dependency of base.dependency_lock) {
+    if (bindings[dependency.id]) continue;
     const matches = Object.values(state.identityInstances).filter(copy => copy.marketId === dependency.id && copy.base.version === dependency.version &&
       copy.base.commit === dependency.commit_sha && copy.base.content_sha256 === dependency.content_sha256);
     if (matches.length === 1) bindings[dependency.id] = matches[0].localId;
@@ -33,46 +38,17 @@ function bindingsFor(state: Installations, row: TemplateInstanceReceipt, base: V
   return bindings;
 }
 
-function localTemplate(type: TemplateType, native: Document, draft: Document, approved: Document, bindings: Record<string, string>) {
-  const document = publicTemplate(type, { ...native, ...draft }), hidden = new Set<string>();
-  function portableIdentity(value: unknown, before: unknown, field: string) {
-    const matches = Object.entries(bindings).filter(([, localId]) => localId === value);
-    if (matches.length === 1) {
-      const reference = matches[0][0];
-      return typeof before === 'string' && identityMarketId(before) === reference ? before : reference.split('/')[1];
-    }
-    hidden.add(field);
-    return hiddenText;
-  }
-  if (type === 'secretary_template') document.identity = portableIdentity(native.identity, approved.identity, 'identity');
-  if (type === 'group_template' && Array.isArray(document.members)) {
-    const prior = new Map((Array.isArray(approved.members) ? approved.members : []).map((row: Document) => [row.id, row.identity]));
-    document.members = document.members.map((member: Document) => {
-      const before = prior.get(member.id);
-      if (before === undefined && member.identity === undefined) return member;
-      return { ...member, identity: portableIdentity(member.identity, before, 'members') };
-    });
-  }
-  return { document, hidden };
-}
-
-function bindIdentity(value: unknown, bindings: Record<string, string>) {
-  const localId = typeof value === 'string' && bindings[identityMarketId(value)];
-  if (!localId) throw error('TEMPLATE_BINDING_REVIEW_REQUIRED', '新版身份需要显式绑定。请选择已绑定身份或另装副本。');
-  return localId;
-}
-
-function checkLead(doc: Document) {
-  if (!Array.isArray(doc.members) || !doc.members.some(member => member?.id === doc.leadMemberId)) {
-    throw error('TEMPLATE_LEAD_REQUIRED', '项目组领队必须仍在所选成员列表中。');
-  }
-}
+const identityDependencies = (release: VerifiedMarketPackage) => new Set([
+  ...(release.manifest.dependencies.identity_templates ?? []),
+  ...release.dependency_lock.filter(row => row.id.startsWith('identity-templates/')).map(row => row.id),
+]);
+const secretaryNativeFields = ['name', 'identity', 'bio', 'tags', 'soul', 'fallbackIdentities', 'dispatchOnly'] as const;
 
 export class MarketTemplates {
   private readonly key = randomBytes(32);
   private readonly receipts: string;
-  constructor(private readonly home: string, private readonly catalog: Pick<MarketCatalog, 'resolve' | 'templateBase'>,
-    private readonly host: PluginHostBridge) { this.receipts = receiptPath(home); }
+  constructor(private readonly home: string, private readonly catalog: Pick<MarketCatalog, 'resolve' | 'templateBase'> & Partial<Pick<MarketCatalog, 'mcpBase'>>,
+    private readonly host: PluginHostBridge, private readonly refresher?: Pick<MarketSupplyRefresher, 'refreshInventory'>) { this.receipts = receiptPath(home); }
 
   private sign(scope: unknown) { return createHmac('sha256', this.key).update(fingerprint(scope)).digest('hex'); }
 
@@ -86,7 +62,7 @@ export class MarketTemplates {
     const local = await this.local(copy);
     return Object.fromEntries(templateFields[local.type].flatMap(field => {
       const value = templateValue(local.document, field);
-      return value !== null && !local.hidden.has(field) && validTemplateField(local.type, field, value, local.dependencies)
+      return value !== null && !containsPrivateTemplateRef(value) && validTemplateField(local.type, field, value, local.dependencies)
         ? [[field, value]] : [];
     }));
   }
@@ -105,10 +81,10 @@ export class MarketTemplates {
     const archived = templateSource(base, type), approved = publicTemplate(type, archived);
     const draft = templateDraft(type, snapshot ? object(JSON.parse(snapshot.bytes.toString('utf8')), '公开模板') : archived);
     const bindings = bindingsFor(state, instance, base);
-    const { document, hidden } = localTemplate(type, native.document, draft, approved, bindings);
+    const document = portableLocalTemplate(type, { ...native.document, ...draft }, approved, bindings);
     const revision = fingerprint([fileFingerprint(snapshot), fileFingerprint(receipt), native.revision]);
-    const dependencies = new Set(base.manifest.dependencies.identity_templates ?? []);
-    return { copy, type, key, path, receipt, snapshot, native, instance, state, base, approved, draft, bindings, document, hidden, revision, dependencies };
+    const dependencies = identityDependencies(base);
+    return { copy, type, key, path, receipt, snapshot, native, instance, state, base, approved, draft, bindings, document, revision, dependencies };
   }
 
   private async unchanged(local: Awaited<ReturnType<MarketTemplates['local']>>) {
@@ -117,99 +93,164 @@ export class MarketTemplates {
     if (local.revision !== fingerprint([fileFingerprint(snapshot), fileFingerprint(receipt), native?.revision])) throw stale();
   }
 
-  private visible(field: string, value: McpValue, hidden = false) { return hidden || !publicTemplateField(field, value) ? hiddenText : value; }
+  private visible(field: string, value: McpValue) {
+    return containsPrivateTemplateRef(value) || !publicTemplateField(field, value) ? hiddenText : value;
+  }
 
   private async mergePlan(request: TemplateMergeRequest) {
+    if (request.resourceType === 'provider_preset') {
+      throw error('PROVIDER_PRESET_LOCAL_OWNED', '已安装的供应商属于本机供给。请前往「万径通AI」调整配置，或使用新 ID 另装新版。');
+    }
     const { target } = request, local = await this.local(request), row = local.instance;
     if (target.id !== row.marketId || compareVersion(target.version, row.base.version) <= 0) {
       throw error('TEMPLATE_UPGRADE_REQUIRED', '请选择同一模板的更高封存版本。');
     }
-    const candidate = (await this.catalog.resolve(target)).packages.at(-1);
+    const { packages } = await this.catalog.resolve(target), candidate = packages.at(-1);
     if (!candidate || candidate.id !== target.id || candidate.version !== target.version || candidate.commit_sha !== target.commit ||
       candidate.manifest.type !== local.type) throw error('PIN_MISMATCH', '模板与指定的封存版本不匹配。');
-    if (!isDeepStrictEqual(local.base.dependency_lock, candidate.dependency_lock)) {
-      throw error('TEMPLATE_BINDING_REVIEW_REQUIRED', '新版的锁定依赖发生变化。请通过安装预览另装副本并复核绑定。');
+    const { type } = local, upstream = publicTemplate(type, templateSource(candidate, type));
+    const fields = templateFields[type].flatMap(field => field === 'members'
+      ? mergeGroupMembers(local.approved.members, local.document.members, upstream.members)
+      : templateDifference([field], templateValue(local.approved, field), templateValue(local.document, field), templateValue(upstream, field)));
+    const openChoices = Object.keys(request.choices ?? {}).some(id => !fields.some(field => field.id === id))
+      || fields.some(field => field.kind === 'conflict' && !dependencyOption(request.choices, field.id));
+    const chosen = fields.filter(row =>
+      (dependencyOption(request.choices, row.id) ?? (row.kind === 'upstream' ? 'use-upstream' : 'keep-local')) === 'use-upstream');
+    const next = { ...local.document }, invalidFields = new Set<string>();
+    const dependencies = identityDependencies(candidate);
+    for (const { path: [field] } of chosen) {
+      if (!validTemplateField(type, field, templateValue(upstream, field), dependencies)) invalidFields.add(field);
     }
-    const source = templateSource(candidate, local.type);
-    if (local.type === 'provider_preset' && (source.tiers !== undefined || templateSource(local.base, local.type).tiers !== undefined)) {
-      throw error('TEMPLATE_BINDING_REVIEW_REQUIRED', '模型组预设请通过安装预览另装，并逐项复核本机网关绑定。');
+    for (const row of chosen) {
+      const [field] = row.path;
+      if (field !== 'members' && !invalidFields.has(field)) assignTemplateValue(next, field, row.upstream);
     }
-    const upstream = publicTemplate(local.type, source);
-    let modified = false;
-    const fields = templateFields[local.type].flatMap(field => {
-      const base = templateValue(local.approved, field), current = templateValue(local.document, field), next = templateValue(upstream, field);
-      const edited = !isDeepStrictEqual(base, current);
-      modified ||= edited;
-      if (isDeepStrictEqual(current, next)) return [];
-      const kind = !edited ? 'upstream' : isDeepStrictEqual(base, next) ? 'local' : 'conflict';
-      return [{ id: fingerprint([field]), path: [field], base, local: current, upstream: next, kind }] satisfies TemplateMergePreview['fields'];
-    });
-    const preview: TemplateMergePreview = { localId: local.copy.localId, base: row.base, target, status: modified ? 'three-way' : 'fast-forward',
-      previewId: this.sign(['merge', local.copy, target, candidate.content_sha256, local.revision, fields]),
+    if (type === 'group_template' && !invalidFields.has('members')) {
+      next.members = applyGroupMembers(local.document.members, upstream.members, chosen.filter(row => row.path[0] === 'members'));
+    }
+    const oldReferences = marketReferences(type, local.document), nextRefs = marketReferences(type, next);
+    const priorIds = new Set(oldReferences.map(ref => ref.marketId));
+    const supplyPackages = packages.filter(pkg => pkg.manifest.type === 'identity_template' &&
+      nextRefs.some(ref => ref.marketId === pkg.id && (!priorIds.has(pkg.id) || dependencyOption(request.dependencyOptions, pkg.id))));
+    const protocols = supplyPackages.flatMap(pkg => identityRequirements(pkg).requiredProtocol ?? []);
+    const inventory = supplyPackages.length ? await this.refresher?.refreshInventory({ forceRefresh: request.forceRefresh, requiredProtocols: protocols }) : undefined;
+    const deps = new MarketUpgradeDependencies(this.home, local.state, packages, candidate, inventory, request.dependencyOptions, request.confirmations,
+      value => this.sign([local.copy, value]), this.catalog.mcpBase?.bind(this.catalog));
+    for (const field of invalidFields) deps.issue('INVALID_TEMPLATE_FIELD', `封存字段 ${field} 无效。`, candidate.id, { field });
+    const bindings: Record<string, string> = {};
+    for (const ref of nextRefs) {
+      const { kind, marketId, label } = ref;
+      const binding = local.bindings[marketId];
+      const added = !priorIds.has(marketId);
+      const resolved = kind === 'combination' || candidate.dependency_lock.some(dep => dep.id === marketId)
+        ? await deps.resolve({ kind, marketId, owner: candidate, binding, added, label })
+        : !added && binding ? await deps.retain(kind, marketId, binding) : undefined;
+      if (resolved) bindings[marketId] = resolved;
+      else if (added && kind !== 'combination' && !candidate.dependency_lock.some(dep => dep.id === marketId)) {
+        deps.issue('DEPENDENCY_NOT_LOCKED', `缺少 ${marketId} 的已校验锁定版本。`, marketId, { id: marketId });
+      }
+    }
+    for (const { kind, marketId } of oldReferences) if (!nextRefs.some(ref => ref.marketId === marketId)) {
+      deps.remove(kind, marketId, local.base.dependency_lock.find(dep => dep.id === marketId)?.version);
+    }
+    await deps.checkCombinations();
+    if (type === 'group_template') {
+      const expanded = expandedToolScopes(local.document, next).filter(row => bindings[row.id]);
+      if (expanded.length) {
+        const tools = expanded.map(row => row.id), seats = [...new Set(expanded.flatMap(row => row.seats))];
+        const evidence = expanded.map(row => deps.bindingEvidence(row.kind, bindings[row.id]));
+        deps.review('tools', '确认扩大工具挂载范围', `${tools.join(', ')} · ${seats.join(', ')}`,
+          ['tool-scope', expanded, evidence], { code: 'TOOL_SCOPE_EXPANDED', params: { tools, seats } });
+      }
+    }
+    const draft = templateDraft(type, next), native = nativeTemplateBindings(type, next, bindings);
+    const id = local.copy.localId, expectedRevision = local.native.revision;
+    let writeNative: (() => Promise<TemplateMergeResult['warning']>) | undefined, nativeDecision: Document | undefined;
+    try {
+      if (type === 'group_template') {
+        const current = local.native.document;
+        const group = { ...current, ...native };
+        for (const field of templateFields.group_template) {
+          if (!Object.hasOwn(native, field) && !templateDraftFields.group_template.includes(field)) delete group[field];
+        }
+        group.members = mergeNativeMembers(native.members as Document[], current.members as Document[]);
+        cleanRemovedSeats(group);
+        checkTemplateFallbacks(group.members as Document[]);
+        validateGroup(group);
+        if (!isDeepStrictEqual(group, current)) {
+          const { current: snapshot } = await callWritten<{ current: Snapshot | null }>(this.host,
+            'market.templates.inspect', { id, group, description: group.description });
+          if (snapshot?.revision !== expectedRevision) throw stale();
+          const { updatedAt: _updatedAt, ...decision } = group;
+          nativeDecision = decision;
+          writeNative = async () => {
+            await callWritten(this.host, 'market.templates.save', { id, group, description: group.description, expectedRevision });
+            return undefined;
+          };
+        }
+      } else {
+        const current = local.native.document;
+        if (native.identity === undefined && current.identity !== undefined) native.identity = current.identity;
+        checkTemplateFallbacks([native]);
+        const patch = Object.fromEntries(secretaryNativeFields.flatMap(field =>
+          isDeepStrictEqual(native[field], current[field]) ? [] : [[field, native[field] ?? null]]));
+        if (patch.identity !== undefined) {
+          if (current.harness && !current.identity) throw error('SECRETARY_LOCAL_HARNESS_BOUND', '秘书仍绑定本机引擎。请选择保留原绑定，或先在「如AI所书」改绑身份。');
+          deps.review('auth', '确认更换秘书主身份', String(patch.identity), ['secretary-identity', id, expectedRevision, patch.identity],
+            { code: 'SECRETARY_IDENTITY_REBIND', params: { identityId: String(patch.identity) } });
+        }
+        if (Object.keys(patch).length) {
+          nativeDecision = patch;
+          writeNative = async () => {
+            const result = await callWritten<SecretaryUpdate>(this.host, 'market.secretaries.update', { id, expectedRevision, patch }).catch(cause => {
+              throw secretaryTemplateCompatibility(cause) ?? cause;
+            });
+            if (result.committed === false) throw error('SECRETARY_UPDATE_NOT_COMMITTED', '秘书模板没有保存。请重新预览后重试。');
+            const code = typeof result.warning === 'string' ? result.warning : result.warning?.code;
+            return result.committed && code ? { code } : undefined;
+          };
+        }
+      }
+    } catch (e) {
+      if (e instanceof MarketInstallError && e.code === 'LOCAL_RESOURCE_CHANGED') throw e;
+      deps.issue(e instanceof MarketInstallError ? e.code : 'INVALID_TEMPLATE_FIELD',
+        e instanceof MarketInstallError ? e.message : '合并后的模板未通过本机结构校验。');
+    }
+    const preview: TemplateMergePreview = { localId: id, base: row.base, target,
+      status: isDeepStrictEqual(local.approved, local.document) ? 'fast-forward' : 'three-way',
+      previewId: this.sign(['merge', local.copy, target, candidate.content_sha256, local.revision, nativeDecision, bindings, draft, deps.decision()]),
       fields: fields.map(row => {
         const [field] = row.path;
-        return { ...row, base: this.visible(field, row.base), local: this.visible(field, row.local, local.hidden.has(field)),
-          upstream: this.visible(field, row.upstream) };
-      }) };
-    return { local, candidate, preview, fields };
+        return { ...row, base: this.visible(field, row.base), local: this.visible(field, row.local), upstream: this.visible(field, row.upstream) };
+      }),
+      ready: !openChoices && deps.ready, reviews: deps.reviews, issues: deps.issues, dependencyDeltas: deps.deltas, supplyRefresh: inventory?.summary };
+    return { local, candidate, preview, deps, bindings, draft, writeNative, openChoices };
   }
 
   async mergePreview(request: TemplateMergeRequest) { return (await this.mergePlan(request)).preview; }
 
-  private async writeNative(local: Awaited<ReturnType<MarketTemplates['local']>>, patch: Record<string, McpValue>, tx: MarketInstallTransaction) {
-    const id = local.copy.localId, expectedRevision = local.native.revision;
-    if (!Object.keys(patch).length) return;
-    if (local.type === 'secretary_template') {
-      if (Object.hasOwn(patch, 'identity')) patch.identity = bindIdentity(patch.identity, local.bindings);
-      const applied = await callWritten<{ revision: string; previous: Document }>(this.host, 'market.secretaries.update', { id, expectedRevision, patch });
-      tx.defer(() => callWritten(this.host, 'market.secretaries.update', { id, expectedRevision: applied.revision, patch: applied.previous }));
-      return;
-    }
-    const group = { ...local.native.document };
-    for (const [field, value] of Object.entries(patch)) assignTemplateValue(group, field, value);
-    if (Array.isArray(patch.members)) {
-      const prior = new Map((local.native.document.members as Document[]).map(row => [row.id, row]));
-      group.members = patch.members.map(raw => {
-        const member = object(raw, '项目组成员'), { harness: _harness, ...previous } = prior.get(member.id) ?? {};
-        return { ...previous, ...member, identity: bindIdentity(member.identity, local.bindings) };
-      });
-    }
-    checkLead(group);
-    const applied = await callWritten<{ revision: string; previous: unknown }>(this.host, 'market.templates.save',
-      { id, group, description: group.description, expectedRevision });
-    tx.defer(() => callWritten(this.host, 'market.templates.rollback', { id, expectedRevision: applied.revision, previous: applied.previous }));
-  }
-
-  async mergeApply(request: TemplateMergeApply) {
-    const { local, candidate, fields, preview } = await this.mergePlan(request);
+  async mergeApply(request: TemplateMergeApply): Promise<TemplateMergeResult> {
+    const { local, candidate, preview, deps, bindings, draft, writeNative, openChoices } = await this.mergePlan({ ...request, forceRefresh: false });
     if (request.previewId !== preview.previewId) throw stale();
-    const choices = request.choices ?? {};
-    if (Object.keys(choices).some(id => !fields.some(field => field.id === id)) || fields.some(field => field.kind === 'conflict' && !choices[field.id])) {
-      throw error('TEMPLATE_CHOICE_REQUIRED', '请逐项选择保留本机或采用上游。');
-    }
-    const draft = { ...local.draft }, patch: Record<string, McpValue> = {};
-    for (const row of fields) {
-      const choice = choices[row.id], [field] = row.path;
-      if (choice !== 'use-upstream' && (choice || row.kind !== 'upstream')) continue;
-      if (!validTemplateField(local.type, field, row.upstream, local.dependencies)) throw error('INVALID_TEMPLATE_FIELD', `封存字段 ${field} 无效。`);
-      if (templateDraftFields[local.type].includes(field)) assignTemplateValue(draft, field, row.upstream);
-      else patch[field] = row.upstream;
-    }
+    if (openChoices) throw error('TEMPLATE_CHOICE_REQUIRED', '请逐项选择保留本机或采用上游。');
+    if (!preview.ready) throw error(preview.issues[0]?.code ?? 'CONFIRMATION_REQUIRED', preview.issues[0]?.message ?? '请处理待确认的模板依赖。');
     await this.unchanged(local);
-    const instance = { ...templateReceipt(candidate, local.type, local.copy.localId, local.bindings), updatedAt: new Date().toISOString() };
-    const state = { ...local.state, templateInstances: { ...local.state.templateInstances, [local.key]: instance } };
+    const instance = { ...templateReceipt(candidate, local.type, local.copy.localId, bindings), updatedAt: new Date().toISOString() };
+    const { state } = deps;
+    state.templateInstances[local.key] = instance;
     const saved = state.packages[instance.marketId];
     if (saved?.targets.some(ref => ref.kind === templateTargets[local.type] && ref.id === instance.localId)) {
       state.packages = { ...state.packages, [instance.marketId]: { ...saved, ...instance.base } };
     }
     const tx = new MarketInstallTransaction(this.home);
     try {
-      await this.writeNative(local, patch, tx);
+      await deps.apply(tx);
       if (!local.snapshot || !isDeepStrictEqual(draft, local.draft)) await tx.write(local.path, local.snapshot, jsonFile(draft));
       await tx.write(this.receipts, local.receipt, jsonFile(state));
+      const warning = await writeNative?.();
       await tx.cleanup();
       const { bindings: _bindings, ...result } = instance;
-      return { instance: result };
+      return { instance: result, ...(warning && { warning }) };
     } catch (cause) {
       await tx.rollback();
       if (isVortexError(cause) && cause.code === 'CONFLICT') throw stale();
@@ -226,9 +267,9 @@ export class MarketTemplates {
     const preview: TemplateContributionPreview = { localId: copy.localId, previewId: this.sign(['contribution', copy, local.revision, changes]),
       changes: changes.map(change => {
         const [field] = change.path;
-        const hidden = local.hidden.has(field);
-        return { path: change.path, id: fingerprint(change.path), before: this.visible(field, change.before), after: this.visible(field, change.after, hidden),
-          selectable: !hidden && publicTemplateField(field, change.before) && validTemplateField(local.type, field, change.after, local.dependencies) };
+        return { path: change.path, id: fingerprint(change.path), before: this.visible(field, change.before), after: this.visible(field, change.after),
+          selectable: !containsPrivateTemplateRef(change.after) && publicTemplateField(field, change.before)
+            && validTemplateField(local.type, field, change.after, local.dependencies) };
       }) };
     return { local, preview, changes };
   }
@@ -241,10 +282,11 @@ export class MarketTemplates {
     const allowed = new Set(preview.changes.filter(change => change.selectable).map(change => change.id)), chosen = new Set(selected);
     if (!chosen.size || selected.some(id => !allowed.has(id))) throw error('TEMPLATE_EXPORT_UNSAFE', '请选择可公开的改动。');
     const exported = changes.filter(change => chosen.has(fingerprint(change.path)));
-    if (local.type === 'group_template' && exported.some(change => change.path[0] === 'members' || change.path[0] === 'leadMemberId')) {
+    if (local.type !== 'provider_preset') {
       const proposed = { ...local.approved };
       for (const change of exported) assignTemplateValue(proposed, change.path[0], change.after);
-      checkLead(proposed);
+      if (local.type === 'group_template') cleanRemovedSeats(proposed);
+      checkTemplateFallbacks(local.type === 'group_template' ? proposed.members as Document[] : [proposed]);
     }
     await this.unchanged(local);
     return { schema: 'shiko-template-contribution-v1', resource_type: local.type, market_id: local.instance.marketId,

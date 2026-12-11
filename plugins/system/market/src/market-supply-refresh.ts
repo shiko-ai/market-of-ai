@@ -137,7 +137,7 @@ export class MarketSupplyRefresher {
             { harnessId: id, ...(accountId && { accountId }) }, CORE), remaining(deadline, PER_SOURCE_TIMEOUT_MS));
           if (!result) return fallback('timeout');
           if ('degraded' in result || !result.models?.length) return fallback('unsupported');
-          const cached = result.source === 'static';
+          const cached = result.source === 'static' || result.source === 'config';
           return { models: result.models, reasoningEfforts: result.reasoningEfforts, catalogKind: cached ? 'cached' : 'authoritative',
             state: { ...source, freshness: cached ? 'cached-fallback' : 'live', modelCount: result.models.length } };
         } catch (e) { return fallback(failure(isVortexError(e) ? e.code : undefined)); }
