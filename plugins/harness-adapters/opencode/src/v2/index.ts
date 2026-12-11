@@ -62,7 +62,7 @@ export class OpenCodeV2 {
       }
       return new OpenCodeAcpSession(connection, nativeSessionId, {
         entryPath: plan.command, cwd: plan.cwd, environment: options.environment, nativeSessionId,
-      }, configOptions);
+      }, configOptions, plan.env);
     } catch (error) {
       await connection.stop();
       throw error;

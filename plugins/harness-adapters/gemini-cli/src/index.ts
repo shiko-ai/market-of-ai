@@ -1,5 +1,6 @@
 import { prepareTuiMcpProfile, geminiMcpServers } from "@shiko-ai/cli-tui-core";
 import { createRequire } from "node:module";
+import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -295,13 +296,14 @@ export class GeminiCliAdapter implements HarnessAdapter {
     });
     try {
       const configured = new Set((options.mcpServers ?? []).map((server) => server.name).filter(Boolean));
-      return await openAcpSession(connection, {
+      const geminiDir = join(plan.env.GEMINI_CLI_HOME, ".gemini");
+      const session = await openAcpSession(connection, {
         label: this.displayName,
         targetId: this.targetId,
         cwd: plan.cwd,
         resume: options.action === "resume",
         nativeSessionId: options.nativeSessionId,
-        locateFile: id => findGeminiSessionFile(join(plan.env.GEMINI_CLI_HOME, ".gemini"), id),
+        locateFile: id => findGeminiSessionFile(geminiDir, id),
         rawMcpServers: options.mcpServers,
         mcpEnv: plan.env,
         mcpExtraDirs: commonCliExtraDirs(),
@@ -311,6 +313,15 @@ export class GeminiCliAdapter implements HarnessAdapter {
         usingGateway: false,
         approvePermissionOnce: (params) => isConfiguredGeminiMcpPermission(params, configured),
       });
+      // A live legacy session can migrate to JSONL while the original JSON remains.
+      // Resolve on each read so the shared path cache cannot keep reporting the old file.
+      session.fileSize = async () => {
+        if ((await session.status()).state === "exited" || !session.nativeSessionId) return null;
+        const file = await findGeminiSessionFile(geminiDir, session.nativeSessionId);
+        const info = file ? await lstat(file).catch(() => undefined) : undefined;
+        return (await session.status()).state === "exited" ? null : info?.isFile() ? info.size : null;
+      };
+      return session;
     } catch (error) {
       await connection.stop();
       throw error;

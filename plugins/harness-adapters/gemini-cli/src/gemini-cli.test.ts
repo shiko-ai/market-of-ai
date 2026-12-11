@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import {
   isSupportedGeminiCliVersion,
   parseGeminiCliVersion,
 } from "./index.js";
+import { findGeminiSessionFile } from "./usage.js";
 
 test("gemini-cli version/help parser excludes agy/antigravity and accepts @google/gemini-cli", () => {
   assert.equal(parseGeminiCliVersion("0.72.1\n"), "0.72.1");
@@ -87,21 +88,45 @@ prompt(() => "gemini mock reply");
     skills: [{ name: "code-review", dirPath: skillDir }],
     environment: loc.environment,
   });
+  t.after(() => session.close());
   const sessionDir = join(isolatedHome, ".gemini", "tmp", "project", "chats");
   await mkdir(sessionDir, { recursive: true });
   const sessionFile = join(sessionDir, "session-test.json");
+  const jsonlFile = sessionFile + "l";
+  assert.equal(await session.fileSize?.(), null);
   const first = JSON.stringify({ sessionId: "gem-sess-1", messages: ["日志"] });
   await writeFile(sessionFile, first);
   assert.equal(await session.fileSize?.(), Buffer.byteLength(first));
   const second = JSON.stringify({ sessionId: "gem-sess-1", messages: ["日志", "growth"] });
   await writeFile(sessionFile, second);
   assert.equal(await session.fileSize?.(), Buffer.byteLength(second));
+  const jsonl = JSON.stringify({ sessionId: "gem-sess-1", projectHash: "fixture" }) + "\n" +
+    JSON.stringify({ type: "user", content: "日志" }) + "\n";
+  await writeFile(jsonlFile, jsonl);
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(jsonl));
+  const growth = JSON.stringify({ type: "gemini", content: "growth" }) + "\n";
+  await appendFile(jsonlFile, growth);
+  assert.equal(await session.fileSize?.(), Buffer.byteLength(jsonl + growth));
+  const other = join(sessionDir, "session-other.jsonl");
+  await writeFile(other, JSON.stringify({ sessionId: "gem-sess-10" }) + "\n");
+  const jsonlSize = await session.fileSize?.();
+  assert.equal(jsonlSize, Buffer.byteLength(jsonl + growth));
+  await writeFile(other, JSON.stringify({ sessionId: "gem-sess-1" }) + "\n");
+  assert.equal(await session.fileSize?.(), null);
+  await rm(other);
+  await rm(sessionFile);
+  assert.equal(await session.fileSize?.(), jsonlSize);
+  await writeFile(other, JSON.stringify({ sessionId: "gem-sess-1" }) + "\n");
+  assert.equal(await session.fileSize?.(), null);
+  await rm(other);
   const turn = await session.send("hello gemini");
   assert.equal(turn.complete, true);
   assert.equal(turn.text, "gemini mock reply");
+  const pendingSize = session.fileSize?.();
   await session.close();
+  assert.equal(await pendingSize, null);
   assert.equal(await session.fileSize?.(), null);
-  await rm(sessionFile);
+  await rm(jsonlFile);
 
   const recorded = JSON.parse(await readFile(argvFile, "utf8"));
   assert.equal(recorded.geminiHome, isolatedHome);
@@ -141,4 +166,41 @@ prompt(() => "gemini mock reply");
   assert.equal(usage.scannedFiles[0]?.records[0]?.outputTokens, 300);
   assert.equal(usage.scannedFiles[0]?.records[0]?.cacheReadTokens, 400);
   assert.equal(usage.scannedFiles[0]?.records[0]?.reasoningTokens, 50);
+});
+
+test("Gemini locates bounded JSON and JSONL metadata without following symlinks or guessing collisions", async t => {
+  const root = await mkdtemp(join(tmpdir(), "gemini-size-locator-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const geminiDir = join(root, ".gemini"), chats = join(geminiDir, "tmp", "project", "chats");
+  await mkdir(chats, { recursive: true });
+  const id = 'session-"full-id', legacy = join(chats, "session-legacy.json");
+  await writeFile(legacy, JSON.stringify({ sessionId: id, messages: ["x".repeat(70 * 1024)] }));
+  assert.equal(await findGeminiSessionFile(geminiDir, id), await realpath(legacy));
+  assert.equal(await findGeminiSessionFile(geminiDir, 'session-"full'), undefined);
+
+  const jsonl = legacy + "l";
+  await writeFile(jsonl, JSON.stringify({ sessionId: id, projectHash: "fixture" }) + "\n" + JSON.stringify({ type: "gemini", content: "ok" }) + "\n");
+  assert.equal(await findGeminiSessionFile(geminiDir, id), await realpath(jsonl));
+  const anotherDir = join(geminiDir, "tmp", "other", "chats");
+  await mkdir(anotherDir, { recursive: true });
+  const other = join(anotherDir, "session-legacy.jsonl");
+  await writeFile(other, JSON.stringify({ sessionId: id }) + "\n");
+  assert.equal(await findGeminiSessionFile(geminiDir, id), undefined);
+  await rm(other);
+  await rm(jsonl);
+  const differentStem = join(chats, "session-other.jsonl");
+  await writeFile(differentStem, JSON.stringify({ sessionId: id }) + "\n");
+  assert.equal(await findGeminiSessionFile(geminiDir, id), undefined);
+  await rm(differentStem);
+
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "session-external.jsonl"), JSON.stringify({ sessionId: "outside-id" }) + "\n");
+  await symlink(outside, join(geminiDir, "tmp", "linked-dir"));
+  await symlink(join(outside, "session-external.jsonl"), join(chats, "session-linked.jsonl"));
+  assert.equal(await findGeminiSessionFile(geminiDir, "outside-id"), undefined);
+  const otherGemini = join(root, "other-gemini");
+  await mkdir(otherGemini);
+  await symlink(join(geminiDir, "tmp"), join(otherGemini, "tmp"));
+  assert.equal(await findGeminiSessionFile(otherGemini, id), undefined);
 });

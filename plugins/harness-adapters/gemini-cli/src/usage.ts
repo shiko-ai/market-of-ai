@@ -1,20 +1,59 @@
 import { basename, join } from "node:path";
-import { readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
 import type { HarnessReadUsageOptions, HarnessUsageRecord } from "@vortex-of-ai/ai-law-contracts";
 import { walkFiles } from "@vortex-of-ai/ai-tide-core";
 import { scanLocalUsage, usageCount, usageId, usageObject, usageText, usageTime } from "@vortex-of-ai/ai-tide-core/adapter";
 
+const HEADER_BYTES = 64 * 1024;
+
+async function readSessionId(path: string): Promise<string | undefined> {
+  try {
+    if (await realpath(path) !== path) return;
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await file.stat();
+      if (!info.isFile()) return;
+      const buffer = Buffer.alloc(Math.min(info.size, HEADER_BYTES));
+      let used = 0;
+      while (used < buffer.length) {
+        const { bytesRead } = await file.read(buffer, used, buffer.length - used, used);
+        if (!bytesRead) break;
+        used += bytesRead;
+      }
+      const raw = buffer.subarray(0, used).toString("utf8");
+      const newline = path.endsWith(".jsonl") ? raw.indexOf("\n") : -1;
+      if (newline >= 0 || info.size <= used) {
+        const row = usageObject(JSON.parse(newline >= 0 ? raw.slice(0, newline) : raw));
+        return typeof row?.sessionId === "string" ? row.sessionId : undefined;
+      }
+      // Gemini writes sessionId as the first property in both legacy JSON and JSONL metadata.
+      // Read only the bounded prefix of a large transcript rather than parsing all messages.
+      const match = /^\s*\{\s*"sessionId"\s*:\s*("(?:[^"\\]|\\.)*")\s*[,}]/.exec(raw);
+      const value = match && JSON.parse(match[1]);
+      return typeof value === "string" ? value : undefined;
+    } finally { await file.close(); }
+  } catch { return; }
+}
+
 export async function findGeminiSessionFile(geminiDir: string, sessionId: string): Promise<string | undefined> {
-  const paths = (await walkFiles(join(geminiDir, "tmp"), ".json"))
-    .filter(path => basename(path).startsWith("session-"));
+  const tmp = join(geminiDir, "tmp");
+  const info = await lstat(tmp).catch(() => undefined);
+  if (!info?.isDirectory()) return;
+  const root = await realpath(tmp).catch(() => undefined);
+  if (!root) return;
+  const paths = (await walkFiles(root, "").catch(() => []))
+    .filter(path => basename(path).startsWith("session-") && (path.endsWith(".json") || path.endsWith(".jsonl")));
   const matches: string[] = [];
   for (const path of paths) {
-    try {
-      const row = usageObject(JSON.parse(await readFile(path, "utf8")));
-      if (row?.sessionId === sessionId) matches.push(path);
-    } catch { /* A partial or unreadable session is not a match. */ }
+    if (await readSessionId(path) === sessionId) matches.push(path);
   }
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length === 1) return matches[0];
+  if (matches.length === 2) {
+    const legacy = matches.find(path => path.endsWith(".json"));
+    const jsonl = matches.find(path => path.endsWith(".jsonl"));
+    if (legacy && jsonl === legacy + "l") return jsonl;
+  }
 }
 
 function parseSessionChat(raw: string, filePath: string, targetId: string): HarnessUsageRecord[] {
