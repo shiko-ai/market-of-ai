@@ -224,8 +224,11 @@ export class AntigravityDesktopSession implements HarnessSession {
     let syncedCursor: { file: string; offset: number } | undefined;
     const prevMetrics = this.lastMetrics;
     let turnQuota: HarnessQuotaUpdate | undefined;
-    const observeError = (row: Record<string, unknown>) => {
-      turnQuota ??= quotaUpdateFromError(row, (typeof row.model === "string" && row.model.trim()) || this.lastMetrics?.model || this.createSpec?.model);
+    let turnModel: string | undefined;
+    const observeError = (row: Record<string, unknown>, recentModel?: string) => {
+      const model = (typeof row.model === "string" && row.model.trim()) || recentModel;
+      turnModel = model || turnModel;
+      turnQuota ??= quotaUpdateFromError(row, model || this.lastMetrics?.model || this.createSpec?.model);
     };
     const observedAtByStep = new Map<string, number>();
     const questionWatch = new BlockingQuestionWatchdog((event) => this.emit(event), "Antigravity", this.questionWarnDelayMs);
@@ -287,6 +290,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       let confirmed = false;
       let inputSeen = false;
       let reachedNextInput = false;
+      let completedReply = false;
       let latestReply: HarnessMessage | undefined;
       const lastTextReply = (messages: HarnessMessage[]) =>
         messages.filter(({ role, parts }) => role === "assistant" && parts.some(part => part.type === "text")).at(-1);
@@ -355,8 +359,10 @@ export class AntigravityDesktopSession implements HarnessSession {
         stream(responses, Boolean(live?.truncated));
         latestReply = lastTextReply(responses) ?? latestReply;
         if (live?.content) {
+          completedReply ||= hasCompletedTranscriptReply(live.content);
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
+            turnModel = liveMetrics.model || turnModel;
             if (live.turnState === "steered") finalTurnMetrics = liveMetrics;
             this.lastMetrics = mergeAntigravityMetrics(this.lastMetrics, liveMetrics);
             this.scheduleMetricsEmit(messageId);
@@ -393,7 +399,9 @@ export class AntigravityDesktopSession implements HarnessSession {
               throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
             const confirmedWhileIdle = rs === "RUN_STATE_IDLE" && idleSince !== undefined &&
               (latestReply || turnQuota || Date.now() >= confirmBy || (sawRunning && Date.now() - idleSince >= 1_500));
-            const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
+            const appendedCompletedReply = hasCompletedTranscriptReply(appended.content);
+            completedReply ||= appendedCompletedReply;
+            const confirmedFromTranscript = latestReply && (reachedNextInput || appendedCompletedReply);
             if (steered || confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
               syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: appended.size };
@@ -431,7 +439,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         messageId,
         nativeSessionId: conversationId,
         accepted: true,
-        complete: true,
+        complete: !turnQuota || completedReply,
         ...(replyText ? { text: replyText } : {}),
         ...(latestReply?.modelId ? { servedModel: latestReply.modelId } : {}),
         ...evidence,
@@ -443,7 +451,7 @@ export class AntigravityDesktopSession implements HarnessSession {
     } catch (error) {
       this.lastMetrics = rollbackSpeed(this.lastMetrics, prevMetrics);
       const quota = turnQuota ?? (!this.closed && !options.signal?.aborted
-        ? quotaUpdateFromError(error, this.lastMetrics?.model || this.createSpec?.model) : undefined);
+        ? quotaUpdateFromError(error, turnModel || this.lastMetrics?.model || this.createSpec?.model) : undefined);
       if (quota?.servedModel && quota.servedModel !== this.lastMetrics?.model) {
         this.lastMetrics = mergeAntigravityMetrics(this.lastMetrics, { model: quota.servedModel });
         this.scheduleMetricsEmit(messageId);
@@ -508,6 +516,8 @@ export class AntigravityDesktopSession implements HarnessSession {
       text: payload,
     }).catch((error) => {
       this.pendingSystemPrompt ??= pending;
+      const quota = quotaUpdateFromError(error, this.lastMetrics?.model || this.createSpec?.model);
+      if (quota) this.emitQuota(quota);
       if (isVortexError(error)) {
         if (error.details?.code === "NOT_SENT") {
           if (!alreadyTracked) activeTurnSteers?.delete(payload);

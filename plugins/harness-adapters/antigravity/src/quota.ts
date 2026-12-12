@@ -45,7 +45,9 @@ function retryAfterMs(value: unknown, now: number): number {
 export function quotaUpdateFromError(error: unknown, servedModel?: string, now = Date.now()): HarnessQuotaUpdate | undefined {
   const row = errorRecord(error), details = errorRecord(row?.details), nested = errorRecord(row?.error);
   const body = errorRecord(details?.quotaBody), bodyError = errorRecord(body?.error);
-  const fields = [row, details, nested, errorRecord(nested?.details), body, bodyError, errorRecord(bodyError?.details)]
+  const detailRows = [row?.details, nested?.details, body?.details, bodyError?.details]
+    .flatMap(value => Array.isArray(value) ? value.map(errorRecord) : []);
+  const fields = [row, details, nested, errorRecord(nested?.details), body, bodyError, errorRecord(bodyError?.details), ...detailRows]
     .filter(field => field !== undefined);
   const text = [error, details?.quotaBody, ...fields.flatMap(field => [field.message, field.error, field.content, field.text])]
     .flatMap(value => typeof value === "string" ? [value.slice(0, QUOTA_ERROR_TEXT_LIMIT)] : []).join("\n");

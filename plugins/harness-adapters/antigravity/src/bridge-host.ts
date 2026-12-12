@@ -407,7 +407,7 @@ export class AntigravityBridgeHost {
       if (!message && !hasStatus && peer.isClosed) throw unavailable(desktopDisconnected);
       const code = failure?.details?.code;
       const notSent = sending && code === "NOT_SENT" &&
-        (message === desktopNotConnected || message === desktopNotSubmitted || message === desktopRefused);
+        (message === desktopNotConnected || message === desktopNotSubmitted || message === desktopRefused || status === 429);
       const retryAfter = status === 429 && typeof failure?.details?.retryAfter === "string"
         ? redactLogText(failure.details.retryAfter.slice(0, 128)) : undefined;
       const quotaBody = status === 429 && typeof failure?.details?.quotaBody === "string"

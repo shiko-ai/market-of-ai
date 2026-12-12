@@ -69,7 +69,9 @@ async function callConversationService<T = unknown>(
       if (response.status === 429) {
         const retryAfter = response.headers.get("retry-after")?.slice(0, 128);
         const quotaBody = await quotaResponseBody(response).catch(() => undefined);
-        throw unavailable(desktopRequestFailed, { status: 429, ...(retryAfter && { retryAfter }), ...(quotaBody && { quotaBody }) });
+        throw unavailable(desktopRequestFailed, {
+          status: 429, ...(creating && { code: "NOT_SENT" }), ...(retryAfter && { retryAfter }), ...(quotaBody && { quotaBody }),
+        });
       }
       void response.body?.cancel().catch(() => undefined);
       throw unavailable(desktopRequestFailed, { status: response.status });

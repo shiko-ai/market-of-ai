@@ -148,17 +148,21 @@ function* transcriptRows(raw: string, start: number) {
 }
 
 function transcriptMessages(entries: { row: Record<string, unknown>; id: string }[], pending: PendingToolCall[], allowUnlinked: boolean,
-  onError?: (row: Record<string, unknown>) => void) {
+  onError?: (row: Record<string, unknown>, recentModel?: string) => void) {
   const rows = entries.map(entry => entry.row);
+  let recentModel: string | undefined;
   return entries.flatMap(({ row, id }, index) => {
-    if (onError && isErrorStep(row.type)) onError(row);
+    if (onError) {
+      recentModel = string(row.model)?.trim() || recentModel;
+      if (isErrorStep(row.type)) onError(row, recentModel);
+    }
     const matched = allowUnlinked && row.type === "GENERIC" && isUniqueUnlinkedResult(rows, index);
     return transcriptMessage(row, id, pending, matched) ?? [];
   });
 }
 
 export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0, allowUnlinked = true,
-  onError?: (row: Record<string, unknown>) => void): HarnessMessage[] {
+  onError?: (row: Record<string, unknown>, recentModel?: string) => void): HarnessMessage[] {
   return transcriptMessages([...transcriptRows(raw, start)], pending, allowUnlinked, onError);
 }
 
