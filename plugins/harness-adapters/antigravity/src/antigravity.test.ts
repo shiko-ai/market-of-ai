@@ -11,10 +11,11 @@ import { json } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { internalError, isVortexError, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
+import { internalError, isVortexError, unavailable, validateAdapterInfo, type HarnessQuotaUpdate, type HarnessTurnEvent } from "@vortex-of-ai/ai-law-contracts";
 import { JsonRpcPeer, LineTransport } from "@vortex-of-ai/ai-tide-core";
 import { AntigravityBridgeHost } from "./bridge-host.js";
 import { AntigravityDesktopAdapter } from "./index.js";
+import { quotaUpdateFromError } from "./quota.js";
 import { AntigravityDesktopSession } from "./session.js";
 import { extractAntigravityMetrics, parseAntigravityTranscript, readTranscriptRange, transcriptFile,
   type AntigravityTurnInput } from "./transcript-file.js";
@@ -326,15 +327,16 @@ peer.onRequest("tools/call", () => ({ content: [{ type: "text", text: process.ar
   assert.deepEqual((await session.history!({ limit: 1 })).messages[0].parts, [{ type: "text", text: rows.at(-1)!.content }]);
 });
 
-test("Antigravity reports a desktop timeout and exits only when the service refuses the connection", { timeout: 6_000 }, async (t) => {
+test("Antigravity reports service 429 quota, keeps ordinary failures separate and exits on a refused connection", { timeout: 6_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "shiko-ag-connect-"));
   const bridge = new AntigravityBridgeHost(root);
   t.after(async () => { await bridge.close(); await rm(root, { recursive: true, force: true }); });
   await bridge.start();
 
-  let stall = false;
+  let stall = false, limited = true;
   const service = createServer((_req, res) => {
-    if (!stall) res.writeHead(503).end("private desktop response");
+    if (limited) res.writeHead(429, { "Retry-After": "120" }).end("Quota exceeded\napi_key=fixture-secret\n" + "x".repeat(4096));
+    else if (!stall) res.writeHead(503).end("private desktop response");
   });
   const stopService = () => new Promise<void>((done) => {
     service.close(() => done());
@@ -349,15 +351,34 @@ test("Antigravity reports a desktop timeout and exits only when the service refu
   });
   t.after(() => { sidecar.kill("SIGKILL"); });
   await waitForBridge(bridge, true);
+  const quota: HarnessQuotaUpdate[] = [];
+  const session = new AntigravityDesktopSession(bridge, null, { model: "gemini-4-neon-xhigh" }, undefined, 5, undefined, root);
+  session.onQuota(update => quota.push(update));
+  t.after(() => session.close());
+  await assert.rejects(session.send("fixture"), (error: unknown) => {
+    if (!isVortexError(error)) return false;
+    const body = error.details?.quotaBody;
+    return error.details?.status === 429 && error.details.code === "NOT_SENT" && error.details.retryAfter === "120"
+      && typeof body === "string" && body.startsWith("Quota exceeded") && body.length < 4096 && !body.includes("fixture-secret");
+  });
+  await assert.rejects(bridge.callBridge("conversation.get", { conversationId: "fixture" }), (error: unknown) =>
+    isVortexError(error) && error.details?.status === 429 && error.details.code === undefined);
+  assert.equal(quota.length, 1);
+  assert.deepEqual([quota[0].bucket, quota[0].servedModel, quota[0].state], ["gemini", "gemini-4-neon-xhigh", "exhausted"]);
+  assert.equal(Date.parse(quota[0].resetsAt!) - Date.parse(quota[0].checkedAt), 120_000);
+
+  limited = false;
   await assert.rejects(bridge.callBridge("conversation.send", { conversationId: "fixture", text: "not launched" }), {
     code: "UNAVAILABLE", message: /未能接收该条消息/, details: { code: "NOT_SENT" },
   });
   await assert.rejects(bridge.callBridge("conversation.get", { conversationId: "fixture" }), (error: unknown) =>
     isVortexError(error) && error.code === "UNAVAILABLE" && error.details?.status === 503 &&
     !error.message.includes("private desktop response"));
+  await assert.rejects(session.send("fixture"), { details: { status: 503 } });
   stall = true;
-  await assert.rejects(bridge.callBridge("conversation.create", { prompt: "fixture" }), (error: unknown) =>
+  await assert.rejects(session.send("fixture"), (error: unknown) =>
     isVortexError(error) && /连接 Antigravity 桌面端超时/.test(error.message) && error.details?.code !== "NOT_SENT");
+  assert.equal(quota.length, 1);
   assert.equal(bridge.connected, true);
 
   await stopService();
@@ -367,6 +388,92 @@ test("Antigravity reports a desktop timeout and exits only when the service refu
   });
   assert.deepEqual(await exited, [0, null]);
   await waitForBridge(bridge, false);
+});
+
+test("Antigravity attributes a scoped quota error to the latest model and preserves incomplete text", async t => {
+  const manifest = JSON.parse(await readFile(new URL("../plugin.json", import.meta.url), "utf8"));
+  assert.equal(validateAdapterInfo(manifest.adapterInfo).capabilities.quotaBuckets, "model-family");
+  const root = await mkdtemp(join(tmpdir(), "shiko-ag-quota-")), nativeId = "fixture";
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = transcriptFile(nativeId, root);
+  await mkdir(dirname(file), { recursive: true });
+
+  for (const example of [
+    { action: "new", configured: "claude-opus-5-5-high", served: "gemini-4-neon-xhigh", bucket: "gemini",
+      error: { type: "ERROR", model: "gemini-4-neon-xhigh", error: { code: "RESOURCE_EXHAUSTED", message: "Quota exhausted, resets in 4h 30m" } },
+      delayMs: 270 * 60_000 },
+    { action: "resume", configured: "claude-opus-5-5-high", served: "claude-opus-5-5-high", bucket: "claude",
+      error: { type: "STEP_ERROR", text: "请求过于频繁，try again in 15m" }, delayMs: 15 * 60_000 },
+    { action: "new", configured: "gemini-4-neon-xhigh", served: "claude-opus-5-5-high", bucket: "claude",
+      partial: { type: "PLANNER_RESPONSE", model: "claude-opus-5-5-high", content: "Partial reply" },
+      error: { type: "STEP_ERROR", error: { code: "RESOURCE_EXHAUSTED", message: "Quota exceeded, try again in 15m" } },
+      delayMs: 15 * 60_000 },
+  ] as const) {
+    await writeFile(file, "");
+    const adapter = new AntigravityDesktopAdapter({ homeDir: root });
+    const bridge = {
+      connected: true,
+      async start() {},
+      async ensureDesktopSetup() { return { conflictedChannels: new Set() }; },
+      unregisterMcp() {},
+      async callBridge(method: string, params: { prompt?: string; text?: string; offset?: number; statOnly?: boolean;
+        turnInput?: AntigravityTurnInput; turnPayload: string; turnInputSeen: boolean }) {
+        if (method === "conversation.get") return { state: { runState: "RUN_STATE_IDLE" } };
+        if (method === "conversation.nativeTranscriptCursor") return undefined;
+        if (method === "conversation.create" || method === "conversation.send") {
+          const input = method === "conversation.create" ? { type: "USER_INPUT", content: params.prompt }
+            : { type: "SYSTEM_MESSAGE", content: `<SYSTEM_MESSAGE>\n[Message] source=test content=${params.text}\n</SYSTEM_MESSAGE>` };
+          await appendFile(file, jsonl([input, ...(example.partial ? [example.partial] : []), example.error]));
+          return { conversationId: nativeId, submitted: true };
+        }
+        assert.equal(method, "conversation.transcript");
+        return readTranscriptRange(file, params.offset, params.statOnly, params.turnInput ? {
+          input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen,
+        } : undefined);
+      },
+    };
+    Object.assign(adapter, { bridge });
+    assert.equal(adapter.capabilities.quotaBuckets, "model-family");
+    const session = await adapter.openSession({ entryPath: root, cwd: root, action: example.action, model: example.configured,
+      environment: { env: { ANTIGRAVITY_APP_DATA_DIR: root } },
+      ...(example.action === "resume" && { nativeSessionId: nativeId }) });
+    try {
+      const quota: HarnessQuotaUpdate[] = [];
+      session.onQuota!(update => quota.push(update));
+      if (example.partial) {
+        const result = await session.send("fixture");
+        assert.deepEqual([result.accepted, result.complete, result.text], [true, false, example.partial.content]);
+      } else await assert.rejects(session.send("fixture"), { details: { code: "QUOTA_EXHAUSTED", bucket: example.bucket } });
+      assert.equal(quota.length, 1);
+      assert.deepEqual([quota[0].source, quota[0].state, quota[0].bucket, quota[0].servedModel],
+        ["runtime-error", "exhausted", example.bucket, example.served]);
+      assert.equal(Date.parse(quota[0].resetsAt!) - Date.parse(quota[0].checkedAt), example.delayMs);
+      assert.equal((await session.status()).metrics?.model, example.served);
+    } finally { await session.close(); }
+  }
+});
+
+test("Antigravity reads the 12-hour RetryInfo delay in a structured 429 body", () => {
+  const now = Date.parse("2026-01-01T00:00:00Z");
+  const quotaBody = JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED",
+    details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "43200s" }],
+  } });
+  const quota = quotaUpdateFromError({ details: { status: 429, quotaBody } }, "claude-opus-5-5-high", now);
+  assert.equal(quota?.resetsAt, "2026-01-01T12:00:00.000Z");
+});
+
+test("Antigravity quota errors accept structured and ISO resets and exclude ordinary failures", () => {
+  const now = Date.parse("2026-01-01T00:00:00Z"), resetsAt = "2026-01-01T01:00:00.000Z";
+  const model = "claude-opus-5-5-high";
+  for (const error of [
+    { type: "ERROR_MESSAGE", error: { code: "resource_exhausted", resetsAt } },
+    { type: "ERROR_MESSAGE", message: `Too many requests. Quota resets at ${resetsAt}` },
+  ]) assert.equal(quotaUpdateFromError(error, model, now)?.resetsAt, resetsAt);
+  for (const error of [
+    { code: "RESOURCE_EXHAUSTED", message: "Context window exceeded." },
+    { status: 500, message: "Internal server error" },
+    new Error("Connection closed"), new Error("Request timed out"),
+  ]) assert.equal(quotaUpdateFromError(error, model, now), undefined);
 });
 
 test("Antigravity drops a sidecar whose original parent exits and accepts a fresh bridge", { timeout: 9_000 }, async (t) => {
@@ -473,7 +580,7 @@ test("a native steer can take over a live send before its final reply", { timeou
   assert.deepEqual([original.accepted, original.complete, steering.accepted], [true, true, true]);
 });
 
-function steerFixture(t: TestContext, confirmationMs?: number) {
+function steerFixture(t: TestContext, confirmationMs?: number, model?: string) {
   const state = { connected: true, idle: false, text: "", beforeRead: () => {} };
   const submit = t.mock.fn(() => ({ submitted: true }));
   const read = t.mock.fn(() => {
@@ -488,12 +595,23 @@ function steerFixture(t: TestContext, confirmationMs?: number) {
       return params.statOnly ? { size: 0 } : read();
     },
   } as unknown as AntigravityBridgeHost;
-  const session = new AntigravityDesktopSession(host, "fixture", undefined, undefined, 2, undefined, undefined, undefined, confirmationMs);
+  const session = new AntigravityDesktopSession(host, "fixture", model ? { model } : undefined, undefined, 2,
+    undefined, undefined, undefined, confirmationMs);
   const notices: HarnessTurnEvent[] = [];
   session.onEvent(event => { if (event.type === "notice") notices.push(event); });
   t.after(() => session.close());
   return { state, session, submit, read, notices };
 }
+
+test("steer reports a 429 against the active model family and keeps the delivery error", async t => {
+  const model = "claude-opus-5-5-high";
+  const { session, submit } = steerFixture(t, undefined, model);
+  const updates: HarnessQuotaUpdate[] = [];
+  session.onQuota(quota => updates.push(quota));
+  submit.mock.mockImplementation(() => { throw unavailable("Limited", { status: 429 }); });
+  await assert.rejects(session.steer("continue"), { code: "UNAVAILABLE", details: { deliveryUncertain: true } });
+  assert.deepEqual(updates.map(quota => [quota.state, quota.bucket, quota.servedModel]), [["exhausted", "claude", model]]);
+});
 
 test("steer confirms a delayed input on the final read after the idle grace period", async t => {
   const { state, session, submit, read } = steerFixture(t);

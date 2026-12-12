@@ -61,6 +61,7 @@
       "mcp": false,
       "skills": true,
       "modelOverride": true,
+      "quotaBuckets": "model-family",
       "isolatedProfile": false,
       "identityLogin": false,
       "subscriptionOAuth": false,

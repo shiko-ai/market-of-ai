@@ -62,6 +62,7 @@ const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = Object.freeze<HarnessCapab
   skills: true,
   skillInjection: "prompt",
   modelOverride: true,
+  quotaBuckets: "model-family",
   isolatedProfile: false,
   identityLogin: false,
   subscriptionOAuth: false,
@@ -243,7 +244,8 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
     if (!this.bridge.connected) throw unavailable(desktopNotConnected);
 
     let conversationId: string | null = null;
-    let createSpec: { projectId?: string; model?: string; title?: string } | undefined;
+    let createSpec: { projectId?: string; model?: string; title?: string } | undefined =
+      options.model ? { model: options.model } : undefined;
     if (options.action === "resume") {
       if (!options.nativeSessionId?.trim()) {
         throw invalidArgument("Resuming an Antigravity Desktop session requires nativeSessionId.");
@@ -254,9 +256,9 @@ export class AntigravityDesktopAdapter implements HarnessAdapter {
       const projectId = await findAntigravityProjectId(options.cwd, this.configDir);
       const title = options.title?.replace(/[\r\n\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
       createSpec = {
+        ...createSpec,
         ...(projectId ? { projectId } : {}),
         ...(title ? { title } : {}),
-        ...(options.model ? { model: options.model } : {}),
       };
     }
 
