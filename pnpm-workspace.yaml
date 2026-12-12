@@ -1,6 +1,7 @@
 packages:
   - "plugins/channels/*"
   - "plugins/harness-adapters/*"
+  - "plugins/system/*"
 
 patchedDependencies:
   "@larksuiteoapi/node-sdk@1.77.0": plugins/channels/lark/patches/@larksuiteoapi__node-sdk@1.77.0.patch

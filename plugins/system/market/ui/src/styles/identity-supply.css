@@ -1,0 +1,86 @@
+/* Path of AI — 3-way supply selector & compact official account row (token-only, HEX_COUNT = 0) */
+
+.path-supply-box {
+  display: grid;
+  gap: var(--sp-space-3, 12px);
+  padding: var(--sp-space-3, 12px);
+  border: 1px solid var(--sp-line-strong);
+  border-radius: var(--sp-radius-m);
+  background: var(--sp-paper-raised);
+  min-width: 0;
+}
+
+.path-supply-segmented {
+  width: 100%;
+}
+
+.path-account-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-2, 8px);
+  min-width: 0;
+}
+
+.path-account-picker-row > .sp-select,
+.path-account-picker-row > .paper-select {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.path-account-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-space-2, 8px);
+  padding: var(--sp-space-2, 8px) var(--sp-space-3, 12px);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-s);
+  background: var(--sp-paper-deep);
+  min-width: 0;
+}
+
+.path-account-status-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-2, 8px);
+  min-width: 0;
+}
+
+.path-account-status-label {
+  font-size: var(--sp-text-control);
+  font-weight: 500;
+  color: var(--sp-ink);
+  overflow-wrap: anywhere;
+}
+
+.path-account-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-1, 4px);
+}
+
+.path-native-supply-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-space-2, 8px);
+  min-width: 0;
+}
+
+.path-native-supply-row > .sp-field-hint {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.path-prop-supply-val {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-2, 8px);
+  min-width: 0;
+}

@@ -332,7 +332,7 @@ function validateItem(item, taxonomy, allIds, released, activeItems) {
       continue;
     }
     if (BLOCKED_BINARY_EXTS.has(ext) && rel !== declaredPluginArchive) {
-      fail(`${id}/${rel}: 不允许在市集声明式目录提交二进制或归档文件 (${ext})`);
+      fail(`${id}/${rel}: 不允许在市场声明式目录提交二进制或归档文件 (${ext})`);
       continue;
     }
     if (rel.startsWith("photo/")) {

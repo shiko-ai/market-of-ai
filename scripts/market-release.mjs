@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Cloudstone Market public release publisher & verifier.
+ * Shiko Market public release publisher & verifier.
  *
  * Bridges reviewed `manifest.json` commits to verifiable `release-assets.json`
  * (`agora-release-assets-v1`, `scope=github_release`), immutable GitHub Release

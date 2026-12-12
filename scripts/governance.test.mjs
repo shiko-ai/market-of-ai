@@ -162,7 +162,7 @@ test("hardened risk controls block .env/key files, extensionless secrets, binari
       custom: (pkg) => fs.writeFileSync(path.join(pkg, binName), Buffer.from([0x50, 0x4b, 0x03, 0x04])),
     });
     assert.equal(binRes.ok, false, `${binName} should be blocked`);
-    assert.match(binRes.output, /不允许在市集声明式目录提交二进制或归档文件/);
+    assert.match(binRes.output, /不允许在市场声明式目录提交二进制或归档文件/);
   }
 
   const hugeFile = run(t, {
