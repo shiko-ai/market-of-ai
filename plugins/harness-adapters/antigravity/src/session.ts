@@ -29,8 +29,8 @@ import {
 } from "./desktop-errors.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
-  extractAntigravityMetrics, hasCompletedTranscriptReply, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
-  readAsyncCallbackTurns, readTranscriptHistory, transcriptEndOffsetSync, transcriptFile,
+  extractAntigravityMetrics, hasCompletedTranscriptReply, lastPlannerReplyCompleted, matchesTranscriptPayload, mergeAntigravityMetrics,
+  parseAntigravityTranscript, readAsyncCallbackTurns, readTranscriptHistory, transcriptEndOffsetSync, transcriptFile,
   type AntigravityTurnInput, type AsyncCallbackTurn, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
 
@@ -279,6 +279,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       let idleSince: number | undefined;
       let confirmed = false;
       let inputSeen = false;
+      let completedReplySeen = false;
       let reachedNextInput = false;
       let latestReply: HarnessMessage | undefined;
       const lastTextReply = (messages: HarnessMessage[]) =>
@@ -337,9 +338,19 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const { state: rs, disconnected } = await this.observeRunState(conversationId);
         if (disconnected) throw unavailable(desktopDisconnected);
-        const live = await readTurn(streamOffset, inputSeen);
-        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+        let live = await readTurn(streamOffset, inputSeen);
         if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed, { code: "DELIVERY_UNCONFIRMED" });
+        let splitAppended: typeof live;
+        if (completedReplySeen && live && (live.size > streamOffset || live.turnState === "unconfirmed")) {
+          const check = await readTurn(beforeOffset, false);
+          if (check?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+          if (check?.turnState === "ended" || check?.turnState === "steered") {
+            splitAppended = check;
+            reachedNextInput = true;
+            live = undefined;
+          }
+        }
+        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
         if (live?.turnState === "matched") inputSeen = true;
         reachedNextInput ||= live?.turnState === "ended";
         if (live?.truncated) pending.length = 0;
@@ -348,6 +359,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         stream(responses, Boolean(live?.truncated));
         latestReply = lastTextReply(responses) ?? latestReply;
         if (live?.content) {
+          completedReplySeen = lastPlannerReplyCompleted(live.content) ?? completedReplySeen;
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
             if (live.turnState === "steered") finalTurnMetrics = liveMetrics;
@@ -373,7 +385,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
         if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
-          const appended = await readTurn(beforeOffset, false);
+          const appended = splitAppended ?? await readTurn(beforeOffset, false);
           if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
           const steered = appended?.turnState === "steered";
           if (appended?.turnState === "matched" || appended?.turnState === "ended" || steered) {
@@ -389,7 +401,8 @@ export class AntigravityDesktopSession implements HarnessSession {
             const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
             if (steered || confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
-              syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: appended.size };
+              const syncedOffset = appended.turnState === "ended" ? appended.end ?? appended.size : appended.size;
+              syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: syncedOffset };
               confirmed = true;
               break;
             }
