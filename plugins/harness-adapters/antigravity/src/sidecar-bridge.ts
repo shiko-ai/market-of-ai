@@ -15,11 +15,31 @@ import {
 import { isAntigravityTurnInput, readTranscriptHistory, readTranscriptRange, transcriptFile } from "./transcript-file.js";
 import { readAntigravityNativeCursor, readAntigravityTurnEvidence } from "./turn-evidence.js";
 import { adapterVersion } from "./adapter-version.js";
+import { QUOTA_ERROR_TEXT_LIMIT } from "./quota.js";
 
 const socketPath = process.argv[2];
 if (!socketPath) {
   console.error("Usage: sidecar-bridge <socketPath>");
   process.exit(1);
+}
+
+async function quotaResponseBody(response: Response): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  const chunks: Uint8Array[] = [];
+  let remaining = QUOTA_ERROR_TEXT_LIMIT;
+  try {
+    while (remaining > 0) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const chunk = value.subarray(0, remaining);
+      remaining -= chunk.byteLength;
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
 }
 
 async function callConversationService<T = unknown>(
@@ -46,6 +66,11 @@ async function callConversationService<T = unknown>(
       signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)]),
     });
     if (!response.ok) {
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("retry-after")?.slice(0, 128);
+        const quotaBody = await quotaResponseBody(response).catch(() => undefined);
+        throw unavailable(desktopRequestFailed, { status: 429, ...(retryAfter && { retryAfter }), ...(quotaBody && { quotaBody }) });
+      }
       void response.body?.cancel().catch(() => undefined);
       throw unavailable(desktopRequestFailed, { status: response.status });
     }

@@ -23,6 +23,9 @@ const VISIBLE_FIELDS = [
   "reasoning", "thinking", "tool_calls", "status", "error",
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
 ] as const;
+const ERROR_FIELDS = ["code", "message", "details", "resetsAt", "resetAt", "resets_at", "reset_at", "quotaResetTime",
+  "retryAfter", "retry_after", "retry-after", "retryDelay"] as const;
+const isErrorStep = (type: unknown) => type === "ERROR" || type === "ERROR_MESSAGE" || type === "STEP_ERROR";
 
 export function parseRow(line: string): Record<string, unknown> | undefined {
   try {
@@ -122,7 +125,7 @@ function transcriptMessage(row: Record<string, unknown>, id: string, pending?: P
       output: display(row.output ?? row.error ?? (!invocation ? row.content : undefined)) });
   } else if (type === "THINKING" || type === "REASONING" || type === "PLANNER_THOUGHT" || type === "PLANNER_THINKING") {
     part = { type: "reasoning", text: (string(row.reasoning) ?? content).trim() };
-  } else if (type === "ERROR" || type === "ERROR_MESSAGE" || type === "STEP_ERROR") {
+  } else if (isErrorStep(type)) {
     part = { type: "notice", level: "error", text: (display(row.error) ?? content).trim() };
   } else if (row.role === "user" || row.role === "assistant") {
     part = { type: "text", text: content.trim() };
@@ -144,16 +147,19 @@ function* transcriptRows(raw: string, start: number) {
   }
 }
 
-function transcriptMessages(entries: { row: Record<string, unknown>; id: string }[], pending: PendingToolCall[], allowUnlinked: boolean) {
+function transcriptMessages(entries: { row: Record<string, unknown>; id: string }[], pending: PendingToolCall[], allowUnlinked: boolean,
+  onError?: (row: Record<string, unknown>) => void) {
   const rows = entries.map(entry => entry.row);
   return entries.flatMap(({ row, id }, index) => {
+    if (onError && isErrorStep(row.type)) onError(row);
     const matched = allowUnlinked && row.type === "GENERIC" && isUniqueUnlinkedResult(rows, index);
     return transcriptMessage(row, id, pending, matched) ?? [];
   });
 }
 
-export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0, allowUnlinked = true): HarnessMessage[] {
-  return transcriptMessages([...transcriptRows(raw, start)], pending, allowUnlinked);
+export function parseAntigravityTranscript(raw: string, pending: PendingToolCall[] = [], start = 0, allowUnlinked = true,
+  onError?: (row: Record<string, unknown>) => void): HarnessMessage[] {
+  return transcriptMessages([...transcriptRows(raw, start)], pending, allowUnlinked, onError);
 }
 
 const nonNeg = (value: unknown): number | undefined =>
@@ -221,15 +227,16 @@ function compactTranscriptText(raw: string, keepHead: boolean, start: number): {
       continue;
     }
     const message = transcriptMessage(row, id);
-    if (!message) continue;
-    const part = message.parts[0];
-    if (part.type === "tool" && row.type !== "PLANNER_RESPONSE") {
+    const error = isErrorStep(row.type);
+    if (!message && !error) continue;
+    const part = message?.parts[0];
+    if (message && part?.type === "tool" && row.type !== "PLANNER_RESPONSE") {
       kept.push(JSON.stringify({ type: row.type, id: message.id, created_at: message.createdAt, model: message.modelId,
         tool_name: part.name, tool_call_id: part.callId, status: part.status, input: part.input, output: part.output }));
       continue;
     }
     const slim: Record<string, unknown> = {};
-    for (const key of VISIBLE_FIELDS) {
+    for (const key of error ? [...VISIBLE_FIELDS, ...ERROR_FIELDS] : VISIBLE_FIELDS) {
       if (row[key] !== undefined) slim[key] = row[key];
     }
     slim.id = id;

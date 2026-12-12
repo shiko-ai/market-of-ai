@@ -17,10 +17,11 @@ import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { failedPrecondition, isVortexError, timeoutError, unavailable, type HostMcpCatalog, type HostMcpSyncResult } from "@vortex-of-ai/ai-law-contracts";
-import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
+import { JsonRpcPeer, LineTransport, SerialQueue, ensureDir, redactLogText, writeJsonAtomic } from "@vortex-of-ai/ai-tide-core";
 import { asRecord, HOST_MCP_NAMES, type HostMcpName, type StdioMcpProxy } from "./mcp-proxy.js";
 import { ANTIGRAVITY_TARGET_ID } from "./location.js";
 import { adapterVersion } from "./adapter-version.js";
+import { QUOTA_ERROR_TEXT_LIMIT } from "./quota.js";
 import {
   desktopDeliveryTimeout, desktopDeliveryUnconfirmed, desktopDisconnected, desktopNotConnected, desktopNotSubmitted,
   desktopRefused, desktopRequestFailed, desktopTimeout,
@@ -407,8 +408,14 @@ export class AntigravityBridgeHost {
       const code = failure?.details?.code;
       const notSent = sending && code === "NOT_SENT" &&
         (message === desktopNotConnected || message === desktopNotSubmitted || message === desktopRefused);
+      const retryAfter = status === 429 && typeof failure?.details?.retryAfter === "string"
+        ? redactLogText(failure.details.retryAfter.slice(0, 128)) : undefined;
+      const quotaBody = status === 429 && typeof failure?.details?.quotaBody === "string"
+        ? redactLogText(failure.details.quotaBody.slice(0, QUOTA_ERROR_TEXT_LIMIT)) : undefined;
       const details = {
         ...(hasStatus && { status }),
+        ...(retryAfter && { retryAfter }),
+        ...(quotaBody && { quotaBody }),
         ...(notSent ? { code: "NOT_SENT" } : message === desktopRefused && code === "ECONNREFUSED" ? { code } : {}),
       };
       throw unavailable(message ?? desktopRequestFailed, Object.keys(details).length ? details : undefined);
