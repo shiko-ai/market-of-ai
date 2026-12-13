@@ -687,3 +687,146 @@ test("Antigravity idle async-reply syncs background callbacks deterministically 
   assert.equal(asyncReplies.length, 3);
   assert.equal(getCalls, pollsAfterClose);
 });
+
+async function waitForAsyncReply(pred: () => boolean) {
+  const deadline = Date.now() + 1_500;
+  while (!pred() && Date.now() < deadline) await delay(15);
+  assert.ok(pred(), "Timed out waiting for async-reply");
+}
+
+const turnPayload = "Run background task";
+const doneReply = (content: string) => ({ type: "PLANNER_RESPONSE", status: "DONE", content });
+const backgroundCallback = (content: string) => ({ type: "SYSTEM_MESSAGE", source: "background_callback", content });
+
+async function activeCallbackFixture(t: TestContext, output: string, resumed = false) {
+  const dataDir = await mkdtemp(join(tmpdir(), "shiko-ag-active-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const conversationId = "active-callback";
+  const file = transcriptFile(conversationId, dataDir, true);
+  await mkdir(dirname(file), { recursive: true });
+  const history = resumed ? jsonl([{ type: "USER_INPUT", content: "先前任务" }]) : "";
+  await writeFile(file, history);
+  const desktop = { runState: "RUN_STATE_IDLE", beforePoll: async () => {}, beforeRead: (_offset?: number) => {} };
+  const host = {
+    connected: true,
+    unregisterMcp() {},
+    async callBridge(method: string, params: { prompt?: string; text?: string; offset?: number; statOnly?: boolean;
+      turnInput?: AntigravityTurnInput; turnPayload?: string; turnInputSeen?: boolean; turnSteerPayloads?: string[] }) {
+      if (method === "conversation.get") {
+        await desktop.beforePoll();
+        return { state: { runState: desktop.runState } };
+      }
+      if (method === "conversation.create") {
+        await appendFile(file, jsonl([{ type: "USER_INPUT", content: params.prompt }]) + output);
+        return { conversationId };
+      }
+      if (method === "conversation.send") {
+        await appendFile(file, jsonl([{ type: "SYSTEM_MESSAGE",
+          content: `<SYSTEM_MESSAGE>\n[Message] sender=system priority=MESSAGE_PRIORITY_HIGH content=${params.text}\n</SYSTEM_MESSAGE>` }]) + output);
+        return { submitted: true };
+      }
+      if (method === "conversation.nativeTranscriptCursor" || method === "conversation.turnEvidence") return {};
+      assert.equal(method, "conversation.transcript");
+      const scope = params.turnInput && params.turnPayload !== undefined ? {
+        input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen === true, steerPayloads: params.turnSteerPayloads,
+      } : undefined;
+      if (scope) desktop.beforeRead(params.offset);
+      return { ...await readTranscriptRange(file, params.offset, params.statOnly, scope), full: true };
+    },
+  } as unknown as AntigravityBridgeHost;
+  const session = new AntigravityDesktopSession(host, resumed ? conversationId : null, undefined, undefined, 5, undefined, dataDir);
+  t.after(() => session.close());
+  const events: HarnessTurnEvent[] = [];
+  session.onEvent((event) => events.push(event));
+  const asyncReplies = () => events.filter(event => event.type === "async-reply").map(({ replyId, text }) => [replyId, text]);
+  return { session, desktop, file, beforeOffset: Buffer.byteLength(history), conversationId, events, asyncReplies };
+}
+
+test("Antigravity splits a background callback written in the next active poll at its UTF-8 byte offset", { timeout: 5_000 }, async t => {
+  const main = { ...doneReply("中文主回答 🧪"), model: "gemini-3", input_tokens: 10, cache_read_tokens: 5 };
+  const followUp = { ...doneReply("L2217 后台补充"), model: "gemini-3", input_tokens: 100, cache_read_tokens: 25 };
+  const callback = jsonl([backgroundCallback("L2216 Task finished"), followUp]);
+  const { session, desktop, file, beforeOffset, conversationId, events, asyncReplies } =
+    await activeCallbackFixture(t, jsonl([main]).replaceAll("\n", "\r\n"), true);
+  let callbackOffset: number | undefined;
+  let failedRecheck = false, pollsAfterCallback = 0;
+  desktop.runState = "RUN_STATE_RUNNING";
+  desktop.beforePoll = async () => {
+    if (callbackOffset !== undefined) {
+      // Leave the turn running through the first recheck and its retry.
+      if (++pollsAfterCallback === 2) desktop.runState = "RUN_STATE_IDLE";
+    } else if (events.some(event => event.type === "text-delta" && event.delta === main.content)) {
+      callbackOffset = (await stat(file)).size;
+      await appendFile(file, callback);
+    }
+  };
+  desktop.beforeRead = offset => {
+    if (!failedRecheck && callbackOffset !== undefined && offset === beforeOffset && desktop.runState === "RUN_STATE_RUNNING") {
+      failedRecheck = true;
+      throw new Error("Temporary transcript read failure");
+    }
+  };
+
+  const result = await session.send(turnPayload);
+  assert.ok(failedRecheck);
+  assert.equal(result.text, main.content);
+  assert.equal(result.metrics?.contextUsedTokens, 15);
+  assert.deepEqual(events.filter(event => event.type === "text-delta").map(event => event.delta), [main.content]);
+  assert.ok(events.every(event => event.type !== "metrics" || event.metrics.contextUsedTokens === 15));
+  assert.equal(desktop.runState, "RUN_STATE_RUNNING");
+  assert.ok(callbackOffset !== undefined);
+  const range = await readTranscriptRange(file, beforeOffset, false, { input: "SYSTEM_MESSAGE", payload: turnPayload, inputSeen: false });
+  assert.deepEqual([range.turnState, range.end, range.size], ["ended", callbackOffset, callbackOffset + Buffer.byteLength(callback)]);
+  await waitForAsyncReply(() => asyncReplies().length >= 1);
+  const expected = [[`ag-async:${conversationId}:${callbackOffset}`, followUp.content]];
+  assert.deepEqual(asyncReplies(), expected);
+  await delay(50);
+  assert.deepEqual(asyncReplies(), expected);
+});
+
+test("Antigravity hands off consecutive callbacks from an active turn in transcript order", async t => {
+  const main = doneReply("Main response"), replyA = doneReply("Task A response 🧪"), replyB = doneReply("Task B response");
+  const a = jsonl([backgroundCallback("Task A finished"), replyA]);
+  const b = jsonl([backgroundCallback("Task B finished"), replyB]);
+  const { session, file, conversationId, asyncReplies } = await activeCallbackFixture(t, jsonl([main]) + a + b);
+  assert.equal((await session.send(turnPayload)).text, main.content);
+  const offset = (await stat(file)).size - Buffer.byteLength(a + b);
+  await waitForAsyncReply(() => asyncReplies().length >= 2);
+  assert.deepEqual(asyncReplies(), [
+    [`ag-async:${conversationId}:${offset}`, replyA.content],
+    [`ag-async:${conversationId}:${offset + Buffer.byteLength(a)}`, replyB.content],
+  ]);
+});
+
+test("Antigravity keeps a callback during a tool chain within the active turn", async t => {
+  const finalReply = doneReply("Tool chain finished");
+  const { session, file, asyncReplies } = await activeCallbackFixture(t, jsonl([
+    { ...doneReply("Checking output"), tool_calls: [{ id: "check", name: "read_file" }] },
+    backgroundCallback("Other task finished"),
+    { type: "GENERIC", tool_call_id: "check", status: "DONE", content: "ok" },
+    finalReply,
+  ]));
+  assert.equal((await session.send(turnPayload)).text, finalReply.content);
+  const range = await readTranscriptRange(file, 0, false, { input: "USER_INPUT", payload: turnPayload, inputSeen: false });
+  assert.equal(range.turnState, "matched");
+  await delay(50);
+  assert.deepEqual(asyncReplies(), []);
+});
+
+test("Antigravity scans an already written callback when the active turn completes without another write", async t => {
+  const main = doneReply("Main response"), followUp = doneReply("Background response");
+  const callback = jsonl([backgroundCallback("Task finished"), followUp]);
+  const { session, desktop, file, conversationId, asyncReplies } = await activeCallbackFixture(t, jsonl([main]) + callback, true);
+  assert.equal((await session.send(turnPayload)).text, main.content);
+  let idleChecks = 0;
+  desktop.beforePoll = async () => {
+    if (++idleChecks === 1) throw new Error("Temporary idle status timeout");
+  };
+  const offset = (await stat(file)).size - Buffer.byteLength(callback);
+  await waitForAsyncReply(() => asyncReplies().length >= 1);
+  assert.ok(idleChecks >= 2);
+  const expected = [[`ag-async:${conversationId}:${offset}`, followUp.content]];
+  assert.deepEqual(asyncReplies(), expected);
+  await delay(50);
+  assert.deepEqual(asyncReplies(), expected);
+});

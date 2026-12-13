@@ -279,6 +279,7 @@ export class AntigravityDesktopSession implements HarnessSession {
       let idleSince: number | undefined;
       let confirmed = false;
       let inputSeen = false;
+      let completedReplySeen = false;
       let reachedNextInput = false;
       let latestReply: HarnessMessage | undefined;
       const lastTextReply = (messages: HarnessMessage[]) =>
@@ -337,9 +338,23 @@ export class AntigravityDesktopSession implements HarnessSession {
         if (this.closed) break;
         const { state: rs, disconnected } = await this.observeRunState(conversationId);
         if (disconnected) throw unavailable(desktopDisconnected);
-        const live = await readTurn(streamOffset, inputSeen);
-        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+        let live = await readTurn(streamOffset, inputSeen);
         if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed, { code: "DELIVERY_UNCONFIRMED" });
+        let splitAppended: typeof live;
+        if (completedReplySeen && live && live.size > streamOffset) {
+          const check = await readTurn(beforeOffset, false);
+          if (check?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
+          if (!check) {
+            live = undefined;
+          } else if (check.turnState === "ended" || check.turnState === "steered") {
+            splitAppended = check;
+            reachedNextInput = true;
+            live = undefined;
+          } else if (check.turnState === "matched") {
+            completedReplySeen = hasCompletedTranscriptReply(check.content);
+          }
+        }
+        if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
         if (live?.turnState === "matched") inputSeen = true;
         reachedNextInput ||= live?.turnState === "ended";
         if (live?.truncated) pending.length = 0;
@@ -348,6 +363,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         stream(responses, Boolean(live?.truncated));
         latestReply = lastTextReply(responses) ?? latestReply;
         if (live?.content) {
+          completedReplySeen ||= hasCompletedTranscriptReply(live.content);
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
             if (live.turnState === "steered") finalTurnMetrics = liveMetrics;
@@ -373,7 +389,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         }
         if (rs === "RUN_STATE_IDLE") idleSince ??= Date.now();
         if (rs === "RUN_STATE_IDLE" || rs === undefined || reachedNextInput) {
-          const appended = await readTurn(beforeOffset, false);
+          const appended = splitAppended ?? await readTurn(beforeOffset, false);
           if (appended?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
           const steered = appended?.turnState === "steered";
           if (appended?.turnState === "matched" || appended?.turnState === "ended" || steered) {
@@ -389,7 +405,8 @@ export class AntigravityDesktopSession implements HarnessSession {
             const confirmedFromTranscript = latestReply && (reachedNextInput || hasCompletedTranscriptReply(appended.content));
             if (steered || confirmedWhileIdle || confirmedFromTranscript) {
               finalTurnMetrics = extractAntigravityMetrics(appended.content, { start, observedAtByStep });
-              syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: appended.size };
+              const syncedOffset = appended.turnState === "ended" ? appended.end ?? appended.size : appended.size;
+              syncedCursor = { file: transcriptFile(conversationId, this.transcriptDir, cursor.full), offset: syncedOffset };
               confirmed = true;
               break;
             }
@@ -765,7 +782,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         allConsumed = false;
         break;
       }
-      const { state } = await this.observeRunState(conversationId);
+      const { state, disconnected } = await this.observeRunState(conversationId);
       if (this.closed || this.activeTurnSteers || this._nativeSessionId !== conversationId || this.lastSyncedFile !== currentFile) {
         return;
       }
@@ -779,7 +796,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         this.emitAsyncReply(conversationId, turn, turn.endOffset);
       } else {
         allConsumed = false;
-        if (turn.strictDone && (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING")) {
+        if (turn.strictDone && (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (state === undefined && !disconnected))) {
           hasUnsettledTrailing = true;
         }
       }

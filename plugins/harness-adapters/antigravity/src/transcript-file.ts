@@ -309,7 +309,7 @@ export async function readTranscriptCwd(file: string) {
 export type TranscriptTurnState = "waiting" | "matched" | "ended" | "steered" | "unconfirmed";
 export type AntigravityTurnInput = "USER_INPUT" | "SYSTEM_MESSAGE";
 export type TranscriptTurnScope = { input: AntigravityTurnInput; payload: string; inputSeen: boolean; steerPayloads?: readonly string[] };
-export type TranscriptRange = { content: string; size: number; truncated: boolean; start?: number; turnState?: TranscriptTurnState };
+export type TranscriptRange = { content: string; size: number; truncated: boolean; start?: number; end?: number; turnState?: TranscriptTurnState };
 
 export function isAntigravityTurnInput(type: unknown): type is AntigravityTurnInput {
   return type === "USER_INPUT" || type === "SYSTEM_MESSAGE";
@@ -343,7 +343,11 @@ function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to
     const row = parseRow(line);
     if (!row) return unconfirmed;
     const content = string(row.content) ?? string(row.text) ?? "";
-    if (isInternalSystemMessage(row, content)) continue;
+    if (isInternalSystemMessage(row, content)) {
+      if (matched && completedPlannerReply(lastPlanner) && isAsyncCallbackSystemMessage(row, content))
+        return { from, to: start, turnState: "ended" };
+      continue;
+    }
     const submitted = antigravitySubmittedText(row);
     const text = submitted ?? (row.role === "user" ? content.trim() : undefined);
     if (text === undefined) {
@@ -602,7 +606,8 @@ export async function readTranscriptRange(
     const contentStart = start + first + (turn ? Buffer.byteLength(raw.slice(0, turn.from)) : 0);
     const compacted = compactTranscriptText(content, hasOffset, contentStart);
     return { content: compacted.content, size: start + end, start: contentStart,
-      truncated: start > requested || compacted.truncated, ...(turn ? { turnState: turn.turnState } : {}) };
+      truncated: start > requested || compacted.truncated,
+      ...(turn ? { end: contentStart + Buffer.byteLength(content, "utf8"), turnState: turn.turnState } : {}) };
   } finally {
     await fh.close();
   }
