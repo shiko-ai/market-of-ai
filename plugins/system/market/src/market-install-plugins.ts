@@ -10,7 +10,6 @@ import { error, packageDocument } from '@shiko-ai/system-shared';
 
 type Executable = 'channel' | 'harness_adapter';
 interface SignedRelease { pluginId: string; version: string; target: string; sha256: string; signature: string }
-type NativeRelease = Pick<SignedRelease, 'version' | 'target' | 'sha256'>;
 interface Verify {
   ok: boolean;
   action?: MarketPluginRelease['action'];
@@ -108,18 +107,8 @@ export async function prepareMarketPlugin(home: string, host: PluginHostBridge, 
   return {
     release, community, accepted, same, reasons: report.reasons, expectedActive, recoveryPending: report.recoveryPending === true,
     async install(allowAdapter: boolean) {
-      await stage(input => call<NativeRelease>('plugins.install', { ...input, allowAdapter, expectedActive, ...(runtimeTarget ? { runtimeTarget } : {}) }));
-      const installed = { version: signature.version, target: signature.target, sha256: signature.sha256 };
-      return async () => {
-        if (!expectedActive) {
-          await call('plugins.uninstallNew', { id: signature.pluginId, expectedActive: installed });
-        } else if (expectedActive.target && expectedActive.sha256) {
-          await call('plugins.rollback', { id: signature.pluginId, version: expectedActive.version,
-            target: expectedActive.target, expectedActive: installed });
-        } else {
-          throw error('ROLLBACK_REQUIRES_HOST', '原活动插件来自应用内置发行，请通过宿主恢复。');
-        }
-      };
+      await stage(input => call('plugins.install', { ...input, allowAdapter, expectedActive, ...(runtimeTarget ? { runtimeTarget } : {}) }));
+
     },
   };
 }

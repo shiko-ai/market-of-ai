@@ -26,19 +26,23 @@ export function clearConsumedHashFocus(hash: string): string {
   return params.size ? `#embedded?${params}` : "";
 }
 
-export type MarketIntent = { key: string; pin: MarketPin } | { key: string; error: string } | { key: null };
+export type MarketIntent =
+  | { key: string; pin: MarketPin; returnPageId?: string }
+  | { key: string; error: string; returnPageId?: string }
+  | { key: null };
 
 const MARKET_INTENT_PAGES = new Set(["market", "plugin-shiko-market"]);
 
 export function readMarketIntent(focus: MarketFocus | null): MarketIntent | null {
   if (focus?.tab !== "market" || (focus.pageId && !MARKET_INTENT_PAGES.has(focus.pageId))) return null;
-  const { itemId, intentVersion, intentCommit, intentId } = focus;
+  const { itemId, intentVersion, intentCommit, intentId, returnPageId } = focus;
   if (!intentId && !itemId && !intentVersion && !intentCommit) return { key: null };
+  const returnMeta = returnPageId ? { returnPageId } : {};
   const key = intentId || JSON.stringify([itemId, intentVersion, intentCommit]);
   if (!itemId || !intentVersion || !intentCommit) {
     const missing = [!itemId && "id", !intentVersion && "version", !intentCommit && "commit"].filter(Boolean);
-    return { key, error: "安装链接缺少 " + missing.join("、") + "。" };
+    return { key, error: "安装链接缺少 " + missing.join("、") + "。", ...returnMeta };
   }
-  if (!/^[0-9a-f]{40}$/i.test(intentCommit)) return { key, error: "安装链接的 commit 必须是 40 位 Git 提交。" };
-  return { key, pin: { id: itemId, version: intentVersion, commit: intentCommit.toLowerCase() } };
+  if (!/^[0-9a-f]{40}$/i.test(intentCommit)) return { key, error: "安装链接的 commit 必须是 40 位 Git 提交。", ...returnMeta };
+  return { key, pin: { id: itemId, version: intentVersion, commit: intentCommit.toLowerCase() }, ...returnMeta };
 }

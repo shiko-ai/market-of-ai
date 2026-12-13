@@ -1,7 +1,7 @@
-import { checkId, gatewayDestinationDigest, object, validateGateway, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { checkId, object, validateGateway, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import type { MarketAuthMode, MarketPreviewPackage, MarketProtocol, MarketResourceRef } from '@shiko-ai/system-shared';
-import type { MarketInstallPlan } from './market-install.js';
-import { documentDifferences, error, gatewayAuthorized, text, type GatewayChoiceSource } from '@shiko-ai/system-shared';
+import type { MarketInstallPlan } from './market-install-plan.js';
+import { error, fields, localSlug, text, type GatewayChoiceSource } from '@shiko-ai/system-shared';
 
 export interface SubscriptionTarget { targetId: string; displayName: string; baseUrl: string; protocols: MarketProtocol[] }
 
@@ -12,47 +12,44 @@ function protocol(value: unknown): MarketProtocol {
   return value;
 }
 
-function prepareGateway(plan: MarketInstallPlan, pkg: MarketPreviewPackage, id: string, document: Document, apiKey?: string, verifyRoutes = false) {
-  const target: MarketResourceRef = { kind: 'gateway', id };
-  plan.claim(pkg, target);
-  const native = validateGateway(id, document);
-  const next = native.document, diskDigest = gatewayDestinationDigest(native);
-  const current = plan.gatewayRows.find(gateway => gateway.id === id);
-  const revision = current ? current.diskDigest ?? id : null;
-  const action = plan.change(pkg, target, revision, documentDifferences(current?.document, next), next, false);
-  if (action === 'replace') {
-    // Changes on an existing gateway can invalidate its credentials and active endpoints.
-    plan.issue(pkg, 'GATEWAY_ID_OCCUPIED', '同名网关配置不同。请选择另一个本机 ID，或在网关管理中调整。', 'localId');
-    return;
-  }
-  if (action === 'reuse') {
-    if (apiKey) plan.issue(pkg, 'GATEWAY_KEY_USE_OWNER', '此网关已存在，请在万径通AI修改它的凭据。', 'apiKey');
-    return;
-  }
-  plan.addResource(native);
-  const row: GatewayChoiceSource = {
-    id, name: native.name, protocol: native.protocol, authMode: (document.authMode as MarketAuthMode | undefined) ?? 'none',
-    entryKind: document.entryKind === 'group' ? 'group' : 'provider', configConfirmed: true,
-    apiKeyConfigured: Boolean(apiKey), subscriptionAuthorized: false, document: next, diskDigest,
-    routes: document.routes as GatewayChoiceSource['routes'],
-  };
-  plan.gatewayRows.push(row);
-  plan.mutations.push(async tx => {
-    if (verifyRoutes) {
-      const result = await plan.callGate<{ ok: boolean; groupResults?: Array<{ ok: boolean; gatewayId: string; errorCode?: string }> }>(
-        'market.gateways.verifyRoutes', { id, document: next, requireChatCompletion: native.protocol === 'openai-chat' },
-      );
-      if (!result.ok || !result.groupResults?.length || result.groupResults.some(route => !route.ok)) {
-        const failures = result.groupResults?.filter(route => !route.ok).map(route => `${route.gatewayId} (${route.errorCode ?? '验证失败'})`);
-        throw error('ROUTE_PROBE_FAILED', `无法验证模型组 ${id} 的路线${failures?.length ? ' · ' + failures.join('、') : ''}。`);
-      }
-    }
-    const applied = await plan.callGate<{ document: Document }>('market.gateways.create', { id, document: next, ...(apiKey ? { apiKey } : {}) });
-    tx.defer(() => plan.callGate('market.gateways.rollback', { id, expectedDocument: applied.document }));
-  });
+type RouteChoice = { slotKey: string; gatewayId: string; model: string };
+async function routeIssues(plan: MarketInstallPlan, protocol: MarketProtocol, routes: RouteChoice[]) {
+  const { issues } = await plan.host.callCapability<{ issues: Array<{ slotKey: string; gatewayId: string; code: string }> }>(
+    'gateway', 'market.gateways.validateRoutes', { protocol, routes });
+  return issues;
 }
 
-function provider(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document, id: string) {
+async function prepareGateway(plan: MarketInstallPlan, pkg: MarketPreviewPackage, id: string, document: Document, apiKey?: string,
+  tier?: { id: string; routes: RouteChoice[]; target: (base: string) => string }) {
+  const target: MarketResourceRef = { kind: 'gateway', id };
+  const current = plan.gatewayRows.find(gateway => gateway.id === id);
+  const occupied = async (candidate: string) => plan.gatewayRows.some(row => row.id === (tier?.target(candidate) ?? candidate));
+  if (current) {
+    await plan.placeGateway(pkg, target, current, occupied, tier ? localSlug(pkg.id) : id, async () => undefined, {});
+    return;
+  }
+  const native = validateGateway(id, document), next = native.document;
+  if (tier && !tier.routes.some(route => plan.plannedGateways.has(route.gatewayId))) {
+    for (const issue of await routeIssues(plan, native.protocol, tier.routes)) {
+      plan.issue(pkg, issue.code, '路线 ' + issue.gatewayId + ' 不可用：' + issue.code, 'routes.' + tier.id + '.' + issue.slotKey);
+    }
+  }
+  await plan.placeGateway(pkg, target, undefined, occupied, id, async () => {
+    if (tier) {
+      const [issue] = await routeIssues(plan, native.protocol, tier.routes);
+      if (issue) throw error(issue.code, '路线 ' + issue.gatewayId + ' 不可用：' + issue.code);
+    }
+    return plan.host.callCapability('gateway', 'market.gateways.create', { id, document: next, ...(apiKey ? { apiKey } : {}) });
+  }, next);
+  const row: GatewayChoiceSource = { id, name: native.name, protocol: native.protocol,
+    authMode: (document.authMode as MarketAuthMode | undefined) ?? 'none',
+    entryKind: document.entryKind === 'group' ? 'group' : 'provider', configConfirmed: true,
+    apiKeyConfigured: Boolean(apiKey), subscriptionAuthorized: false, document: next,
+    routes: document.routes as GatewayChoiceSource['routes'], endpoints: native.entryKind === 'group' ? undefined : native.endpoints };
+  plan.gatewayRows.push(row);
+}
+
+async function provider(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document, id: string) {
   const raw = document.supportedProtocols;
   if (!Array.isArray(raw) || !raw.length) throw error('INVALID_PACKAGE_ENTRY', '供应商预设缺少支持的协议。');
   const protocols = raw.map(protocol);
@@ -61,12 +58,21 @@ function provider(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: 
   const subscriptions = plan.subscriptionTargets.filter(target => target.protocols.some(value => protocols.includes(value)));
   const authModes: MarketAuthMode[] = ['api-key', 'none', ...(subscriptions.length ? ['subscription' as const] : [])];
   const selection = plan.options.providers?.[pkg.id];
+  pkg.defaultGatewayId = id;
+  const current = plan.gatewayRows.find(row => row.id === id);
+  if (current) {
+    await plan.placeGateway(pkg, { kind: 'gateway', id }, current, async candidate => plan.gatewayRows.some(row => row.id === candidate),
+      id, async () => undefined, {});
+    return;
+  }
   const authMode = selection?.authMode ?? defaultAuth;
   const subscription = subscriptions.find(row => row.targetId === selection?.subscriptionTarget);
   const nextProtocol = selection?.protocol ?? (authMode === 'subscription' && subscription
     ? subscription.protocols.find(value => protocols.includes(value)) ?? protocols[0] : protocols[0]);
-  const upstream = text(selection?.upstreamUrl) ?? (authMode === 'subscription' ? subscription?.baseUrl : text(document.defaultUpstreamUrl));
-  const defaultModel = text(selection?.defaultModel);
+  const urls = fields(document.protocolUpstreamUrls);
+  const upstream = text(selection?.upstreamUrl) ?? (authMode === 'subscription' ? subscription?.baseUrl
+    : text(urls[nextProtocol]) ?? text(document.defaultUpstreamUrl));
+  const defaultModel = text(selection?.defaultModel ?? document.defaultModel);
   plan.providerSelections[pkg.id] = { protocol: nextProtocol, upstreamUrl: upstream, authMode,
     subscriptionTarget: authMode === 'subscription' ? selection?.subscriptionTarget : undefined, defaultModel };
   pkg.provider = { supportedProtocols: protocols, defaultProtocol: protocols[0], defaultUpstreamUrl: text(document.defaultUpstreamUrl),
@@ -84,19 +90,25 @@ function provider(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: 
     return;
   }
   const name = text(document.name) ?? pkg.name;
+  const endpoints = authMode === 'subscription' ? undefined : Object.fromEntries(protocols.flatMap(protocol => {
+    const url = text(urls[protocol]);
+    return protocol !== nextProtocol && url ? [[protocol, { upstreamUrl: url }]] : [];
+  }));
   const next = {
     specVersion: '1', name, protocol: nextProtocol, upstreamUrl: upstream, authMode,
     ...(authMode === 'subscription' ? { subscriptionTarget: subscription!.targetId } : { adapter: checkId(document.id) }),
     ...(authMode === 'api-key' ? { authHeader: document.defaultAuthHeader, authPrefix: document.defaultAuthPrefix } : {}),
     ...(defaultModel ? { defaultModel } : {}),
+    ...(Array.isArray(document.models) && document.models.length ? { models: document.models } : {}),
+    ...(endpoints && Object.keys(endpoints).length ? { endpoints } : {}),
   };
-  pkg.defaultGatewayId = id;
-  prepareGateway(plan, pkg, id, JSON.parse(JSON.stringify(next)) as Document, authMode === 'api-key' ? text(selection?.apiKey) : undefined);
+  await prepareGateway(plan, pkg, id, JSON.parse(JSON.stringify(next)) as Document, authMode === 'api-key' ? text(selection?.apiKey) : undefined);
 }
 
-function modelGroups(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document, local: string) {
+async function modelGroups(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document, local: string) {
   if (!Array.isArray(document.tiers) || !document.tiers.length) throw error('INVALID_PACKAGE_ENTRY', '模型预设缺少档位。');
-  const selected = plan.options.routes?.[pkg.id];
+  const installed = plan.state.packages[pkg.id];
+  const selected = plan.options.routes?.[pkg.id] ?? installed?.choices?.routes;
   const tiers = document.tiers.map(value => {
     const tier = object(value, 'model tier');
     if (!Array.isArray(tier.routes) || !tier.routes.length) throw error('INVALID_PACKAGE_ENTRY', '模型预设档位缺少路线。');
@@ -110,34 +122,46 @@ function modelGroups(plan: MarketInstallPlan, pkg: MarketPreviewPackage, documen
   });
   pkg.tiers = tiers;
   const explicitLocal = plan.options.localIds?.[pkg.id];
-  for (const [index, tier] of tiers.entries()) {
-    const id = checkId(explicitLocal ? `${local}-${tier.id}` : plan.savedTarget(pkg.id, index) ?? tier.id);
+  for (const tier of tiers) {
+    const target = (base: string) => checkId(base.slice(0, 63 - tier.id.length).replace(/-+$/, '') + '-' + tier.id);
+    const id = explicitLocal ? target(local) : tier.id;
     if (tier.name === document.default_tier || tier.id === document.default_tier) pkg.defaultGatewayId = id;
-    const seen = new Set<string>();
+    const current = plan.gatewayRows.find(row => row.id === id);
+    if (current) {
+      await prepareGateway(plan, pkg, id, {}, undefined, { id: tier.id, routes: [], target });
+      continue;
+    }
     const routes = tier.routes.map(route => {
       const gatewayId = selected?.[tier.id]?.[route.provider];
-      const gate = plan.gatewayRows.find(gateway => gateway.id === gatewayId);
       const field = `routes.${tier.id}.${route.provider}`;
-      const bad = (code: string, message: string) => {
-        plan.issue(pkg, code, `${tier.name} · ${route.provider} · ${message}`, field);
+      if (!gatewayId) {
+        plan.issue(pkg, 'ROUTE_TARGET_REQUIRED', `${tier.name} · ${route.provider} · 请选择本机供应商`, field);
         return undefined;
-      };
-      if (!gate) return bad('ROUTE_TARGET_REQUIRED', '请选择一个本机供应商');
-      if (gate.entryKind === 'group' || gate.protocol !== tier.protocol) return bad('ROUTE_PROTOCOL_MISMATCH', `需要 ${tier.protocol} 供应商`);
-      if (seen.has(gate.id)) return bad('ROUTE_DUPLICATE_GATEWAY', '同一档位须绑定独立的供应商');
-      if (!gatewayAuthorized(gate, plan.gatewayRows)) return bad('GATEWAY_AUTH_REQUIRED', '供应商需要完成认证或确认');
-      seen.add(gate.id);
-      plan.states.push([gate.id, gate.diskDigest, true]);
-      return { gatewayId: gate.id, model: route.model };
+      }
+      return { slotKey: route.provider, gatewayId, model: route.model };
     });
-    if (routes.some(route => !route)) continue;
-    prepareGateway(plan, pkg, id, { specVersion: '1', name: `${text(document.name) ?? pkg.name} · ${tier.name}`,
-      entryKind: 'group', protocol: tier.protocol, strategy: 'priority', defaultModel: tier.routes[0].model, routes }, undefined, true);
+    const bindings = routes.filter(route => route !== undefined);
+    if (bindings.length !== routes.length) continue;
+    await prepareGateway(plan, pkg, id, { specVersion: '1', name: `${text(document.name) ?? pkg.name} · ${tier.name}`,
+      entryKind: 'group', protocol: tier.protocol, strategy: 'priority', defaultModel: tier.routes[0].model,
+      routes: bindings.map(({ gatewayId, model }) => ({ gatewayId, model })) }, undefined, { id: tier.id, routes: bindings, target });
   }
   if (!pkg.defaultGatewayId) plan.issue(pkg, 'INVALID_DEFAULT_TIER', '模型预设默认档位不存在。');
 }
 
-export function preparePreset(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document, id: string) {
-  if (document.tiers !== undefined) modelGroups(plan, pkg, document, id);
-  else provider(plan, pkg, document, id);
+export function preparePreset(plan: MarketInstallPlan, pkg: MarketPreviewPackage, document: Document) {
+  const prior = plan.state.packages[pkg.id];
+  const explicit = plan.options.localIds?.[pkg.id];
+  const live = prior?.targets.filter(target => target.kind === 'gateway' && plan.gatewayRows.some(row => row.id === target.id)) ?? [];
+  if (prior?.version !== pkg.version && live.length && (!explicit || live.some(target => target.id === explicit))) {
+    pkg.defaultGatewayId = live.find(target => target.id === prior?.choices?.defaultGatewayId)?.id ?? live[0].id;
+    for (const ref of live) {
+      plan.claim(pkg, ref);
+      plan.change(pkg, ref, 'reuse');
+      plan.step(pkg, ref, 'reuse', prior?.version);
+    }
+    return;
+  }
+  const id = checkId(explicit ?? prior?.targets[0]?.id ?? localSlug(pkg.id));
+  return document.tiers !== undefined ? modelGroups(plan, pkg, document, id) : provider(plan, pkg, document, id);
 }

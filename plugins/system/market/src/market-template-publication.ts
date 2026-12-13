@@ -1,13 +1,14 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
-import { directories, object, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { getGatewaySupportedProtocols, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import { z } from '@vortex-of-ai/ai-tide-core';
-import { MarketInstallError, resourceSnapshot } from '@shiko-ai/system-shared';
+import { MarketInstallError, type GatewayChoiceSource } from '@shiko-ai/system-shared';
 import { MarketPublication, emptyPublicationMetadata, publicationMetadata, publicationSlug, type PublicationDraft } from './market-publication.js';
 import { identityMarketId, publicTemplateValue, validTemplateField } from '@shiko-ai/system-shared';
 import { publicationPurpose } from './market-publication-purpose.js';
-import { nativeTemplateSnapshot, type MarketTemplates } from './market-template-lifecycle.js';
+import { gatewayResource, type MarketTemplates } from './market-template-lifecycle.js';
+import { exportMarketTemplate } from './market-resource-adapters.js';
 import { providerCapabilities, providerProtocols, templatePaths, type TemplateType } from '@shiko-ai/system-shared';
 import { resolveOrUploadPublicAvatar, resolvePublishableAvatar } from './market-avatar-publish.js';
 
@@ -95,16 +96,20 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
     for (const row of await this.templates.list(this.type)) {
       byId.set(row.localId, { id: row.localId, name: row.marketId });
     }
-    if (this.type === 'group_template' || this.type === 'provider_preset') {
-      const dir = join(this.home, this.type === 'group_template' ? 'templates/groups' : directories.gateway);
+    if (this.type === 'provider_preset') {
+      const result = await this.pluginHost.callCapability<{ gateways: GatewayChoiceSource[] }>('gateway', 'gateways.list', {})
+        .catch(() => ({ gateways: [] }));
+      for (const gateway of result.gateways) byId.set(gateway.id, { id: gateway.id, name: gateway.name, userTags: safeStringList(gateway.document.userTags) });
+    } else if (this.type === 'group_template') {
+      const dir = join(this.home, 'templates/groups');
       const entries = await readdir(dir).catch(() => [] as string[]);
       for (const file of entries) {
         if (!file.endsWith('.json')) continue;
         const id = file.slice(0, -5);
         try {
-          const snap = await resourceSnapshot(this.home, join(dir, file));
-          if (snap?.kind !== 'file') continue;
-          const doc = object(JSON.parse(snap.bytes.toString('utf8')), 'local template');
+          const snap = await exportMarketTemplate(this.pluginHost, this.type, id);
+          if (!snap) continue;
+          const doc = snap.document;
           const name = publicStr(doc.name) ?? byId.get(id)?.name ?? id;
           const userTags = safeStringList(doc.userTags);
           byId.set(id, { id, name, ...(userTags.length ? { userTags } : {}) });
@@ -124,12 +129,10 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
 
   private async localFallbackSource(localId: string): Promise<Document> {
     if (this.type === 'provider_preset') {
-      const snap = await resourceSnapshot(this.home, join(this.home, directories.gateway, localId + '.json'));
-      if (snap?.kind !== 'file') throw invalid('找不到所选的本机网关配置。');
-      const doc = object(JSON.parse(snap.bytes.toString('utf8')), '本机网关');
-      const proto = typeof doc.protocol === 'string' && (providerProtocols as readonly string[]).includes(doc.protocol)
-        ? [doc.protocol]
-        : [];
+      const snap = await gatewayResource(this.pluginHost, localId);
+      if (!snap) throw invalid('找不到所选的本机网关配置。');
+      const doc = snap.document;
+      const proto = getGatewaySupportedProtocols(snap);
       const authMode = doc.authMode === 'none' || doc.authMode === 'subscription' || doc.authMode === 'api-key'
         ? doc.authMode
         : 'api-key';
@@ -174,7 +177,7 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
         capabilities: {},
       };
     }
-    const snap = await nativeTemplateSnapshot(this.home, this.pluginHost, { resourceType: this.type, localId });
+    const snap = await exportMarketTemplate(this.pluginHost, this.type, localId);
     if (!snap) throw invalid('找不到所选的本机模板或秘书。');
     const doc = snap.document;
     if (this.type === 'group_template') {
@@ -237,7 +240,6 @@ export class MarketTemplatePublication extends MarketPublication<TemplatePublica
         ...(orgChart ? { orgChart } : {}),
       };
     }
-    // secretary_template: runtime memory is intentionally stripped by nativeTemplateSnapshot
     const avatar = await resolvePublishableAvatar(this.home, doc.avatar);
     const approvalMode = doc.approvalMode === 'manual' || doc.approvalMode === 'auto-routine' || doc.approvalMode === 'auto-all'
       ? doc.approvalMode : undefined;

@@ -1,14 +1,10 @@
-import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { isValidShikoId, type PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
-import { directories } from '@vortex-of-ai/ai-scroll-spec';
 import { compareVersion, pinSchema, releaseKey, withdrawn, type CatalogIndex } from '@shiko-ai/system-shared';
 import type { MarketAdoptedCopy, MarketAdoptedType } from '@shiko-ai/system-shared';
-import { isLocalResourceFile } from '@shiko-ai/system-shared';
 import type { IdentityInstanceReceipt } from '@shiko-ai/system-shared';
 import type { Installations } from '@shiko-ai/system-shared';
-import { nativeTemplateSnapshot } from './market-template-lifecycle.js';
-import { templatePaths, templateReceiptKey, templateTypes } from '@shiko-ai/system-shared';
+import { exportMarketResource, marketResourceKind } from './market-resource-adapters.js';
+import { templatePaths, templateReceiptKey, templateTargets, templateTypes } from '@shiko-ai/system-shared';
 
 const paths: Record<MarketAdoptedType, string> = {
   skill: 'skills', mcp: 'mcps', identity_template: 'identity-templates', ...templatePaths,
@@ -16,30 +12,60 @@ const paths: Record<MarketAdoptedType, string> = {
 
 type Copy = MarketAdoptedCopy & { digest: string };
 
-export async function localAdoptedCopies(home: string, state: Installations, host: PluginHostBridge): Promise<Copy[]> {
-  const copies: Copy[] = [];
-  async function add(type: MarketAdoptedType, row: IdentityInstanceReceipt, key: string, path?: string) {
+export function forgetAdoptedCopy(state: Installations, type: MarketAdoptedType, localId: string): boolean {
+  const instances = type === 'skill' ? state.skillInstances : type === 'mcp' ? state.mcpInstances
+    : type === 'identity_template' ? state.identityInstances : state.templateInstances;
+  const template = type === 'group_template' || type === 'secretary_template' || type === 'provider_preset';
+  const key = template ? templateReceiptKey(type, localId) : localId;
+  const kind = template ? templateTargets[type] : marketResourceKind(type);
+  let removed = Object.hasOwn(instances, key);
+  if (removed) delete instances[key];
+  for (const [marketId, record] of Object.entries(state.packages)) {
+    const targets = record?.targets;
+    if (!targets?.some(target => target.kind === kind && target.id === localId)) continue;
+    const retained = targets.filter(target => target.kind !== kind || target.id !== localId);
+    if (retained.length) record.targets = retained;
+    else delete state.packages[marketId];
+    removed = true;
+  }
+  return removed;
+}
+
+export function pruneMissingPresets(state: Installations, gateways: ReadonlyArray<{ id: string }>): boolean {
+  let pruned = false;
+  for (const row of Object.values(state.templateInstances)) {
+    if (row?.resourceType === 'provider_preset' && isValidShikoId(row.localId) && !gateways.some(gateway => gateway.id === row.localId))
+      pruned = forgetAdoptedCopy(state, 'provider_preset', row.localId) || pruned;
+  }
+  return pruned;
+}
+
+export async function localAdoptedCopies(state: Installations, host: PluginHostBridge,
+  onMissing?: (type: MarketAdoptedType, localId: string) => void): Promise<Copy[]> {
+  const jobs: Promise<Copy | undefined>[] = [];
+  const gateways = Object.values(state.templateInstances).some(row => row?.resourceType === 'provider_preset')
+    ? host.callCapability<{ gateways: Array<{ id: string }> }>('gateway', 'gateways.list', {}).then(result => result.gateways, () => undefined)
+    : Promise.resolve(undefined);
+  async function read(type: MarketAdoptedType, row: IdentityInstanceReceipt, key: string): Promise<Copy | undefined> {
     if (!row || !isValidShikoId(row.localId) || typeof row.marketId !== 'string' || !row.marketId.startsWith(paths[type] + '/')) return;
     const template = type === 'group_template' || type === 'secretary_template' || type === 'provider_preset';
     if (key !== (template ? templateReceiptKey(type, row.localId) : row.localId)) return;
     const base = pinSchema.safeParse({ id: row.marketId, ...row.base });
     if (!base.success || !/^[a-f0-9]{64}$/.test(row.base.content_sha256)) return;
-    const exists = path
-      ? await isLocalResourceFile(home, join(home, path)).catch(() => false)
-      : await nativeTemplateSnapshot(home, host, { resourceType: 'secretary_template', localId: row.localId }).catch(() => null);
-    if (exists) copies.push({ type, localId: row.localId, base: base.data, digest: row.base.content_sha256 });
+    const exists = type === 'provider_preset' ? (await gateways)?.some(gateway => gateway.id === row.localId)
+      : await exportMarketResource(host, type, row.localId).then(result => result?.exists, () => undefined);
+    if (exists === false) onMissing?.(type, row.localId);
+    if (exists) return { type, localId: row.localId, base: base.data, digest: row.base.content_sha256 };
   }
-  for (const [key, row] of Object.entries(state.skillInstances)) await add('skill', row, key, join(directories.skill, key, 'SKILL.md'));
-  for (const [key, row] of Object.entries(state.mcpInstances)) await add('mcp', row, key, join(directories.mcp, key + '.json'));
-  for (const [key, row] of Object.entries(state.identityInstances)) await add('identity_template', row, key, join(directories.identity, key + '.json'));
+  for (const [key, row] of Object.entries(state.skillInstances)) jobs.push(read('skill', row, key));
+  for (const [key, row] of Object.entries(state.mcpInstances)) jobs.push(read('mcp', row, key));
+  for (const [key, row] of Object.entries(state.identityInstances)) jobs.push(read('identity_template', row, key));
   for (const [key, row] of Object.entries(state.templateInstances)) {
     if (!row || !templateTypes.includes(row.resourceType)) continue;
-    const type = row.resourceType;
-    const path = type === 'group_template' ? join('templates/groups', row.localId + '.json')
-      : type === 'provider_preset' ? join(directories.gateway, row.localId + '.json') : undefined;
-    await add(type, row, key, path);
+    jobs.push(read(row.resourceType, row, key));
   }
-  return copies.sort((a, b) => a.type.localeCompare(b.type) || a.localId.localeCompare(b.localId));
+  return (await Promise.all(jobs)).filter(copy => copy !== undefined)
+    .sort((a, b) => a.type.localeCompare(b.type) || a.localId.localeCompare(b.localId));
 }
 
 export function adoptedVersions(copies: Copy[], catalog?: Pick<CatalogIndex, 'items' | 'releases' | 'rollbacks'>): MarketAdoptedCopy[] {
@@ -50,10 +76,9 @@ export function adoptedVersions(copies: Copy[], catalog?: Pick<CatalogIndex, 'it
     if (target?.type !== copy.type) return copy;
     const named = { ...copy, name: target.name };
     const base = releases.get(releaseKey(copy.base));
-    if (base?.commit_sha !== copy.base.commit || base.content_sha256 !== digest ||
+    if (copy.type === 'provider_preset' || base?.commit_sha !== copy.base.commit || base.content_sha256 !== digest ||
       compareVersion(target.version, copy.base.version) <= 0 || withdrawn(target, catalog?.rollbacks ?? [])) return named;
     const update = { id: target.id, version: target.version, commit: target.commit_sha };
-    const needsRebind = copy.type !== 'skill' && copy.type !== 'mcp' && !isDeepStrictEqual(base.dependency_lock, target.dependency_lock);
-    return { ...named, update, ...(needsRebind ? { needsRebind: true } : {}) };
+    return { ...named, update };
   });
 }

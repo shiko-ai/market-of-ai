@@ -1,4 +1,5 @@
 import type { MarketPin } from './market-install-contract.js';
+import type { MarketResourceBaseline } from './market-identity-types.js';
 
 export interface SkillUpstream { repository: string; path: string; commit: string; subtree_sha256: string }
 export interface SkillFork { id: string; version: string; commit: string; owner_github: string }
@@ -9,7 +10,7 @@ export interface SkillBase {
   approvedEditableDigest?: string;
   upstream?: SkillUpstream;
 }
-export interface SkillInstanceReceipt { localId: string; marketId: string; base: SkillBase; forkedFrom?: SkillFork; updatedAt?: string }
+export interface SkillInstanceReceipt extends MarketResourceBaseline { localId: string; marketId: string; base: SkillBase; forkedFrom?: SkillFork; updatedAt?: string }
 
 export type SkillResolution = 'keep-local' | 'use-upstream' | 'manual';
 export interface SkillMergeChoice { resolution: SkillResolution; text?: string }
@@ -24,21 +25,6 @@ export interface SkillHunk {
   conflict: boolean;
   suggested?: Exclude<SkillResolution, 'manual'>;
 }
-export interface SkillMergeRequest { localId: string; target: MarketPin }
-export interface SkillMergeApply extends SkillMergeRequest { previewId: string; choices?: Record<string, SkillMergeChoice> }
-export interface SkillMergePreview {
-  localId: string;
-  target: MarketPin;
-  base?: SkillBase;
-  previewId: string;
-  status: 'fast-forward' | 'three-way' | 'no-base';
-  issue?: 'BASE_SNAPSHOT_UNAVAILABLE_OFFLINE';
-  currentEditableDigest: string;
-  previewSnapshotDigest: string;
-  previewReceiptDigest: string;
-  hunks: SkillHunk[];
-}
-
 export type SkillGitMode = '100644' | '100755' | '120000';
 export interface SkillContributionFile {
   path: string;
@@ -63,4 +49,3 @@ export interface SkillContributionPreview {
 }
 
 export const sealedSkillEntry = 'payload/SKILL.md';
-export const privateAcceptanceRepository = 'Xiao-Lu-Liu/agora-m1-acceptance';

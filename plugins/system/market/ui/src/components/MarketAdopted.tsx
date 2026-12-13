@@ -14,8 +14,8 @@ import { assessmentSubjectType, type MarketAdoptedCopy, type MarketPin } from "@
 import type { useMarketAdopted } from "../useMarketAdopted.js";
 import { errorText } from "../identity-model.js";
 import { pt } from "../i18n.js";
-import { MarketFieldLifecycle } from "./MarketFieldLifecycle.js";
-import { MarketSkillLifecycle } from "./MarketSkillLifecycle.js";
+import { MarketOnePageUpgradePreview } from "./MarketOnePageUpgradePreview.js";
+import { isProviderPresetType } from "./market-upgrade-model.js";
 
 interface Props {
   adopted: ReturnType<typeof useMarketAdopted>;
@@ -31,6 +31,10 @@ interface Props {
 
 function copyKey(copy: MarketAdoptedCopy): string {
   return `${copy.type}/${copy.localId}`;
+}
+
+function hasUpgradeAvailable(copy: MarketAdoptedCopy | undefined): boolean {
+  return Boolean(copy && !isProviderPresetType(copy.type) && copy.update);
 }
 
 export function MarketAdopted({
@@ -50,7 +54,7 @@ export function MarketAdopted({
   const { copies, loading, error, catalogUnavailable, reload } = adopted;
   const [viewMode, setViewMode] = useState<ListDetailMode>("split");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
-  const [showMerge, setShowMerge] = useState(false);
+  const [showUpgradePreview, setShowUpgradePreview] = useState(false);
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [removeBrowsers, setRemoveBrowsers] = useState(false);
   const [uninstallingKey, setUninstallingKey] = useState<string | null>(null);
@@ -65,41 +69,21 @@ export function MarketAdopted({
   }, [copies, selected]);
 
   useEffect(() => {
-    setShowMerge(false);
+    setShowUpgradePreview(false);
     setConfirmKey(null);
     setRemoveBrowsers(false);
     setUninstallError("");
   }, [activeCopy?.type, activeCopy?.localId]);
 
   const closeLabel = en ? "Back to copy details" : "返回详情";
-  const mergeAction = useMemo(
-    () =>
-      showMerge && activeCopy?.update && !activeCopy.needsRebind
-        ? {
-            mode: "merge" as const,
-            localId: activeCopy.localId,
-            target: activeCopy.update,
-            expectedBase: activeCopy.base,
-          }
-        : undefined,
-    [showMerge, activeCopy],
-  );
-  const fieldAction = useMemo(
-    () =>
-      mergeAction && activeCopy && activeCopy.type !== "skill"
-        ? {
-            ...mergeAction,
-            resource: activeCopy.type === "identity_template" ? ("identity" as const) : activeCopy.type,
-          }
-        : undefined,
-    [mergeAction, activeCopy],
-  );
+  const activeIsPreset = isProviderPresetType(activeCopy?.type);
+  const activeCanUpgrade = hasUpgradeAvailable(activeCopy);
   const previewKey =
-    activeCopy && mergeAction
-      ? [activeCopy.type, mergeAction.localId, mergeAction.target.commit, mergeAction.expectedBase.commit].join("/")
+    activeCopy && activeCopy.update && showUpgradePreview && !activeIsPreset
+      ? [activeCopy.type, activeCopy.localId, activeCopy.update.commit, activeCopy.base.commit].join("/")
       : undefined;
 
-  const count = error ? 0 : copies.filter((copy) => copy.update && !copy.needsRebind).length;
+  const count = error ? 0 : copies.filter((copy) => hasUpgradeAvailable(copy)).length;
 
   const openCopyEvaluation = (copy: MarketAdoptedCopy) => {
     if (!bridge) return;
@@ -123,6 +107,16 @@ export function MarketAdopted({
       .catch(() => void bridge.invoke("shell.navigate", { pageId: "evaluation" }).catch(() => undefined));
   };
 
+  const openLocalGateway = (localId: string) => {
+    if (!bridge) return;
+    void bridge
+      .invoke("shell.navigate", {
+        pageId: "plugin-shiko-gate-of-ai",
+        itemId: localId,
+      })
+      .catch(() => undefined);
+  };
+
   async function handleUninstall(copy: MarketAdoptedCopy) {
     if (!bridge || copy.type !== "identity_template" || uninstallingKey) return;
     const key = copyKey(copy);
@@ -131,6 +125,7 @@ export function MarketAdopted({
     onBusy(true);
     try {
       await bridge.invoke("core.identities.remove", { identity: copy.localId, removeBrowsers });
+      await bridge.invoke("market.adopted.forget", { type: copy.type, localId: copy.localId }).catch(() => undefined);
       setConfirmKey(null);
       setRemoveBrowsers(false);
       if (selected?.localId === copy.localId && selected.type === copy.type) onClose();
@@ -153,46 +148,38 @@ export function MarketAdopted({
       title={en ? "Select an installed resource" : "选择左侧已安装条目查看详情"}
       text={en ? "Review version status, upgrades, evaluations, and local actions." : "可在此查看版本状态、升级差异、发起评测或管理本机副本。"}
     />
-  ) : mergeAction ? (
-    fieldAction ? (
-      <MarketFieldLifecycle
-        key={previewKey}
-        action={fieldAction}
-        onClose={() => setShowMerge(false)}
-        onApplied={() => {
-          setShowMerge(false);
-          onApplied();
-        }}
-        onBusy={onBusy}
-        closeLabel={closeLabel}
-      />
-    ) : (
-      <MarketSkillLifecycle
-        key={previewKey}
-        action={mergeAction}
-        onClose={() => setShowMerge(false)}
-        onApplied={() => {
-          setShowMerge(false);
-          onApplied();
-        }}
-        onBusy={onBusy}
-        closeLabel={closeLabel}
-      />
-    )
+  ) : showUpgradePreview && activeCanUpgrade && activeCopy.update ? (
+    <MarketOnePageUpgradePreview
+      key={previewKey}
+      pin={activeCopy.update}
+      localId={activeCopy.localId}
+      resourceType={activeCopy.type}
+      expectedBase={activeCopy.base}
+      closeLabel={closeLabel}
+      onClose={() => setShowUpgradePreview(false)}
+      onApplied={() => {
+        setShowUpgradePreview(false);
+        onApplied();
+      }}
+      onBusy={onBusy}
+      onViewLocalIdentity={onViewLocalIdentity}
+    />
   ) : (
     <section className="market-inspector" aria-label={activeCopy.name ?? activeCopy.base.id}>
       {tier === "mobile" && (
-        <div style={{ marginBottom: 10 }}>
+        <div className="market-mobile-back">
           <Button size="small" variant="quiet" onClick={() => setMobileView("list")}>
             ← {en ? "List" : "返回列表"}
           </Button>
         </div>
       )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div className="market-adopted-detail-head">
         <h2>{activeCopy.name ?? activeCopy.base.id}</h2>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div className="market-adopted-detail-badges">
           <StatusBadge tone="idle">{marketTypeName(activeCopy.type, en)}</StatusBadge>
-          {activeCopy.update && !activeCopy.needsRebind ? (
+          {activeIsPreset ? (
+            <StatusBadge tone="idle">{en ? "Managed locally" : "本机自管"}</StatusBadge>
+          ) : activeCanUpgrade ? (
             <StatusBadge tone="waiting">{pt("path.card.hasUpdate")}</StatusBadge>
           ) : (
             <StatusBadge tone="ok">{en ? "Up to date" : "已是最新"}</StatusBadge>
@@ -204,32 +191,48 @@ export function MarketAdopted({
         <dt>{en ? "Local copy" : "本机副本"}</dt>
         <dd><code>{activeCopy.localId}</code></dd>
         <dt>{en ? "Installed version" : "当前版本"}</dt>
-        <dd>
+        <dd className="mup-num">
           v{activeCopy.base.version}
-          {activeCopy.update && <> → v{activeCopy.update.version}</>}
+          {activeCanUpgrade && activeCopy.update && <> → v{activeCopy.update.version}</>}
         </dd>
         <dt>{en ? "Market source" : "市场来源"}</dt>
         <dd><code>{activeCopy.base.id}</code></dd>
       </dl>
 
-      {activeCopy.needsRebind && <p className="market-field-note">{pt("path.adopted.rebind")}</p>}
+      {activeIsPreset && (
+        <p className="market-field-note">
+          {en
+            ? "Provider presets are installed once and maintained locally in Gate of AI without upstream upgrades."
+            : "供应商预设仅装一次，安装后即作为你在万径通AI中自行维护的网关，不随上游升级。"}
+        </p>
+      )}
       {uninstallError && <p className="market-issue" role="alert">{uninstallError}</p>}
 
       <div className="market-actions">
-        {activeCopy.update &&
-          (activeCopy.needsRebind ? (
-            <Button size="small" variant="primary" disabled={busy} onClick={() => onMarket(activeCopy.update)}>
-              {pt("path.adopted.release")}
-            </Button>
-          ) : (
-            <Button size="small" variant="primary" disabled={busy || !!error} onClick={() => setShowMerge(true)}>
-              {pt("path.adopted.preview")}
-            </Button>
-          ))}
+        {activeCanUpgrade && (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={busy || !!error}
+            onClick={() => setShowUpgradePreview(true)}
+          >
+            {pt("path.adopted.preview")}
+          </Button>
+        )}
+        {activeIsPreset && (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={busy}
+            onClick={() => openLocalGateway(activeCopy.localId)}
+          >
+            {en ? "Manage in Gate of AI ↗" : "前往万径通AI查看 ↗"}
+          </Button>
+        )}
         {assessmentSubjectType(activeCopy.base.id) && (
           <Button
             size="small"
-            variant={activeCopy.update ? "quiet" : "primary"}
+            variant={activeCanUpgrade ? "quiet" : "primary"}
             disabled={busy}
             onClick={() => openCopyEvaluation(activeCopy)}
           >
@@ -241,7 +244,12 @@ export function MarketAdopted({
             {en ? "View local" : "去本地查看"}
           </Button>
         )}
-        <Button size="small" variant="quiet" disabled={busy} onClick={() => onMarket(activeCopy.update ?? activeCopy.base)}>
+        <Button
+          size="small"
+          variant="quiet"
+          disabled={busy}
+          onClick={() => onMarket((!activeIsPreset && activeCopy.update) || activeCopy.base)}
+        >
           {en ? "Open in Market" : "在市场查看"}
         </Button>
         {activeCopy.type === "identity_template" && bridge && !confirming && (
@@ -261,7 +269,7 @@ export function MarketAdopted({
       </div>
 
       {confirming && (
-        <div className="market-uninstall-confirm" style={{ marginTop: 14 }}>
+        <div className="market-uninstall-confirm market-adopted-confirm">
           <label className="market-check">
             <input
               type="checkbox"
@@ -269,9 +277,9 @@ export function MarketAdopted({
               disabled={busyHere}
               onChange={(e) => setRemoveBrowsers(e.target.checked)}
             />
-            <span>{en ? "Also delete browser profile" : "同时删除浏览器资料（默认保留以便重装复用）"}</span>
+            <span>{en ? "Also delete browser profile (kept locally by default)" : "同时删除浏览器资料（默认保留本机资料目录）"}</span>
           </label>
-          <div style={{ display: "inline-flex", gap: 6 }}>
+          <div className="market-installed-actions">
             <Button size="small" variant="danger" busy={busyHere} onClick={() => void handleUninstall(activeCopy)}>
               {en ? "Confirm" : "确认卸载"}
             </Button>
@@ -330,6 +338,7 @@ export function MarketAdopted({
                   {copies.map((copy) => {
                     const key = copyKey(copy);
                     const isSelected = activeKey === key;
+                    const upgradable = hasUpgradeAvailable(copy);
                     return (
                       <li
                         key={key}
@@ -344,13 +353,12 @@ export function MarketAdopted({
                       >
                         <div>
                           <strong>{copy.name ?? copy.base.id}</strong>
-                          <p>
+                          <p className="mup-num">
                             {marketTypeName(copy.type, en)} · <code>{copy.localId}</code> · v{copy.base.version}
-                            {copy.update && <> → v{copy.update.version}</>}
+                            {upgradable && copy.update && <> → v{copy.update.version}</>}
                           </p>
-                          {copy.needsRebind && <small>{pt("path.adopted.rebind")}</small>}
                         </div>
-                        {copy.update && !copy.needsRebind && (
+                        {upgradable && (
                           <StatusBadge tone="waiting">{pt("path.card.hasUpdate")}</StatusBadge>
                         )}
                       </li>

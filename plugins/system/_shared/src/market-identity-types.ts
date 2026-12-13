@@ -1,4 +1,4 @@
-import type { MarketPin } from './market-install-contract.js';
+import type { MarketRelease } from './market-install-contract.js';
 
 export const identityPublicFields = ['name', 'description', 'systemPrompt', 'categories', 'tags'] as const;
 export type IdentityPublicField = typeof identityPublicFields[number];
@@ -10,29 +10,20 @@ export interface IdentityBase {
   content_sha256: string;
 }
 
-export interface IdentityInstanceReceipt {
+export interface MarketResourceBaseline {
+  baseDocument?: Record<string, unknown>;
+  bindings?: Record<string, string>;
+  dependencyLock?: MarketRelease['dependency_lock'];
+}
+
+export interface IdentityInstanceReceipt extends MarketResourceBaseline {
   localId: string;
   marketId: string;
   base: IdentityBase;
   updatedAt?: string;
+  installedFor?: string;
 }
 
-export interface IdentityMergeRequest { localId: string; target: MarketPin }
-export interface IdentityMergeApply extends IdentityMergeRequest {
-  previewId: string;
-  choices?: Record<string, 'keep-local' | 'use-upstream'>;
-}
-export interface IdentityMergePreview {
-  localId: string;
-  base: IdentityBase;
-  target: MarketPin;
-  status: 'fast-forward' | 'three-way';
-  previewId: string;
-  previewSnapshotDigest: string;
-  previewReceiptDigest: string;
-  fields: Array<{ id: string; path: [IdentityPublicField]; base: IdentityFieldValue; local: IdentityFieldValue;
-    upstream: IdentityFieldValue; kind: 'local' | 'upstream' | 'conflict' }>;
-}
 export interface IdentityFieldChange {
   path: [IdentityPublicField];
   before: IdentityFieldValue;

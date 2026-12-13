@@ -67,7 +67,12 @@ export function useMarketNavigation(openTab: () => void) {
       return;
     }
     deferredRefresh.current = null;
-    setSelection({ pin, sequence: ++sequence.current, source });
+    setSelection((prev) => ({
+      pin,
+      sequence: ++sequence.current,
+      source,
+      ...(prev && "pin" in prev && prev.pin.id === pin.id && prev.returnPageId ? { returnPageId: prev.returnPageId } : {}),
+    }));
   }, []);
   const onClear = useCallback((options?: { source?: "user" | "refresh" }) => {
     const source = options?.source ?? "user";

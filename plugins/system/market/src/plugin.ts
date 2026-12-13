@@ -24,11 +24,10 @@ import { MarketMcps } from './market-mcp-lifecycle.js';
 import { MarketMcpPublication, mcpPublicationForm, mcpPublicationInspect } from './market-mcp-publication.js';
 import { MarketPublication, type PublicationDraft } from './market-publication.js';
 import { MarketPurposeSummarizer, cancelPurposeInput, summarizePurposeInput } from './market-purpose-summarizer.js';
-import { marketCallerAccess } from './market-scope.js';
+import { marketCallerAccess, marketReadAccess } from './market-scope.js';
 import { MarketSkillContribution } from './market-skill-contribution.js';
 import { MarketSkills } from './market-skill-lifecycle.js';
 import { MarketSkillPublication, skillPublicationForm } from './market-skill-publication.js';
-import { UnifiedMarketStore } from './market-store.js';
 import { MarketTelegramPublication } from './market-telegram-publication.js';
 import { MarketTemplates } from './market-template-lifecycle.js';
 import { MarketTemplatePublication, templatePublicationForm } from './market-template-publication.js';
@@ -36,16 +35,36 @@ import { PLUGIN_MANIFEST } from './contract.js';
 
 const map = <T extends z.ZodType>(value: T) => z.record(z.string(), value);
 const gatewayProtocol = z.enum(['openai-responses', 'anthropic-messages', 'openai-chat']);
+const supply = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('gateway'), gatewayId: shikoIdSchema }),
+  z.strictObject({ mode: z.literal('native') }),
+  z.strictObject({ mode: z.literal('account'), accountId: shikoIdSchema }),
+]);
+const modelChoice = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('explicit'), model: nonEmptyStringSchema }),
+  z.strictObject({ mode: z.literal('engine-default') }),
+]);
+const identityBinding = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('install-new') }),
+  z.strictObject({ mode: z.literal('use-existing'), localId: shikoIdSchema }),
+]);
 const previewSchema = pinSchema.extend({
   options: z.strictObject({
-    harnesses: map(shikoIdSchema).optional(),
+    harnesses: map(shikoIdSchema.nullable()).transform(values => Object.fromEntries(Object.entries(values)
+      .filter((entry): entry is [string, string] => entry[1] !== null))).optional(),
     localIds: map(shikoIdSchema).optional(),
     identities: map(z.strictObject({
       model: z.string().optional(),
       reasoningEffort: z.string().optional(),
       login: z.enum(['harness', 'identity']).optional(),
       gatewayId: shikoIdSchema.nullable().optional(),
+      supply: supply.nullable().optional(),
+      modelChoice: modelChoice.nullable().optional(),
+      reasoningEffortChoice: nonEmptyStringSchema.nullable().optional(),
+      applyRecommendedPermission: z.boolean().optional(),
     })).optional(),
+    secretaries: map(z.strictObject({ applyRecommendedGovernance: z.boolean().optional() })).optional(),
+    identityBindings: z.record(packageId, identityBinding.nullable()).optional(),
     providers: map(z.strictObject({
       protocol: gatewayProtocol.optional(),
       upstreamUrl: z.string().optional(),
@@ -58,29 +77,23 @@ const previewSchema = pinSchema.extend({
     workspace: z.string().optional(),
     confirmations: z.array(z.string().regex(/^[a-f0-9]{64}$/)).optional(),
     keepExisting: z.array(packageId).optional(),
+    choices: z.record(packageId, map(z.enum(['keep-local', 'use-upstream']))).optional(),
+    rejectDependencies: z.array(packageId).optional(),
   }).optional(),
 });
 const installSchema = previewSchema.extend({ previewId: z.string().regex(/^[a-f0-9]{64}$/) });
 const localCopy = z.strictObject({ localId: shikoIdSchema });
-const skillMerge = localCopy.extend({ target: pinSchema });
-const mcpMerge = skillMerge.extend({ workspace: z.string().optional() });
 const selectionDigest = z.string().regex(/^[a-f0-9]{64}$/);
-const fieldChoices = map(z.enum(['keep-local', 'use-upstream'])).optional();
 const contributionSelection = localCopy.extend({ previewId: selectionDigest, selected: z.array(selectionDigest).min(1) });
 const revisionVersion = z.strictObject({ version: z.string() });
 const copiesInput = z.strictObject({ marketId: packageId.optional() }).optional();
 const templateType = z.enum(templateTypes);
 const templateCopy = localCopy.extend({ resourceType: templateType });
-const templateMerge = templateCopy.extend({ target: pinSchema });
 const approvedBaseType = z.enum(['skill', 'mcp', 'identity_template', ...templateTypes]);
 const approvedBaseInput = pinSchema.extend({
   content_sha256: selectionDigest,
   type: approvedBaseType,
 });
-const mergeChoice = z.discriminatedUnion('resolution', [
-  z.strictObject({ resolution: z.enum(['keep-local', 'use-upstream']) }),
-  z.strictObject({ resolution: z.literal('manual'), text: z.string() }),
-]);
 
 async function lifecycleRpc<T>(invoke: () => Promise<T>) {
   try { return await invoke(); }
@@ -125,15 +138,14 @@ export const marketPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
     context.host.callCapability<T>('shiko.core', method, params, { pluginId: 'vortex.core' });
 
   const catalog = new MarketCatalog(home, undefined, revocations => marketHost(context.host, 'revocations.sync', revocations));
-  const unifiedMarketStore = new UnifiedMarketStore(home, core, fetch, catalog);
   const market = new MarketInstaller(home, catalog, context.host);
-  const skills = new MarketSkills(home, catalog);
+  const skills = new MarketSkills(home, catalog, context.host);
   const publication = new MarketSkillPublication(home, context.host);
   const openedSkill = new MarketPublication<PublicationDraft>(home, context.host, 'opened-skill-review.json', () => ({}));
   const telegramPublication = new MarketTelegramPublication(home, context.host);
   const skillContribution = new MarketSkillContribution(home, context.host, skills);
-  const mcps = new MarketMcps(home, catalog);
-  const identityTemplates = new MarketIdentities(home, catalog);
+  const mcps = new MarketMcps(home, catalog, context.host);
+  const identityTemplates = new MarketIdentities(home, catalog, context.host);
   const identityPublication = new MarketIdentityPublication(home, context.host);
   const identityRevision = new MarketIdentityRevision(home, context.host, identityTemplates, catalog);
   const purpose = new MarketPurposeSummarizer(core);
@@ -176,14 +188,18 @@ export const marketPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
 
   return {
     methods: kit.rpc({
-      ...unifiedMarketStore.rpcMethods(),
       'market.list': rpcMethod({
-        access: marketCallerAccess, input: z.strictObject({ refresh: z.boolean().optional(), types: z.array(z.enum(packageTypes)).optional() }).optional(),
+        access: marketReadAccess, input: z.strictObject({ refresh: z.boolean().optional(), types: z.array(z.enum(packageTypes)).optional() }).optional(),
         handler: (params, caller) => market.list(params?.refresh, caller?.marketCaller, params?.types),
       }),
       'market.adopted.list': rpcMethod({
-        access: 'ownUi', input: z.strictObject({ refresh: z.boolean() }),
-        handler: ({ refresh }) => lifecycleRpc(() => market.adopted(refresh)),
+        access: marketReadAccess, serialize: true, input: z.strictObject({ refresh: z.boolean().optional() }).optional(),
+        handler: (input, caller) => lifecycleRpc(() => market.adopted(input?.refresh, caller?.marketCaller)),
+      }),
+      'market.adopted.forget': rpcMethod({
+        access: { kind: 'plugin', allowOwnUi: true, allowPrivileges: ['market', 'groups', 'gateway', 'tooling', 'identity-auth', 'harness'] },
+        serialize: true, input: localCopy.extend({ type: z.enum(['skill', 'mcp', 'identity_template', ...templateTypes]) }),
+        handler: ({ type, localId }) => lifecycleRpc(() => market.forget(type, localId)),
       }),
       'market.preview': rpcMethod({
         access: marketCallerAccess, input: previewSchema, handler: (params, caller) => market.preview(params, caller?.marketCaller),
@@ -215,27 +231,17 @@ export const marketPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
         handler: ({ type, ...pin }) => lifecycleRpc(async () => encodeVerifiedPackage(await catalog.approvedBase(pin, type))),
       }),
       'market.skills.instances': rpcMethod({ access: 'ownUi', input: copiesInput, handler: (input) => lifecycleRpc(() => skills.list(input?.marketId)) }),
-      'market.skills.mergePreview': rpcMethod({ access: 'ownUi', input: skillMerge, handler: (input) => lifecycleRpc(() => skills.mergePreview(input)) }),
-      'market.skills.mergeApply': rpcMethod({ access: 'ownUi', serialize: true, input: skillMerge.extend({ previewId: selectionDigest, choices: map(mergeChoice).optional() }), handler: (input) => lifecycleRpc(() => skills.mergeApply(input)) }),
       'market.skills.contributionPreview': rpcMethod({ access: 'ownUi', input: localCopy, handler: ({ localId }) => lifecycleRpc(() => skills.contributionPreview(localId)) }),
       'market.skills.contributionExport': rpcMethod({ access: 'ownUi', input: contributionSelection, handler: (input) => lifecycleRpc(() => skills.contributionExport(input.localId, input.previewId, input.selected)) }),
       'market.mcps.instances': rpcMethod({ access: 'ownUi', input: copiesInput, handler: (input) => lifecycleRpc(() => mcps.list(input?.marketId)) }),
-      'market.mcps.mergePreview': rpcMethod({ access: 'ownUi', input: mcpMerge, handler: (input) => lifecycleRpc(() => mcps.mergePreview(input)) }),
-      'market.mcps.mergeApply': rpcMethod({ access: 'ownUi', serialize: true, input: mcpMerge.extend({ previewId: selectionDigest, choices: fieldChoices }), handler: (input) => lifecycleRpc(() => mcps.mergeApply(input)) }),
       'market.mcps.contributionPreview': rpcMethod({ access: 'ownUi', input: localCopy, handler: ({ localId }) => lifecycleRpc(() => mcps.contributionPreview(localId)) }),
       'market.mcps.contributionExport': rpcMethod({ access: 'ownUi', input: contributionSelection, handler: (input) => lifecycleRpc(() => mcps.contributionExport(input.localId, input.previewId, input.selected)) }),
       'market.identities.instances': rpcMethod({ access: 'ownUi', input: copiesInput, handler: (input) => lifecycleRpc(() => identityTemplates.list(input?.marketId)) }),
-      'market.identities.mergePreview': rpcMethod({ access: 'ownUi', input: skillMerge, handler: (input) => lifecycleRpc(() => identityTemplates.mergePreview(input)) }),
-      'market.identities.mergeApply': rpcMethod({ access: 'ownUi', serialize: true, input: skillMerge.extend({ previewId: selectionDigest, choices: fieldChoices }), handler: (input) => lifecycleRpc(() => identityTemplates.mergeApply(input)) }),
       'market.identities.contributionPreview': rpcMethod({ access: 'ownUi', input: localCopy, handler: ({ localId }) => lifecycleRpc(() => identityTemplates.contributionPreview(localId)) }),
       'market.identities.contributionExport': rpcMethod({ access: 'ownUi', input: contributionSelection, handler: (input) => lifecycleRpc(() => identityTemplates.contributionExport(input.localId, input.previewId, input.selected)) }),
       'market.templates.instances': rpcMethod({ access: 'ownUi', input: z.strictObject({ resourceType: templateType.optional(), marketId: packageId.optional() }).optional(), handler: input => lifecycleRpc(() => templates.list(input?.resourceType, input?.marketId)) }),
-      'market.templates.mergePreview': rpcMethod({ access: 'ownUi', input: templateMerge, handler: input => lifecycleRpc(() => templates.mergePreview(input)) }),
-      'market.templates.mergeApply': rpcMethod({ access: 'ownUi', input: templateMerge.extend({ previewId: selectionDigest, choices: fieldChoices }), serialize: true, handler: input => lifecycleRpc(() => templates.mergeApply(input)) }),
       'market.templates.contributionPreview': rpcMethod({ access: 'ownUi', input: templateCopy, handler: input => lifecycleRpc(() => templates.contributionPreview(input)) }),
       'market.templates.contributionExport': rpcMethod({ access: 'ownUi', input: contributionSelection.extend({ resourceType: templateType }), handler: ({ previewId, selected, ...copy }) => lifecycleRpc(() => templates.contributionExport(copy, previewId, selected)) }),
-      'market.templates.draftPreview': rpcMethod({ access: 'ownUi', input: templateCopy, handler: copy => lifecycleRpc(() => templates.draftPreview(copy)) }),
-      'market.templates.draftSave': rpcMethod({ access: 'ownUi', serialize: true, input: templateCopy.extend({ previewId: selectionDigest, document: map(z.unknown()) }), handler: ({ previewId, document, ...copy }) => lifecycleRpc(() => templates.draftSave(copy, previewId, document)) }),
       'market.publication.publishedPurpose': rpcMethod({
         access: 'ownUi', input: pinSchema,
         handler: pin => lifecycleRpc(async () => {

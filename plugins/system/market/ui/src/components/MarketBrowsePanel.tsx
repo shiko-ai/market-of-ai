@@ -9,8 +9,8 @@ import { MarketPublicationPanel, type MarketPublicationMode } from "./MarketPubl
 import { pt } from "../i18n.js";
 
 export type MarketSelection =
-  | { sequence: number; pin: MarketPin; source?: "focus" | "user" | "refresh" }
-  | { sequence: number; error: string; source?: "focus" | "user" | "refresh" };
+  | { sequence: number; pin: MarketPin; source?: "focus" | "user" | "refresh"; returnPageId?: string }
+  | { sequence: number; error: string; source?: "focus" | "user" | "refresh"; returnPageId?: string };
 
 const FOCUS_REFRESH_TTL_MS = 30_000;
 
@@ -60,6 +60,7 @@ interface Props {
   onAdopted: () => void;
   reloadAdopted: (refresh: boolean) => Promise<void>;
   onViewLocalIdentity?: (localId: string) => void;
+  onReturnToPage?: (pageId: string) => void;
   publishRequest?: PublishLaunchRequest | null;
   onClearPublishRequest?: () => void;
 }
@@ -72,7 +73,7 @@ function catalogSignature(catalog?: MarketCatalogView): string {
   return `${catalog.catalog_revision}|${rows.join(",")}`;
 }
 
-export function MarketBrowsePanel({ active, selection, onSelect, onClear, onBusy, onInstalled, updates, onAdopted, reloadAdopted, onViewLocalIdentity, publishRequest, onClearPublishRequest }: Props) {
+export function MarketBrowsePanel({ active, selection, onSelect, onClear, onBusy, onInstalled, updates, onAdopted, reloadAdopted, onViewLocalIdentity, onReturnToPage, publishRequest, onClearPublishRequest }: Props) {
   const bridge = useUiBridge();
   const en = useUiLocale().startsWith("en");
   const toast = usePaperToast();
@@ -278,18 +279,30 @@ export function MarketBrowsePanel({ active, selection, onSelect, onClear, onBusy
       {updates.length > 0 && (
         <Button size="small" onClick={onAdopted}>{pt("path.adopted.count", { count: updates.length })}</Button>
       )}
-      <Button size="small" onClick={() => setPublication("identity")}>发布 / 更新</Button>
+      <Button size="small" onClick={() => setPublication("identity")}>{en ? "Publish / Update" : "发布 / 更新"}</Button>
     </>}
     onOpen={handleOpenRow}
     onClearSelection={handleClearSelection}
     detail={selection && "error" in selection ? <section className="market-inspector">
-      <h2>无法打开安装预览</h2><p role="alert" className="market-issue">{selection.error}</p><Button onClick={handleClearSelection}>返回市场</Button>
+      <h2>{en ? "Cannot open preview" : "无法打开安装预览"}</h2><p role="alert" className="market-issue">{selection.error}</p><Button onClick={() => {
+        const ret = selection.returnPageId;
+        handleClearSelection();
+        if (ret) onReturnToPage?.(ret);
+      }}>{selection.returnPageId ? (en ? "Back to previous page" : "返回原页面") : (en ? "Back to market" : "返回市场")}</Button>
     </section> : selection && pin ? (() => {
       const item = catalog?.items.find(row => row.id === pin.id);
       const subjectMeta = item ? { id: item.id, name: item.name, type: item.type, categories: item.categories, tags: item.tags } : { id: pin.id };
+      const returnPageId = selection.returnPageId;
+      const returnToOrigin = returnPageId && onReturnToPage ? () => {
+        handleClearSelection();
+        onReturnToPage(returnPageId);
+      } : undefined;
       return <MarketInstallPanel key={selection.sequence} pin={pin} subjectMeta={subjectMeta} active={effectiveActive && !loading} onSelect={handleSelectVersion}
         versions={catalog?.releases.filter(r => r.id === pin.id) || []}
-        onCancel={handleClearSelection} onBusy={handleBusy} onDirtyChange={handleDirtyChange} onInstalled={() => { onInstalled(); void reload(false); }}
+        autoOpenUpgradeOnFocus={selection.source === "focus"}
+        returnLabel={returnToOrigin ? (en ? "Back to previous page" : "返回原页面") : undefined}
+        onReturn={returnToOrigin}
+        onCancel={returnToOrigin ?? handleClearSelection} onBusy={handleBusy} onDirtyChange={handleDirtyChange} onInstalled={() => { onInstalled(); void reload(false); }}
         onViewLocalIdentity={onViewLocalIdentity}
         onOpenPublishForCopy={(mode, localId) => { setPublicationLocalId(localId); setPublication(mode); }}
         onSkillContribution={() => setPublication("skillContribution")}

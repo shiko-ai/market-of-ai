@@ -6,7 +6,6 @@ import {
   type PluginManifest,
 } from '@vortex-of-ai/ai-law-contracts';
 import { templateTypes } from '@shiko-ai/system-shared';
-import { MARKET_STORE_METHODS } from './market-store.js';
 
 export const PLUGIN_ID = MARKET_PLUGIN_ID;
 export const PLUGIN_NAME = '市场 · Shiko Market';
@@ -28,17 +27,16 @@ const publicationMethods = [
 ];
 
 export const MARKET_FEATURE_METHODS = [
-  'market.list', 'market.adopted.list', 'market.preview', 'market.install', 'market.community.stage',
+  'market.list', 'market.adopted.list', 'market.adopted.forget', 'market.preview', 'market.install', 'market.community.stage',
   'market.package.resolve', 'market.package.approvedBase',
-  'market.skills.instances', 'market.skills.mergePreview', 'market.skills.mergeApply',
+  'market.skills.instances',
   'market.skills.contributionPreview', 'market.skills.contributionExport',
-  'market.mcps.instances', 'market.mcps.mergePreview', 'market.mcps.mergeApply',
+  'market.mcps.instances',
   'market.mcps.contributionPreview', 'market.mcps.contributionExport',
-  'market.identities.instances', 'market.identities.mergePreview', 'market.identities.mergeApply',
+  'market.identities.instances',
   'market.identities.contributionPreview', 'market.identities.contributionExport',
-  'market.templates.instances', 'market.templates.mergePreview', 'market.templates.mergeApply',
+  'market.templates.instances',
   'market.templates.contributionPreview', 'market.templates.contributionExport',
-  'market.templates.draftPreview', 'market.templates.draftSave',
   'market.publication.publishedPurpose', 'market.publication.purposeStatus',
   'market.publication.summarizePurpose', 'market.publication.cancelPurpose',
   'market.publish.account', 'market.publish.signIn', 'market.publish.cancelSignIn', 'market.publish.signOut', 'market.publish.taxonomy',
@@ -54,7 +52,7 @@ export const MARKET_FEATURE_METHODS = [
   ...publicationMethods,
 ] as const;
 
-export const MARKET_METHODS = [...MARKET_STORE_METHODS, ...MARKET_FEATURE_METHODS] as const;
+export const MARKET_METHODS = MARKET_FEATURE_METHODS;
 
 export const PLUGIN_MANIFEST: PluginManifest = {
   manifestVersion: PLUGIN_MANIFEST_VERSION,
