@@ -29,8 +29,8 @@ import {
 } from "./desktop-errors.js";
 import { BlockingQuestionWatchdog, QUESTION_TOOL_WARN_DELAY_MS } from "./question-watch.js";
 import {
-  extractAntigravityMetrics, hasCompletedTranscriptReply, lastPlannerReplyCompleted, matchesTranscriptPayload, mergeAntigravityMetrics,
-  parseAntigravityTranscript, readAsyncCallbackTurns, readTranscriptHistory, transcriptEndOffsetSync, transcriptFile,
+  extractAntigravityMetrics, hasCompletedTranscriptReply, matchesTranscriptPayload, mergeAntigravityMetrics, parseAntigravityTranscript,
+  readAsyncCallbackTurns, readTranscriptHistory, transcriptEndOffsetSync, transcriptFile,
   type AntigravityTurnInput, type AsyncCallbackTurn, type PendingToolCall, type TranscriptRange, type TranscriptTurnScope,
 } from "./transcript-file.js";
 
@@ -341,13 +341,17 @@ export class AntigravityDesktopSession implements HarnessSession {
         let live = await readTurn(streamOffset, inputSeen);
         if (live?.content && !live.turnState) throw unavailable(desktopDeliveryUnconfirmed, { code: "DELIVERY_UNCONFIRMED" });
         let splitAppended: typeof live;
-        if (completedReplySeen && live && (live.size > streamOffset || live.turnState === "unconfirmed")) {
+        if (completedReplySeen && live && live.size > streamOffset) {
           const check = await readTurn(beforeOffset, false);
           if (check?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
-          if (check?.turnState === "ended" || check?.turnState === "steered") {
+          if (!check) {
+            live = undefined;
+          } else if (check.turnState === "ended" || check.turnState === "steered") {
             splitAppended = check;
             reachedNextInput = true;
             live = undefined;
+          } else if (check.turnState === "matched") {
+            completedReplySeen = hasCompletedTranscriptReply(check.content);
           }
         }
         if (live?.turnState === "unconfirmed") throw unavailable(desktopDeliveryInterrupted, { code: "DELIVERY_UNCONFIRMED" });
@@ -359,7 +363,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         stream(responses, Boolean(live?.truncated));
         latestReply = lastTextReply(responses) ?? latestReply;
         if (live?.content) {
-          completedReplySeen = lastPlannerReplyCompleted(live.content) ?? completedReplySeen;
+          completedReplySeen ||= hasCompletedTranscriptReply(live.content);
           const liveMetrics = extractAntigravityMetrics(live.content, { start: live.start ?? streamOffset, observedAtByStep });
           if (liveMetrics) {
             if (live.turnState === "steered") finalTurnMetrics = liveMetrics;
@@ -778,7 +782,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         allConsumed = false;
         break;
       }
-      const { state } = await this.observeRunState(conversationId);
+      const { state, disconnected } = await this.observeRunState(conversationId);
       if (this.closed || this.activeTurnSteers || this._nativeSessionId !== conversationId || this.lastSyncedFile !== currentFile) {
         return;
       }
@@ -792,7 +796,7 @@ export class AntigravityDesktopSession implements HarnessSession {
         this.emitAsyncReply(conversationId, turn, turn.endOffset);
       } else {
         allConsumed = false;
-        if (turn.strictDone && (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING")) {
+        if (turn.strictDone && (state === "RUN_STATE_RUNNING" || state === "RUN_STATE_CANCELLING" || (state === undefined && !disconnected))) {
           hasUnsettledTrailing = true;
         }
       }

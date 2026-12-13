@@ -321,16 +321,13 @@ function completedPlannerReply(row?: Record<string, unknown>): boolean {
     && (row.tool_calls === undefined || (Array.isArray(row.tool_calls) && !row.tool_calls.length));
 }
 
-export function lastPlannerReplyCompleted(content: string): boolean | undefined {
+export function hasCompletedTranscriptReply(content: string): boolean {
   const lines = content.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const row = parseRow(lines[i]);
     if (row?.type === "PLANNER_RESPONSE") return completedPlannerReply(row);
   }
-}
-
-export function hasCompletedTranscriptReply(content: string): boolean {
-  return lastPlannerReplyCompleted(content) === true;
+  return false;
 }
 
 function selectTurn(raw: string, scope: TranscriptTurnScope): { from: number; to: number; turnState: TranscriptTurnState } {
@@ -606,11 +603,11 @@ export async function readTranscriptRange(
     // Match input boundaries before compaction can omit rows from the returned transcript.
     const turn = scope && selectTurn(raw, scope);
     const content = turn ? raw.slice(turn.from, turn.to) : raw;
-    const contentStart = start + first + (turn ? Buffer.byteLength(raw.slice(0, turn.from), "utf8") : 0);
-    const contentEnd = turn ? start + first + Buffer.byteLength(raw.slice(0, turn.to), "utf8") : start + end;
+    const contentStart = start + first + (turn ? Buffer.byteLength(raw.slice(0, turn.from)) : 0);
     const compacted = compactTranscriptText(content, hasOffset, contentStart);
     return { content: compacted.content, size: start + end, start: contentStart,
-      truncated: start > requested || compacted.truncated, ...(turn ? { end: contentEnd, turnState: turn.turnState } : {}) };
+      truncated: start > requested || compacted.truncated,
+      ...(turn ? { end: contentStart + Buffer.byteLength(content, "utf8"), turnState: turn.turnState } : {}) };
   } finally {
     await fh.close();
   }

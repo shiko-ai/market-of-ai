@@ -37,12 +37,6 @@ async function waitForBridge(bridge: AntigravityBridgeHost, connected: boolean, 
   assert.equal(bridge.connected, connected);
 }
 
-async function waitForAsyncReply(pred: () => boolean) {
-  const deadline = Date.now() + 1_500;
-  while (!pred() && Date.now() < deadline) await delay(15);
-  assert.ok(pred(), "Timed out waiting for async-reply");
-}
-
 test("Antigravity scopes a transcript before compacting and clears context on a missing cache read", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "shiko-ag-scope-")), file = join(dir, "transcript.jsonl");
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -629,7 +623,12 @@ test("Antigravity idle async-reply syncs background callbacks deterministically 
   await delay(50);
   assert.equal(asyncReplies.length, 0);
   runState = "RUN_STATE_IDLE";
-  await waitForAsyncReply(() => asyncReplies.length === 1);
+  const waitUntil = async (pred: () => boolean, timeoutMs = 1_500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!pred() && Date.now() < deadline) await delay(15);
+    assert.ok(pred(), "Timed out waiting for async-reply");
+  };
+  await waitUntil(() => asyncReplies.length === 1);
   assert.equal(asyncReplies[0].type, "async-reply");
   assert.equal(asyncReplies[0].replyId, `ag-async:${convId}:${task1Offset}`);
   assert.equal(asyncReplies[0].text, "Background task 101 conclusion.");
@@ -662,7 +661,7 @@ test("Antigravity idle async-reply syncs background callbacks deterministically 
   ]);
   runState = "RUN_STATE_RUNNING";
   await appendFile(file, cbA + cbB + externalTurn);
-  await waitForAsyncReply(() => asyncReplies.length === 3);
+  await waitUntil(() => asyncReplies.length === 3);
   assert.deepEqual(
     asyncReplies.slice(1).map(({ replyId, text }) => [replyId, text]),
     [
@@ -689,6 +688,12 @@ test("Antigravity idle async-reply syncs background callbacks deterministically 
   assert.equal(getCalls, pollsAfterClose);
 });
 
+async function waitForAsyncReply(pred: () => boolean) {
+  const deadline = Date.now() + 1_500;
+  while (!pred() && Date.now() < deadline) await delay(15);
+  assert.ok(pred(), "Timed out waiting for async-reply");
+}
+
 const turnPayload = "Run background task";
 const doneReply = (content: string) => ({ type: "PLANNER_RESPONSE", status: "DONE", content });
 const backgroundCallback = (content: string) => ({ type: "SYSTEM_MESSAGE", source: "background_callback", content });
@@ -701,7 +706,7 @@ async function activeCallbackFixture(t: TestContext, output: string, resumed = f
   await mkdir(dirname(file), { recursive: true });
   const history = resumed ? jsonl([{ type: "USER_INPUT", content: "先前任务" }]) : "";
   await writeFile(file, history);
-  const desktop = { runState: "RUN_STATE_IDLE", beforePoll: async () => {} };
+  const desktop = { runState: "RUN_STATE_IDLE", beforePoll: async () => {}, beforeRead: (_offset?: number) => {} };
   const host = {
     connected: true,
     unregisterMcp() {},
@@ -725,6 +730,7 @@ async function activeCallbackFixture(t: TestContext, output: string, resumed = f
       const scope = params.turnInput && params.turnPayload !== undefined ? {
         input: params.turnInput, payload: params.turnPayload, inputSeen: params.turnInputSeen === true, steerPayloads: params.turnSteerPayloads,
       } : undefined;
+      if (scope) desktop.beforeRead(params.offset);
       return { ...await readTranscriptRange(file, params.offset, params.statOnly, scope), full: true };
     },
   } as unknown as AntigravityBridgeHost;
@@ -743,26 +749,39 @@ test("Antigravity splits a background callback written in the next active poll a
   const { session, desktop, file, beforeOffset, conversationId, events, asyncReplies } =
     await activeCallbackFixture(t, jsonl([main]).replaceAll("\n", "\r\n"), true);
   let callbackOffset: number | undefined;
+  let failedRecheck = false, pollsAfterCallback = 0;
   desktop.runState = "RUN_STATE_RUNNING";
   desktop.beforePoll = async () => {
     if (callbackOffset !== undefined) {
-      desktop.runState = "RUN_STATE_IDLE";
+      // Leave the turn running through the first recheck and its retry.
+      if (++pollsAfterCallback === 2) desktop.runState = "RUN_STATE_IDLE";
     } else if (events.some(event => event.type === "text-delta" && event.delta === main.content)) {
       callbackOffset = (await stat(file)).size;
       await appendFile(file, callback);
     }
   };
+  desktop.beforeRead = offset => {
+    if (!failedRecheck && callbackOffset !== undefined && offset === beforeOffset && desktop.runState === "RUN_STATE_RUNNING") {
+      failedRecheck = true;
+      throw new Error("Temporary transcript read failure");
+    }
+  };
 
   const result = await session.send(turnPayload);
-  assert.equal(desktop.runState, "RUN_STATE_RUNNING");
+  assert.ok(failedRecheck);
   assert.equal(result.text, main.content);
   assert.equal(result.metrics?.contextUsedTokens, 15);
   assert.deepEqual(events.filter(event => event.type === "text-delta").map(event => event.delta), [main.content]);
+  assert.ok(events.every(event => event.type !== "metrics" || event.metrics.contextUsedTokens === 15));
+  assert.equal(desktop.runState, "RUN_STATE_RUNNING");
   assert.ok(callbackOffset !== undefined);
   const range = await readTranscriptRange(file, beforeOffset, false, { input: "SYSTEM_MESSAGE", payload: turnPayload, inputSeen: false });
   assert.deepEqual([range.turnState, range.end, range.size], ["ended", callbackOffset, callbackOffset + Buffer.byteLength(callback)]);
   await waitForAsyncReply(() => asyncReplies().length >= 1);
-  assert.deepEqual(asyncReplies(), [[`ag-async:${conversationId}:${callbackOffset}`, followUp.content]]);
+  const expected = [[`ag-async:${conversationId}:${callbackOffset}`, followUp.content]];
+  assert.deepEqual(asyncReplies(), expected);
+  await delay(50);
+  assert.deepEqual(asyncReplies(), expected);
 });
 
 test("Antigravity hands off consecutive callbacks from an active turn in transcript order", async t => {
@@ -797,10 +816,17 @@ test("Antigravity keeps a callback during a tool chain within the active turn", 
 test("Antigravity scans an already written callback when the active turn completes without another write", async t => {
   const main = doneReply("Main response"), followUp = doneReply("Background response");
   const callback = jsonl([backgroundCallback("Task finished"), followUp]);
-  // A new session has no idle watcher when the mock writes the transcript inside conversation.create.
-  const { session, file, conversationId, asyncReplies } = await activeCallbackFixture(t, jsonl([main]) + callback);
+  const { session, desktop, file, conversationId, asyncReplies } = await activeCallbackFixture(t, jsonl([main]) + callback, true);
   assert.equal((await session.send(turnPayload)).text, main.content);
+  let idleChecks = 0;
+  desktop.beforePoll = async () => {
+    if (++idleChecks === 1) throw new Error("Temporary idle status timeout");
+  };
   const offset = (await stat(file)).size - Buffer.byteLength(callback);
   await waitForAsyncReply(() => asyncReplies().length >= 1);
-  assert.deepEqual(asyncReplies(), [[`ag-async:${conversationId}:${offset}`, followUp.content]]);
+  assert.ok(idleChecks >= 2);
+  const expected = [[`ag-async:${conversationId}:${offset}`, followUp.content]];
+  assert.deepEqual(asyncReplies(), expected);
+  await delay(50);
+  assert.deepEqual(asyncReplies(), expected);
 });
