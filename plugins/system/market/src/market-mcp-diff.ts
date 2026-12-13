@@ -49,18 +49,6 @@ export function fieldValue(doc: Document, [key, child]: string[]): McpValue {
   return (value ?? null) as McpValue;
 }
 
-export function setMcpField(doc: Document, [key, child]: string[], value: McpValue) {
-  if (child === undefined) {
-    if (value === null) delete doc[key];
-    else Object.defineProperty(doc, key, { value, enumerable: true, writable: true, configurable: true });
-    return;
-  }
-  const pairs = new Map(Object.entries(fields(doc[key])));
-  if (value === null) pairs.delete(child);
-  else pairs.set(child, value);
-  doc[key] = Object.fromEntries(pairs);
-}
-
 export function mcpDifferences(base: Document, local: Document): McpFieldChange[] {
   return mcpFieldPaths(base, local).flatMap(path => {
     const before = fieldValue(base, path), after = fieldValue(local, path);

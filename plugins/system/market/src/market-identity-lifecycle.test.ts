@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { temporaryHome } from './testing/home.js';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,9 +11,11 @@ import type { MarketPin } from '@shiko-ai/system-shared';
 import { jsonFile } from '@shiko-ai/system-shared';
 import { fixtureCatalog, fixtureRelease, pin } from './testing/catalog.js';
 
+import { identityOptions, ownerRpc } from './testing/owners.js';
+
 const id = 'identity-templates/architect-lead';
 const first: Document = { specVersion: '1', name: 'Architecture', description: 'Review the system.', harness: 'codex-cli',
-  categories: ['研发'], tags: ['Architecture'], systemPrompt: 'Define the baseline.' };
+  categories: ['研发'], tags: ['Architecture'], systemPrompt: 'Define the baseline.', extra: { detail: 'fixture' } };
 
 function release(minor: number, document: Document) {
   return fixtureRelease((minor + 1).toString(16).repeat(40), { id, version: `1.${minor}.0`, type: 'identity_template',
@@ -44,32 +46,51 @@ test('identity upgrades check the precise copy and current receipt, and export o
     },
   };
   const harnesses = ['home-codex', 'work-codex'].map(id => ({ id, name: id, available: true, targetId: 'codex-cli' }));
-  const host: PluginHostBridge = { callCapability: async <T>(_capability: string, method: string) =>
-    (method === 'gateways.list' ? { gateways: [] } : { harnesses }) as T,
-    listCapabilities: () => [], listCapabilityProviders: () => [],
-    emitEvent() {}, onEvent: () => () => {} };
+  const receipts = join(home, 'market', 'installations.json');
+  let failReceipt = false, writes = 0;
+  const host: PluginHostBridge = { async callCapability<T>(_capability: string, method: string, params: unknown) {
+    if (method === 'gateways.list') return { gateways: [] } as T;
+    if (method === 'harnesses.list') return { harnesses } as T;
+    const result = await ownerRpc(home, method, params);
+    if (method === 'market.identities.apply') {
+      writes++;
+      if (failReceipt) {
+        await rename(receipts, receipts + '.backup');
+        await mkdir(receipts);
+      }
+    }
+    return result as T;
+  },
+    listCapabilities: () => [], listCapabilityProviders: () => [], emitEvent() {}, onEvent: () => () => {} };
   for (const { id, name, targetId } of harnesses)
     await writeResource(home, 'harness', id, { specVersion: '1', id, name, targetId, entryPath: join(home, 'fixture-cli') });
   const installer = new MarketInstaller(home, catalog, host);
-  const lifecycle = new MarketIdentities(home, catalog);
+  const lifecycle = new MarketIdentities(home, catalog, host);
   const path = (localId: string) => join(home, 'identities', localId + '.json');
-  const receipts = join(home, 'market', 'installations.json');
   const requests = ['local-arch', 'other-arch'].map((localId, i) => ({ ...pin(firstRelease), options: {
-    localIds: { [id]: localId }, harnesses: { [id + '::codex-cli']: harnesses[i].id },
+    ...identityOptions(id, harnesses[i].id), localIds: { [id]: localId },
   } }));
   const install = async (request: typeof requests[number]) => {
     const preview = await installer.preview(request);
     assert.equal(preview.ready, true, JSON.stringify(preview.issues));
     assert.equal((await installer.install({ ...request, previewId: preview.previewId })).ok, true);
   };
+  const empty = await installer.preview(pin(firstRelease));
+  const slots = empty.initialSelections?.identities[0];
+  assert.deepEqual([empty.ready, slots?.harness.selected, slots?.supply.selected, slots?.model.selected], [false, null, null, null]);
+  const rejected = await installer.install({ ...pin(firstRelease), previewId: empty.previewId });
+  assert.equal(!rejected.ok && rejected.error.code, 'EXPLICIT_SELECTION_REQUIRED');
+  await assert.rejects(readFile(receipts), { code: 'ENOENT' });
+  await assert.rejects(readFile(path('architect-lead')), { code: 'ENOENT' });
   await install(requests[0]);
-  const existing = requests[1];
-  await writeResource(home, 'identity', 'other-arch', { harness: 'work-codex', name: 'Existing reviewer', permissionMode: 'read-only' });
-  const adoption = await installer.preview(existing);
-  const confirmation = adoption.changes.find(change => change.target.id === 'other-arch')?.confirmationId;
-  assert.ok(confirmation);
-  const confirmed = { ...existing, options: { ...existing.options, confirmations: [confirmation] } };
-  await install(confirmed);
+  await writeResource(home, 'identity', 'self-made', { harness: 'work-codex', name: 'Existing reviewer', permissionMode: 'read-only' });
+  const existing = { ...requests[1], options: { ...requests[1].options, localIds: { [id]: 'self-made' } } };
+  const collision = (await installer.preview(existing)).changes[0];
+  assert.deepEqual([collision.collision, collision.canKeepExisting, collision.suggestedLocalId, collision.confirmationId],
+    [true, true, 'self-made-2', undefined]);
+  await install({ ...existing, options: { ...existing.options, keepExisting: [id] } });
+  assert.equal(JSON.parse(await readFile(path('self-made'), 'utf8')).name, 'Existing reviewer');
+  await install(requests[1]);
   const updates = async (refresh = false) => (await installer.adopted(refresh)).copies.filter(copy => copy.update);
   assert.deepEqual(await updates(), []);
   latest = second;
@@ -81,7 +102,7 @@ test('identity upgrades check the precise copy and current receipt, and export o
   assert.deepEqual(cachedCopies.copies.map(copy => [copy.localId, copy.base.version, copy.update]),
     [['local-arch', '1.0.0', undefined], ['other-arch', '1.0.0', undefined]]);
   offline = false;
-  assert.equal((await installer.preview(pin(firstRelease))).issues[0].code, 'IDENTITY_TARGET_REQUIRED');
+  assert.equal((await installer.preview(pin(firstRelease))).issues[0].code, 'MARKET_COPY_REQUIRED');
   assert.deepEqual((await lifecycle.contributionPreview('local-arch')).changes, []);
   const sibling = await readFile(path('other-arch'));
   const originalLocal = JSON.parse(await readFile(path('local-arch'), 'utf8'));
@@ -90,29 +111,51 @@ test('identity upgrades check the precise copy and current receipt, and export o
   assert.deepEqual([originalLocal.tags, originalLocal.categories, originalLocal.userTags],
     [first.tags, first.categories, undefined]);
   const adopted = JSON.parse(sibling.toString());
-  assert.deepEqual([adopted.name, adopted.harness, adopted.permissionMode], [first.name, 'work-codex', 'read-only']);
+  assert.deepEqual([adopted.name, adopted.harness, adopted.permissionMode], [first.name, 'work-codex', undefined]);
 
   const changed = { ...originalLocal, systemPrompt: 'Write acceptance cases with the team.', model: 'local-model',
-    accountId: 'local-account', permissionMode: 'read-only' };
+    accountId: 'local-account', permissionMode: 'read-only', extra: { ...originalLocal.extra, token: 'private-fixture-token' } };
   await writeFile(path('local-arch'), jsonFile(changed).bytes);
   await install(requests[0]);
   const reinstalled = JSON.parse(await readFile(path('local-arch'), 'utf8'));
   assert.deepEqual([reinstalled.accountId, reinstalled.permissionMode], ['local-account', 'read-only']);
-  const target = { localId: 'local-arch', target: pin(second) };
-  const preview = await lifecycle.mergePreview(target);
-  assert.ok(!preview.fields.some(field => field.path.join('.') === 'permissionMode'));
-  const conflict = preview.fields.find(field => field.path[0] === 'systemPrompt');
+  const target = { ...pin(second), options: { localIds: { [id]: 'local-arch' } } };
+  const preview = await installer.preview(target);
+  const fields = preview.upgrades?.[0].fields ?? [];
+  assert.ok(!fields.some(field => field.path === 'permissionMode'));
+  assert.equal(fields.find(field => field.path === 'extra.token')?.local, '已配置');
+  assert.doesNotMatch(JSON.stringify(preview), /private-fixture-token/);
+  const conflict = fields.find(field => field.path === 'systemPrompt');
   assert.equal(conflict?.kind, 'conflict');
-  await assert.rejects(lifecycle.mergeApply({ ...target, previewId: preview.previewId }), { code: 'IDENTITY_CHOICE_REQUIRED' });
-  const keep = { [conflict!.id]: 'keep-local' } as const;
+  const unresolved = await installer.install({ ...target, previewId: preview.previewId });
+  assert.equal(!unresolved.ok && unresolved.error.code, 'MARKET_CHOICE_REQUIRED');
+  const selectedRequest = { ...target, options: { ...target.options, choices: { [id]: { [conflict!.id]: 'keep-local' as const } } } };
+  const selectedPreview = await installer.preview(selectedRequest);
+  const changedChoice = await installer.install({ ...target, previewId: selectedPreview.previewId,
+    options: { ...target.options, choices: { [id]: { [conflict!.id]: 'use-upstream' } } } });
+  assert.equal(!changedChoice.ok && changedChoice.error.code, 'PREVIEW_CHANGED');
   const edited = { ...changed, name: 'My architecture lead' };
   await writeFile(path('local-arch'), jsonFile(edited).bytes);
   const receiptBefore = await readFile(receipts);
-  await assert.rejects(lifecycle.mergeApply({ ...target, previewId: preview.previewId, choices: keep }), { code: 'LOCAL_RESOURCE_CHANGED' });
+  const stale = await installer.install({ ...selectedRequest, previewId: selectedPreview.previewId });
+  assert.equal(!stale.ok && stale.error.code, 'PREVIEW_CHANGED');
   assert.deepEqual(await readFile(receipts), receiptBefore);
   assert.deepEqual(await readFile(path('local-arch')), jsonFile(edited).bytes);
-  const updated = await lifecycle.mergePreview(target);
-  await lifecycle.mergeApply({ ...target, previewId: updated.previewId, choices: keep });
+  const updated = await installer.preview(selectedRequest);
+  assert.equal(updated.initialSelections?.identities.length, 0);
+  failReceipt = true;
+  const failed = await installer.install({ ...selectedRequest, previewId: updated.previewId });
+  assert.equal(!failed.ok && failed.error.code, 'RECEIPT_COMMIT_FAILED');
+  failReceipt = false;
+  await rmdir(receipts);
+  await rename(receipts + '.backup', receipts);
+  const retry = await installer.preview(selectedRequest);
+  assert.deepEqual([retry.ready, retry.upgrades?.[0]?.status], [true, 'fast-forward']);
+  assert.deepEqual(await readFile(receipts), receiptBefore);
+  const writesBeforeRetry = writes;
+  assert.equal((await installer.install({ ...selectedRequest, previewId: retry.previewId })).ok, true);
+  assert.equal(writes, writesBeforeRetry);
+  assert.equal(JSON.parse(await readFile(receipts, 'utf8')).identityInstances['local-arch'].base.version, second.version);
   const merged = JSON.parse(await readFile(path('local-arch'), 'utf8'));
   assert.deepEqual(merged, { ...edited, tags: ['Design'] });
   assert.deepEqual(await readFile(path('other-arch')), sibling);
@@ -130,4 +173,15 @@ test('identity upgrades check the precise copy and current receipt, and export o
   assert.deepEqual(result, { schema: 'shiko-identity-contribution-v1', market_id: id, local_id: 'local-arch',
     base: { version: second.version, commit: second.commit_sha, content_sha256: second.content_sha256 },
     changes: [{ path: ['description'], before: 'Review the system.', after: null }] });
+
+  assert.deepEqual(await installer.forget('identity_template', 'local-arch'), { removed: true });
+  assert.deepEqual(await installer.forget('identity_template', 'local-arch'), { removed: false });
+  assert.deepEqual(await readFile(path('local-arch')), jsonFile(after).bytes);
+  const forgotten = await readFile(receipts, 'utf8');
+  assert.equal(JSON.parse(forgotten).packages[id], undefined);
+  await rm(path('other-arch'));
+  assert.deepEqual((await installer.preview(requests[1])).target.identityInstances, []);
+  assert.equal(await readFile(receipts, 'utf8'), forgotten);
+  assert.deepEqual(await installer.adopted(), { copies: [] });
+  assert.deepEqual(JSON.parse(await readFile(receipts, 'utf8')).identityInstances, {});
 });

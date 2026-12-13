@@ -18,3 +18,7 @@ export function marketCallerAccess(caller: RpcCallContext | undefined) {
   if (caller.marketCaller) return isMarketCaller(caller);
   return caller.callerKind === 'host' || (caller.callerKind === 'ui' && caller.callerId === MARKET_PLUGIN_ID);
 }
+
+export function marketReadAccess(caller: RpcCallContext | undefined) {
+  return marketCallerAccess(caller) || caller?.callerKind === 'plugin' && caller.callerPrivileges?.includes('groups') === true;
+}

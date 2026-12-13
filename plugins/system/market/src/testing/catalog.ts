@@ -13,7 +13,12 @@ export function fixtureRelease(commit_sha: string, fields: Record<string, unknow
 }
 
 export function fixtureCatalog(catalog_revision: number, ...releases: VerifiedMarketPackage[][]) {
-  return { list: async () => assert.fail('Unexpected catalog listing'), resolve: async (target: MarketPin) => {
+  return { list: async () => assert.fail('Unexpected catalog listing'), approvedBase: async (target: MarketPin & { content_sha256: string }) => {
+    const row = releases.flat().find(row => row.id === target.id && row.version === target.version && row.commit_sha === target.commit);
+    assert.ok(row);
+    assert.equal(row.content_sha256, target.content_sha256);
+    return row;
+  }, resolve: async (target: MarketPin) => {
     const packages = releases.find(rows => rows.some(row => row.id === target.id && row.version === target.version && row.commit_sha === target.commit));
     assert.ok(packages, 'Unexpected release pin');
     return { catalog_revision, packages };

@@ -14,6 +14,7 @@ type InstalledChoices = {
   identity?: MarketIdentityOptions;
   provider?: Omit<MarketProviderOptions, 'apiKey'>;
   routes?: Record<string, Record<string, string>>;
+  defaultGatewayId?: string;
   workspace?: string;
 };
 export type Installed = Record<string, { version: string; commit: string; content_sha256: string; targets: MarketResourceRef[]; choices?: InstalledChoices }>;

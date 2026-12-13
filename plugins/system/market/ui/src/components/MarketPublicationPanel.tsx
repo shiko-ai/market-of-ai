@@ -697,12 +697,11 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
   }, [account, base, bridge, mode, reviewOnly, contribution, showError]);
 
   const remote = draft?.remote;
-  const privateReview = draft?.privateReview;
-  const owner = remote ?? privateReview;
+  const owner = remote;
   const sameAccount = account?.state === "logged-in" && !!account.user &&
     (!owner || (account.origin === owner.origin && account.user.id === owner.accountId));
   const review = remote?.review;
-  const reviewId = review?.id ?? privateReview?.draftId;
+  const reviewId = review?.id;
   const savedFiles = downloadForReview(download, remote);
   const authorization = contribution ? review?.write_authorization?.status ?? "required" : undefined;
   const refreshReview = useCallback(() => void bridge?.invoke<Draft>(base + "review").then(setDraft, error => {
@@ -711,10 +710,10 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
   }), [bridge, base, reviewOnly, showError]);
   useEffect(() => {
     if (!sameAccount) { refreshed.current = undefined; return; }
-    if (!bridge || !reviewId || (privateReview?.state !== "needs-review" && refreshed.current === reviewId)) return;
+    if (!bridge || !reviewId || refreshed.current === reviewId) return;
     refreshed.current = reviewId;
     refreshReview();
-  }, [bridge, reviewId, privateReview, sameAccount, refreshReview]);
+  }, [bridge, reviewId, sameAccount, refreshReview]);
 
   useEffect(() => {
     if (authorization !== "pending" || !sameAccount) return;
@@ -756,7 +755,7 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
       justSubmittedRef.current = false;
       setChangeNote("");
     }
-    refreshed.current = next.remote?.review.id ?? next.privateReview?.draftId;
+    refreshed.current = next.remote?.review.id;
     setDraft(next);
   });
   const finishAndExit = () => void run(async () => {
@@ -873,12 +872,6 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
       <Button size="small" disabled={busy} onClick={() => void action("claimPrelogin")}>认领登录前草稿</Button>
     </div>}
     {contribution && draft?.reviewExpired && <p role="status">原贡献草稿已过期，所选改动已保留。请重新预览并完成 GitHub 写授权。</p>}
-    {privateReview && sameAccount && <section aria-label="原贡献草稿">
-      {privateReview.state === "scope-denied"
-        ? <p className="market-issue" role="alert">当前私仓验收范围不允许读取此草稿。已保留本机选稿。权限恢复后，可读回原稿。</p>
-        : <p role="status">读回原稿后可查看当前预览和回执。</p>}
-      <Button variant="quiet" disabled={busy} onClick={() => void action("review")}>读回草稿</Button>
-    </section>}
     {review && sameAccount && <section className={`market-pub-card${created ? " market-pub-card--success" : ""}`} aria-label={result ? "提交结果" : "送审预览"}>
       <h3>{created && result?.pr_number ? `✓ ${heading}（PR #${result.pr_number}）` : heading}</h3>
       <p className="market-pin"><code>{review.item_id}</code> v{review.version} · {review.repository}</p>
@@ -995,7 +988,7 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
         ...skill.form,
         license: skill.form.license || (taxonomy?.allowedLicenses.includes("MIT") ? "MIT" : taxonomy?.allowedLicenses[0] ?? "MIT"),
       })}/>}
-    {skillContribution && !remote && (!privateReview || sameAccount) && (
+    {skillContribution && !remote && (
       skillContribution.selection && !repickingDiff ? (
         <div className="market-pub-form">
           <div className="market-actions" style={{ marginTop: 0 }}>
@@ -1004,7 +997,7 @@ function PublicationBody({ mode, initialLocalId, initialSkillDir, adoptedCopies,
             </Button>
           </div>
           <SkillContributionForm draft={skillContribution} busy={busy} signedIn={sameAccount}
-            edit={privateReview ? undefined : {
+            edit={{
               onVersion: version => {
                 setDraft({ ...skillContribution, version, canClaimPreloginDraft: undefined });
                 enqueueEdit("editVersion", { version }, showError);

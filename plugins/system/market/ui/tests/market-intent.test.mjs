@@ -13,6 +13,10 @@ test("cold hash and warm focus yield the same one-time key and exact package pin
   assert.deepEqual(cold, warm);
   assert.deepEqual(readMarketIntent({ ...focus, intentId: "second" }), { key: "second", pin });
   assert.deepEqual(readMarketIntent({ ...focus, intentId: undefined }), { key: JSON.stringify([pin.id, pin.version, pin.commit]), pin });
+  assert.deepEqual(
+    readMarketIntent({ ...focus, intentId: "bookmark:identity:1", returnPageId: "plugin-shiko-path-of-ai" }),
+    { key: "bookmark:identity:1", pin, returnPageId: "plugin-shiko-path-of-ai" },
+  );
 });
 
 test("navigation without a pin opens the market, incomplete pins identify the missing parameter", () => {

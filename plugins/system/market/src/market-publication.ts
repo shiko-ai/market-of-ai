@@ -13,7 +13,6 @@ import {
   hash,
   intakeResponseError,
   MarketInstallError,
-  privateAcceptanceRepository,
   type PublicationAccount,
 } from '@shiko-ai/system-shared';
 import {
@@ -66,10 +65,8 @@ export interface PublicationDraft {
   remote?: PublicationOwner & { review: PublicationReview };
   reviewExpired?: true;
 }
-type PrivateReviewState = 'needs-review' | 'scope-denied';
 export type PublicationDraftView<T extends PublicationDraft> = T & {
   canClaimPreloginDraft?: true;
-  privateReview?: PublicationOwner & { draftId: string; state: PrivateReviewState };
 };
 export const publicationMetadata = {
   slug: z.string(), name: z.string(), summary: z.string(), license: z.string(), categories: z.array(z.string()),
@@ -209,20 +206,11 @@ export class MarketPublication<T extends PublicationDraft> {
 
   private hasContent(draft: T) { return !isDeepStrictEqual(draft, this.empty()); }
 
-  private privateReviewView(draft: T, state: PrivateReviewState): PublicationDraftView<T> | undefined {
-    const remote = draft.remote;
-    if (this.kind !== 'contributions' || remote?.review.repository.toLowerCase() !== privateAcceptanceRepository.toLowerCase())
-      return undefined;
-    const { origin, accountId, review } = remote;
-    // Keep the original binding on disk for readback, and send only its identity until the server authorizes access.
-    return { ...draft, remote: undefined, privateReview: { origin, accountId, draftId: review.id, state } };
-  }
-
   private async draftView(draft: T, slot: PublicationSlot): Promise<PublicationDraftView<T>> {
     if (slot.owner && !this.hasContent(draft) && this.hasContent(await this.readSlot(this.slot()))) {
       return { ...draft, canClaimPreloginDraft: true };
     }
-    return this.privateReviewView(draft, 'needs-review') ?? draft;
+    return draft;
   }
 
   view() { return this.change((draft, slot) => this.draftView(draft, slot)); }
@@ -331,18 +319,7 @@ export class MarketPublication<T extends PublicationDraft> {
   }
 
   protected changeReview(update: (draft: T, slot: PublicationSlot) => Promise<T>) {
-    return this.change(async (draft, slot): Promise<PublicationDraftView<T>> => {
-      try {
-        return await update(draft, slot);
-      } catch (error) {
-        const details = isVortexError(error) ? error.details as { status?: number; code?: string } | undefined : undefined;
-        if (details?.status === 403 && details.code === 'PRIVATE_ACCEPTANCE_SCOPE') {
-          const blocked = this.privateReviewView(draft, 'scope-denied');
-          if (blocked) return blocked;
-        }
-        throw error;
-      }
-    });
+    return this.change(update);
   }
 
   private downloadDraft(draft: T, slot: PublicationSlot, request: PublicationDownloadRequest) {

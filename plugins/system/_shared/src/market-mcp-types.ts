@@ -1,4 +1,4 @@
-import type { MarketPin } from './market-install-contract.js';
+import type { MarketResourceBaseline } from './market-identity-types.js';
 
 type McpPackageType = 'npm' | 'pypi' | 'oci';
 export type McpRegistryCarrier = { package_identifier: string; package_version: string; package_type?: McpPackageType }
@@ -26,7 +26,7 @@ export interface McpBase {
   upstream?: McpUpstream;
 }
 
-export interface McpInstanceReceipt {
+export interface McpInstanceReceipt extends MarketResourceBaseline {
   localId: string;
   marketId: string;
   base: McpBase;
@@ -36,24 +36,6 @@ export interface McpInstanceReceipt {
 
 export type McpValue = null | boolean | number | string | McpValue[] | { [key: string]: McpValue };
 export interface McpFieldChange { path: string[]; before: McpValue; after: McpValue }
-export interface McpMergeRequest { localId: string; target: MarketPin; workspace?: string }
-export interface McpMergeApply extends McpMergeRequest {
-  previewId: string;
-  choices?: Record<string, 'keep-local' | 'use-upstream'>;
-}
-export interface McpMergePreview {
-  localId: string;
-  base?: McpBase;
-  target: MarketPin;
-  status: 'fast-forward' | 'three-way' | 'no-base';
-  requiresWorkspace: boolean;
-  workspace?: string;
-  previewId: string;
-  previewSnapshotDigest: string;
-  previewReceiptDigest: string;
-  fields: Array<{ id: string; path: string[]; base: McpValue; local: McpValue; upstream: McpValue;
-    kind: 'local' | 'upstream' | 'conflict' | 'unknown' }>;
-}
 export interface McpContributionPreview {
   localId: string;
   previewId: string;

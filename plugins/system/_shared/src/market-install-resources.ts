@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { checkId, getGatewaySupportedProtocols, object, putSkill, type Document, type ProviderGateway } from '@vortex-of-ai/ai-scroll-spec';
 import type { VerifiedMarketPackage } from './market-catalog-format.js';
 import type { MarketAuthMode, MarketChange, MarketPackageType } from './market-install-contract.js';
-import { MarketInstallError, fileFingerprint, readSnapshot, type FileSnapshot } from './market-install-files.js';
+import { MarketInstallError, readSnapshot, type FileSnapshot } from './market-install-files.js';
 import { sealedSkillEntry } from './market-skill-types.js';
 
 export const error = (code: string, message: string) => new MarketInstallError(code, message);
@@ -113,19 +113,14 @@ export const gatewayAuthorized = (g: GatewayChoiceSource, all: GatewayChoiceSour
   : g.configConfirmed === true && (gatewayAuthMode(g) === 'none'
     || (gatewayAuthMode(g) === 'subscription' ? g.subscriptionAuthorized === true : g.apiKeyConfigured === true));
 
-export function identityComparable(document: Document) {
-  const { login: _legacyLogin, permissionMode: _localPermissionMode, ...clean } = document;
-  return { ...clean, tools: document.tools ?? [] };
-}
-
 const hidden = /^(?:env|headers|api.?key|authorization|credentials|password|token|proxyAuth|secret)$/i;
-function visible(value: unknown, key = ''): unknown {
+export function visibleMarketValue(value: unknown, key = ''): unknown {
   if (value === undefined) return;
-  if (hidden.test(key)) return '已配置';
-  if (Array.isArray(value)) return value.map(row => visible(row));
+  if (key.split(/[.\[\]]+/).some(part => hidden.test(part))) return '已配置';
+  if (Array.isArray(value)) return value.map(row => visibleMarketValue(row));
   if (value && typeof value === 'object') {
     if (Object.hasOwn(value, '$secret')) return '密钥引用';
-    return Object.fromEntries(Object.entries(value).map(([name, child]) => [name, visible(child, name)]));
+    return Object.fromEntries(Object.entries(value).map(([name, child]) => [name, visibleMarketValue(child, name)]));
   }
   if (typeof value === 'string' && value.length > 4096) return value.slice(0, 4096) + '\n…';
   return value;
@@ -134,22 +129,7 @@ function visible(value: unknown, key = ''): unknown {
 export function documentDifferences(before: Document | undefined, after: Document): MarketChange['fields'] {
   return [...new Set([...Object.keys(before ?? {}), ...Object.keys(after)])].sort()
     .filter(key => !isDeepStrictEqual(before?.[key], after[key]))
-    .map(key => ({ path: key, before: visible(before?.[key], key), after: visible(after[key], key) }));
-}
-
-export function skillDifferences(before: FileSnapshot | undefined, after: Extract<FileSnapshot, { kind: 'directory' }>): MarketChange['fields'] {
-  if (before && before.kind !== 'directory') throw error('LOCAL_RESOURCE_UNSAFE', '同名 Skill 目标不是目录，请选择另一个 ID。');
-  const oldByPath = new Map(before?.files.map(file => [file.path, file]) ?? []), byPath = new Map(after.files.map(file => [file.path, file]));
-  const file = (entry: { bytes: Buffer; mode: number } | undefined) => entry ? { kind: 'file' as const, ...entry } : undefined;
-  const view = (entry: ReturnType<typeof file>, path: string) => {
-    if (!entry) return;
-    if (path === 'SKILL.md' || path.endsWith('.md')) return visible(entry.bytes.toString('utf8'));
-    return { bytes: entry.bytes.length, digest: fileFingerprint(entry), executable: Boolean(entry.mode & 0o100) };
-  };
-  return [...new Set([...oldByPath.keys(), ...byPath.keys()])].sort().flatMap(path => {
-    const prior = file(oldByPath.get(path)), next = file(byPath.get(path));
-    return fileFingerprint(prior) === fileFingerprint(next) ? [] : [{ path, before: view(prior, path), after: view(next, path) }];
-  });
+    .map(key => ({ path: key, before: visibleMarketValue(before?.[key], key), after: visibleMarketValue(after[key], key) }));
 }
 
 export type IdentityProfileState = 'none' | 'empty' | 'populated' | 'unsafe';

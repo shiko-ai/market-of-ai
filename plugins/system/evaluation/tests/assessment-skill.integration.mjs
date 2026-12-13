@@ -22,7 +22,16 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 async function install(t) {
   const home = await temporaryHome(t);
   const catalog = fixtureCatalog(8, [pkg]);
-  const installer = new MarketInstaller(home, catalog, {});
+  const { ownerRpc } = await import('../../market/dist/testing/owners.js');
+  const host = {
+    async callCapability(capability, method, params) {
+      if (capability !== 'tooling' || (method !== 'market.skills.export' && method !== 'market.skills.apply')) {
+        throw new Error('Unexpected capability in Skill installation fixture: ' + method);
+      }
+      return ownerRpc(home, method, params);
+    },
+  };
+  const installer = new MarketInstaller(home, catalog, host);
   assert.deepEqual(await installedEvaluationEquipment(home), []);
   const target = pin(pkg), preview = await installer.preview(target);
   assert.equal(preview.ready, true);

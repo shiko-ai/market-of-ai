@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeScenarioRef, type ShellFocusPayload } from "@vortex-of-ai/ai-law-contracts";
-import { Button, PaperSegmented, PaperToastProvider, useUiBridge, useUiEvent } from "@vortex-of-ai/ai-weaver-ui/react";
+import { Button, PaperSegmented, PaperToastProvider, useUiBridge, useUiEvent, useUiLocale } from "@vortex-of-ai/ai-weaver-ui/react";
 import type { MarketAdoptedCopy } from "@shiko-ai/system-shared/browser";
 import { clearConsumedHashFocus, marketHashFocus } from "./market-intent.js";
 import { MarketAdopted } from "./components/MarketAdopted.js";
@@ -58,6 +58,7 @@ function initialPublishRequest(
 
 export function MarketHubApp() {
   const bridge = useUiBridge();
+  const en = useUiLocale().startsWith("en");
   const navigateBack = useCallback((pageId: string) => {
     if (!bridge) return;
     const payload = pageId === "market" || pageId === "evaluation"
@@ -94,7 +95,10 @@ export function MarketHubApp() {
 
   const adopted = useMarketAdopted();
   const { reload: reloadAdopted } = adopted;
-  const updates = useMemo(() => adopted.copies.filter((copy) => copy.update), [adopted.copies]);
+  const updates = useMemo(
+    () => adopted.copies.filter((copy) => copy.type !== "provider_preset" && Boolean(copy.update)),
+    [adopted.copies],
+  );
   const marketNavigation = useMarketNavigation(openMarket);
 
   const handleFocus = useCallback((payload: ShellFocusPayload) => {
@@ -145,13 +149,13 @@ export function MarketHubApp() {
           <div className="path-market-subnav">
             <PaperSegmented
               size="small"
-              ariaLabel="市场视图"
+              ariaLabel={en ? "Market view" : "市场视图"}
               value={marketView}
               options={[
-                { value: "browse", label: "浏览市场" },
+                { value: "browse", label: en ? "Browse Market" : "浏览市场" },
                 {
                   value: "adopted",
-                  label: "已安装",
+                  label: en ? "Installed" : "已安装",
                   count: adopted.copies.length > 0 ? adopted.copies.length : undefined,
                 },
               ]}
@@ -171,7 +175,7 @@ export function MarketHubApp() {
                 variant="quiet"
                 onClick={() => void bridge.openExternal?.(`${platformOrigin}/market`).catch(() => undefined)}
               >
-                在 Web 查看开源市场 ↗
+                {en ? "Open Web Market ↗" : "在 Web 查看开源市场 ↗"}
               </Button>
             )}
           </div>
@@ -205,6 +209,7 @@ export function MarketHubApp() {
                 reloadAdopted={reloadAdopted}
                 onAdopted={openAdopted}
                 onViewLocalIdentity={viewLocalIdentity}
+                onReturnToPage={navigateBack}
                 onInstalled={() => void reloadAdopted(false)}
               />
             )}

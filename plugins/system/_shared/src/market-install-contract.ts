@@ -81,7 +81,14 @@ export interface MarketIdentityOptions {
   login?: 'harness' | 'identity';
   gatewayId?: string | null;
   applyRecommendedPermission?: boolean;
+  supply?: MarketIdentitySupplyChoice | null;
+  modelChoice?: MarketIdentityModelChoice | null;
+  reasoningEffortChoice?: string | null;
 }
+
+export type MarketIdentitySupplyChoice = { mode: 'gateway'; gatewayId: string } | { mode: 'native' } | { mode: 'account'; accountId: string };
+export type MarketIdentityModelChoice = { mode: 'explicit'; model: string } | { mode: 'engine-default' };
+export type MarketTemplateIdentityBindingChoice = { mode: 'install-new' } | { mode: 'use-existing'; localId: string };
 
 export interface MarketSecretaryGovernance {
   approvalMode?: 'manual' | 'auto-routine' | 'auto-all';
@@ -118,6 +125,9 @@ export interface MarketInstallOptions {
   routes?: Record<string, Record<string, Record<string, string>>>;
   confirmations?: string[];
   keepExisting?: string[];
+  choices?: Record<string, Record<string, MergeChoice>>;
+  rejectDependencies?: string[];
+  identityBindings?: Record<string, MarketTemplateIdentityBindingChoice | null>;
 }
 
 export interface MarketEffectiveOptions {
@@ -269,6 +279,7 @@ export interface MarketPreviewPackage extends MarketPin {
     canOverrideModel: boolean;
     reasoningEfforts?: string[];
     recommendedPermissionMode?: 'read-only' | 'edits' | 'full-access';
+    applyRecommendedPermission?: boolean;
   };
   requiresWorkspace?: boolean;
   defaultGatewayId?: string;
@@ -316,6 +327,7 @@ export interface MarketChange {
   confirmed: boolean;
   canKeepExisting?: boolean;
   suggestedLocalId?: string;
+  collision?: true;
 }
 
 export interface MarketGatewayChoice {
@@ -331,7 +343,145 @@ export interface MarketIssue {
   message: string;
   packageId?: string;
   field?: string;
+  suggestedLocalId?: string;
+  localIdOptions?: string[];
   retryable: boolean;
+}
+
+export type MergeChoice = 'keep-local' | 'use-upstream';
+export type MergeFieldKind = 'upstream' | 'local' | 'conflict' | 'historical-drift';
+export type MergeStatus = 'install' | 'up-to-date' | 'fast-forward' | 'three-way' | 'conflicts';
+
+export interface MergeFieldItem {
+  id: string;
+  path: string;
+  kind: MergeFieldKind;
+  base: unknown;
+  local: unknown;
+  upstream: unknown;
+  defaultChoice: MergeChoice | null;
+}
+
+export interface IdentityReferencesView {
+  available: boolean;
+  items: Array<{
+    kind: 'group-member' | 'group-fallback' | 'secretary' | 'secretary-fallback' | 'other';
+    label: string;
+    seatName?: string;
+  }>;
+}
+
+export type ModelCompatStatus = 'supported' | 'unsupported' | 'unknown';
+
+export interface CanRunModelResult {
+  status: ModelCompatStatus;
+  reasonCode: string;
+  gatewayName?: string;
+  entryKind?: 'provider' | 'group';
+}
+
+export interface MarketCompatFieldCheck {
+  status: ModelCompatStatus;
+  reasonCode: string;
+  message?: string;
+  currentValue?: string;
+  targetValue?: string;
+  retainedOldValue?: boolean;
+}
+
+export interface MarketUpgradeCompatibility {
+  model?: MarketCompatFieldCheck & { gatewayId?: string; gatewayName?: string; entryKind?: 'provider' | 'group' };
+  reasoningEffort?: MarketCompatFieldCheck & { supportedValues?: string[] };
+  localBindings?: { harness?: string; targetId?: string; gateway?: string; gatewayName?: string; accountId?: string };
+}
+
+export interface MarketUpgradeItem {
+  packageId: string;
+  type: MarketPackageType;
+  name: string;
+  localId: string;
+  baseVersion?: string;
+  targetVersion: string;
+  status: MergeStatus | 'skipped';
+  skippedByRejectedDependencies?: string[];
+  fields: MergeFieldItem[];
+  compatibility?: MarketUpgradeCompatibility;
+  references?: IdentityReferencesView;
+  usedBySeats?: string[];
+}
+
+export interface MarketDependencyChange {
+  packageId: string;
+  kind: 'added' | 'upgraded' | 'removed-reference';
+  resourceType: MarketPackageType;
+  name: string;
+  localId?: string;
+  fromVersion?: string;
+  toVersion?: string;
+  parentPackageIds: string[];
+  rejectable: boolean;
+  rejected?: boolean;
+  requiresLocalConfirm?: boolean;
+  note?: string;
+}
+
+export interface MarketExecutionStepResult {
+  packageId: string;
+  type: MarketPackageType;
+  name: string;
+  localId: string;
+  action: 'install' | 'upgrade' | 'skip' | 'reuse';
+  fromVersion?: string;
+  toVersion?: string;
+  status: 'succeeded' | 'failed' | 'skipped';
+  reason?: string;
+  code?: string;
+}
+
+export interface ExplicitSelectionSlot<T> {
+  slotKey: string;
+  required: true;
+  selected: T | null;
+  recommended: { value: T | null; label: string };
+}
+
+export interface MarketInitialSelections {
+  identityBindings: Array<{
+    depMarketId: string;
+    name: string;
+    usedBySeats?: string[];
+    slot: ExplicitSelectionSlot<MarketTemplateIdentityBindingChoice>;
+    localIdentityOptions: Array<{ localId: string; name: string; harness?: string; model?: string; fromSameMarket?: boolean }>;
+  }>;
+  identities: Array<{
+    packageId: string;
+    name: string;
+    localId: string;
+    harnessKey: string;
+    usedBySeats?: string[];
+    harness: ExplicitSelectionSlot<string> & { matches: MarketHarness[]; alternatives: MarketHarness[] };
+    supply: ExplicitSelectionSlot<MarketIdentitySupplyChoice> & {
+      allowNative: boolean;
+      gateways: MarketGatewayChoice[];
+      accounts: Array<{ id: string; label: string; targetId?: string; status?: string }>;
+    };
+    model: ExplicitSelectionSlot<MarketIdentityModelChoice> & {
+      canOverrideModel: boolean;
+      allowEngineDefault: boolean;
+      suggestedModels?: string[];
+    };
+    reasoningEffort?: ExplicitSelectionSlot<string> & { supportedValues: string[] };
+  }>;
+  directSeats: Array<{
+    key: string;
+    packageId: string;
+    memberId: string;
+    memberName: string;
+    targetId: string;
+    slot: ExplicitSelectionSlot<string>;
+    matches: MarketHarness[];
+    alternatives: MarketHarness[];
+  }>;
 }
 
 export interface MarketPreview {
@@ -347,8 +497,15 @@ export interface MarketPreview {
   gateways: MarketGatewayChoice[];
   issues: MarketIssue[];
   effectiveOptions?: MarketEffectiveOptions;
+  upgrades?: MarketUpgradeItem[];
+  dependencies?: MarketDependencyChange[];
+  initialSelections?: MarketInitialSelections;
 }
 
-export type MarketInstallResult =
+export type MarketInstallResult = {
+  succeeded?: MarketExecutionStepResult[];
+  skipped?: MarketExecutionStepResult[];
+} & (
   | { ok: true; target: MarketPreviewPackage; packages: MarketPreviewPackage[] }
-  | { ok: false; error: MarketIssue };
+  | { ok: false; error: MarketIssue; failed?: MarketExecutionStepResult }
+);

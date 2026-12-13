@@ -1,19 +1,17 @@
 import { join, posix } from 'node:path';
 import { isValidShikoId, type PluginHostBridge } from '@vortex-of-ai/ai-law-contracts';
-import { directories, marketStateDir, object, type Document } from '@vortex-of-ai/ai-scroll-spec';
+import { directories, object, type Document } from '@vortex-of-ai/ai-scroll-spec';
 import { hash, type VerifiedMarketPackage } from './market-catalog-format.js';
 import { unsafeContributionText } from './market-contribution.js';
-import { fileFingerprint, resourceSnapshot } from './market-install-files.js';
+import { resourceSnapshot } from './market-install-files.js';
 import { error, packageDocument } from './market-install-resources.js';
 import type { McpValue } from './market-mcp-types.js';
-import { providerCapabilities, providerProtocols, templateDraftFields, templateEntries, templateFields, type TemplateCopy, type TemplateType } from './market-template-types.js';
+import { providerCapabilities, providerProtocols, templateEntries, templateFields, type TemplateCopy, type TemplateType } from './market-template-types.js';
 
-export const templateDraftPath = (home: string, type: TemplateType, id: string) => join(marketStateDir(home), 'template-copies', type, id + '.json');
 export const identityMarketId = (value: string) => value.startsWith('identity-templates/') ? value : 'identity-templates/' + value;
 export const templateSource = (pkg: VerifiedMarketPackage, type: TemplateType) => packageDocument(pkg, pkg.manifest, templateEntries[type]);
 const pick = (doc: Document, keys: readonly string[]) => Object.fromEntries(keys.flatMap(key =>
   Object.hasOwn(doc, key) && doc[key] !== undefined ? [[key, doc[key]]] : []));
-export const templateDraft = (type: TemplateType, doc: Document) => pick(doc, templateDraftFields[type]);
 export const roleFields = ['id', 'name', 'role', 'identity', 'instructions', 'tools'] as const;
 const revisionRoleFields = ['id', 'name', 'role', 'identity', 'instructions'] as const;
 
@@ -208,15 +206,6 @@ export function validTemplateField(type: TemplateType, field: string, value: Mcp
   return typeof value === 'string' && (!['name', 'description'].includes(field) || !!value.trim());
 }
 
-export function validateTemplateDraft(type: TemplateType, document: Document) {
-  const fields = templateDraftFields[type];
-  const noDependencies = new Set<string>();
-  if (!Object.keys(document).every(field => fields.includes(field)) ||
-    !fields.every(field => validTemplateField(type, field, templateValue(document, field), noDependencies))) {
-    throw error('TEMPLATE_DRAFT_INVALID', '公开模板字段有误，或包含不能公开的数据。');
-  }
-}
-
 export async function nativeTemplateSnapshot(
   home: string,
   host: PluginHostBridge,
@@ -239,5 +228,5 @@ export async function nativeTemplateSnapshot(
   if (stored.kind !== 'file') throw error('LOCAL_RESOURCE_UNSAFE', '模板副本须为本机普通文件。');
   return group
     ? { revision: hash(stored.bytes), document: object(JSON.parse(stored.bytes.toString('utf8')), '本机项目组模板') }
-    : { revision: fileFingerprint(stored), document: {} };
+    : { revision: hash(stored.bytes), document: {} };
 }
